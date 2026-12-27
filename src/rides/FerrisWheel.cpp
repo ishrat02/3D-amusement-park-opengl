@@ -64,7 +64,7 @@ void FerrisWheel::buildStatic(StaticBatch& batch, CollisionWorld& col) {
     // boarding platform + stairs (walkable)
     float px = m_base.x, pz = m_base.z;
     b.addBlock(vec3(px, 0.65f, pz + 3.1f), vec3(6.5f, 1.3f, 3.8f), concrete(rgb(150, 140, 130)));
-    b.addBlock(vec3(px, 1.32f, pz + 3.1f), vec3(6.6f, 0.04f, 3.9f), wood(rgb(140, 95, 60)));
+    b.addBlock(vec3(px, 1.32f, pz + 3.1f), vec3(6.6f, 0.04f, 3.9f), planks(rgb(140, 95, 60)));
     col.addPlatform(px - 3.25f, pz + 1.2f, px + 3.25f, pz + 5.0f, 1.32f);
     for (int k = 0; k < 4; ++k) {
         float h = 1.32f * (1.0f - (float)(k + 1) / 5.0f);

@@ -151,6 +151,8 @@ void Renderer::uploadLighting(Shader& s, const FrameLighting& L, const vec3& cam
 
     s.setFloat("uSpecularScale", cfg.specularScale);
     s.setFloat("uShininessScale", cfg.shininessScale);
+    s.setFloat("uSurfaceDetail", cfg.surfaceDetail);
+    s.setFloat("uSurfaceBump", cfg.surfaceBump);
     s.setVec3("uFogColor", L.fogColor);
     s.setFloat("uFogDensity", L.fogDensity);
     s.setFloat("uEmissiveScale", L.emissiveScale);

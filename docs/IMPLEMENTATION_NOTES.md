@@ -70,7 +70,7 @@ and concrete have a low k_s and n (matte); glass has a very high k_s and n.
 **Implementation.** `src/gfx/Material.h` defines `Material` and factory functions
 `metal()`, `painted()`, `plastic()`, `wood()`, `concrete()`, `grass()`, `foliage()`, `fabric()`,
 `glass()`, `water()` and `emissive()`. The material is stored **per vertex** (attribute 2 = colour +
-emissive strength, attribute 3 = k_a, k_d, k_s, n), so one draw call can contain many materials
+emissive strength, attribute 3 = k_a, k_d, k_s, n, attribute 4 = surface pattern), so one draw call can contain many materials
 (this is what makes static batching possible).
 
 | Material | k_a | k_d | k_s | n |
@@ -85,6 +85,33 @@ emissive strength, attribute 3 = k_a, k_d, k_s, n), so one draw call can contain
 
 **How to demonstrate.** At the shading demo the three spheres are labelled METAL, PLASTIC and
 MATTE. Compare the highlight sizes. Change `METAL_SHININESS` and press F5.
+
+### 2.1 Procedural surface detail
+
+**Theory.** Instead of image textures, the pattern of a surface is a function of its coordinates.
+The basis is *value noise*: random values at integer lattice points, blended with
+`u = f²(3 − 2f)`. Stretching the coordinates gives wood fibres (long along the grain, thin across
+it); rounding them gives tiles and boards, each with its own random shade. *Bump mapping* tilts the
+normal against the gradient of a small height field h, so light reacts to details that are not in
+the geometry:
+```
+N' = normalize( |det| N − sign(det) · ( ∂h/∂x (∂P/∂y × N) + ∂h/∂y (N × ∂P/∂x) ) ),   det = ∂P/∂x · (∂P/∂y × N)
+```
+
+**Implementation.** `Material::surface` selects the pattern. `MeshBuilder` stores pattern
+coordinates in metres and the type per vertex (attribute 4), so patterns move with the rides; for
+wood, bark, metal and fabric the x coordinate follows the longest side of the part.
+`shaders/surface.glsl::surfaceDetail()` returns a colour factor, a height and a factor for k_s, and
+`bumpNormal()` computes N' from screen-space derivatives. Each noise layer fades to its average
+when a pixel becomes larger than its features (anti-aliasing, like mip-maps).
+
+**Phong and Gouraud.** Phong shading uses colour, bumps and gloss. Gouraud shading only shows the
+colour pattern: its light is computed at the vertices, so a normal per pixel has no effect. This is
+one more visible difference between the two methods. The spheres and the floor of the shading demo
+have no pattern, so the comparison there stays clean.
+
+**How to demonstrate.** Stand on the paving or a wooden platform and switch `1` / `2`: the joints lose
+their depth with Gouraud. Set `SURFACE_DETAIL = 0` and press F5 to see the plain materials.
 
 ---
 
@@ -475,6 +502,8 @@ the player position. Examples for a live demonstration:
 | `SWING_MAX_RPM = 16` | chairs swing out further |
 | `COASTER_LIFT_SPEED = 8` | faster lift hill |
 | `SUN_INTENSITY = 1.0`, `AMBIENT_INTENSITY = 0.3` | darker, more contrast |
+| `SURFACE_DETAIL = 0` | plain colours without patterns (also a little faster) |
+| `SURFACE_BUMP = 2` | stronger bumps (Phong shading) |
 | `SHININESS_SCALE = 0.2` / `SPECULAR_SCALE = 3` | broad / strong highlights |
 | `CAMERA_SPEED = 12` | faster walking |
 | `FOV = 100` | wide-angle perspective |

@@ -10,6 +10,7 @@ layout(location = 0) in vec3 aPosition;
 layout(location = 1) in vec3 aNormal;
 layout(location = 2) in vec4 aColor;      // rgb = albedo, a = emissive
 layout(location = 3) in vec4 aMaterial;   // k_a, k_d, k_s, shininess
+layout(location = 4) in vec4 aSurface;    // pattern coordinates (m), surface type
 
 uniform mat4 uModel;          // M : object -> world
 uniform mat4 uView;           // V : world  -> camera
@@ -23,6 +24,8 @@ out vec3 vNormal;
 out vec4 vColor;
 out vec4 vMaterial;
 out vec4 vLightSpacePos;
+out vec3 vSurfaceCoords;
+flat out int vSurfaceType;
 
 void main() {
     vec4 worldPos = uModel * vec4(aPosition, 1.0);
@@ -30,6 +33,8 @@ void main() {
     vNormal   = normalize(uNormalMatrix * aNormal);
     vColor    = aColor;
     vMaterial = aMaterial;
+    vSurfaceCoords = aSurface.xyz;
+    vSurfaceType   = int(aSurface.w + 0.5);
     // small offset along the normal reduces shadow acne
     vLightSpacePos = uLightSpace * vec4(worldPos.xyz + vNormal * uShadowNormalOffset, 1.0);
 

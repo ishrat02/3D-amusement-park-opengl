@@ -2,16 +2,44 @@
 #include "gfx/Font5x7.h"
 #include <cstring>
 
-static_assert(sizeof(Vertex) == 56, "Vertex layout must be tightly packed (14 floats)");
+static_assert(sizeof(Vertex) == 72, "Vertex layout must be tightly packed (18 floats)");
 
 // ============================================================ MeshBuilder ===
 
+namespace {
+// Pattern coordinates (metres) for materials that are laid out in object space.
+vec3 objectCoords(const vec3& p, const vec3& n, SurfaceType type) {
+    if (type != SurfaceType::Paving && type != SurfaceType::Planks && type != SurfaceType::Stone)
+        return p;                                  // solid (3D) pattern
+    // flat patterns: project along the dominant axis of the normal
+    float ax = std::fabs(n.x), ay = std::fabs(n.y), az = std::fabs(n.z);
+    if (ay >= ax && ay >= az) return vec3(p.x, p.z, 0.0f);
+    if (ax >= az) return vec3(p.z, p.y, 0.0f);
+    return vec3(p.x, p.y, 0.0f);
+}
+
+float unitHash(float v) { v = std::sin(v) * 43758.5453f; return v - std::floor(v); }
+} // namespace
+
+MeshBuilder::Xform::Xform(const mat4& m) : M(m), N(normalMatrix(m)), flip(determinant3(m) < 0.0f) {
+    size = vec3(length(vec3(m.m[0], m.m[1], m.m[2])), length(vec3(m.m[4], m.m[5], m.m[6])),
+                length(vec3(m.m[8], m.m[9], m.m[10])));
+    grain = (size.x >= size.y && size.x >= size.z) ? 0 : (size.y >= size.z ? 1 : 2);
+    float seed = m.m[12] * 12.9898f + m.m[13] * 78.233f + m.m[14] * 37.719f;
+    offset = vec3(unitHash(seed), unitHash(seed + 1.7f), unitHash(seed + 4.1f)) * 10.0f;
+}
+
 unsigned int MeshBuilder::addVertex(const vec3& p, const vec3& n, const Material& mat) {
+    return addVertex(p, n, mat, objectCoords(p, n, mat.surface));
+}
+
+unsigned int MeshBuilder::addVertex(const vec3& p, const vec3& n, const Material& mat, const vec3& q) {
     Vertex v;
     v.position = p;
     v.normal = normalize(n);
     v.color = vec4(mat.color, mat.emissive);
     v.material = vec4(mat.ka, mat.kd, mat.ks, mat.shininess);
+    v.surface = vec4(q, (float)(int)mat.surface);
     vertices.push_back(v);
     return (unsigned int)(vertices.size() - 1);
 }
@@ -25,7 +53,15 @@ void MeshBuilder::addTriangle(unsigned int a, unsigned int b, unsigned int c) {
 // Applies the model transform to one vertex: position by M, normal by the
 // normal matrix (M^-1)^T.
 unsigned int MeshBuilder::emit(const Xform& x, const vec3& p, const vec3& n, const Material& mat) {
-    return addVertex(transformPoint(x.M, p), x.N * n, mat);
+    vec3 P = transformPoint(x.M, p), N = x.N * n;
+    if (mat.surface != SurfaceType::Wood && mat.surface != SurfaceType::Bark &&
+        mat.surface != SurfaceType::Metal && mat.surface != SurfaceType::Fabric)
+        return addVertex(P, N, mat);
+    // Pattern follows the primitive itself; x of the coordinates = grain direction.
+    vec3 q = p * x.size;
+    if (x.grain == 1) q = vec3(q.y, q.z, q.x);
+    else if (x.grain == 2) q = vec3(q.z, q.x, q.y);
+    return addVertex(P, N, mat, q + x.offset);
 }
 
 // Mirroring transforms (negative determinant) reverse the winding order.
@@ -319,6 +355,8 @@ void Mesh::upload(const MeshBuilder& b) {
     glVertexAttribPointer(2, 4, GL_FLOAT, GL_FALSE, stride, (const void*)(6 * sizeof(float)));
     glEnableVertexAttribArray(3);   // material (ka, kd, ks, shininess)
     glVertexAttribPointer(3, 4, GL_FLOAT, GL_FALSE, stride, (const void*)(10 * sizeof(float)));
+    glEnableVertexAttribArray(4);   // procedural pattern: coordinates + type
+    glVertexAttribPointer(4, 4, GL_FLOAT, GL_FALSE, stride, (const void*)(14 * sizeof(float)));
 
     glBindVertexArray(0);
     m_indexCount = (GLsizei)b.indices.size();

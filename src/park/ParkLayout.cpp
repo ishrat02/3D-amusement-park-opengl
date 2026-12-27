@@ -71,7 +71,7 @@ void Park::addPath(float minX, float minZ, float maxX, float maxZ) {
     vec3 c((minX + maxX) * 0.5f, y, (minZ + maxZ) * 0.5f);
     float sx = maxX - minX, sz = maxZ - minZ;
     MeshBuilder& b = m_static.at(c);
-    b.addPlaneGrid(translate(c) * scale(sx, 1.0f, sz), concrete(rgb(200, 190, 172)), (int)(sx / 2.0f) + 1, (int)(sz / 2.0f) + 1);
+    b.addPlaneGrid(translate(c) * scale(sx, 1.0f, sz), paving(rgb(200, 190, 172)), (int)(sx / 2.0f) + 1, (int)(sz / 2.0f) + 1);
     reserve(minX, minZ, maxX, maxZ);
 }
 
@@ -126,7 +126,7 @@ void Park::buildFence() {
 void Park::buildEntrance() {
     MeshBuilder& b = m_static.at(vec3(0.0f, 0.0f, PARK_MAX_Z));
     const float z = PARK_MAX_Z;
-    Material stone = concrete(rgb(225, 205, 175));
+    Material stone = Materials::stone(rgb(225, 205, 175));
     Material red = painted(rgb(190, 30, 40));
     Material blue = painted(rgb(30, 50, 120));
     Material gold = metal(Materials::gold());
@@ -534,16 +534,16 @@ void Park::buildOutside() {
     for (float x = -150.0f; x < 150.0f; x += 50.0f) {
         vec3 c(x + 25.0f, 0.02f, 87.0f + OUTSIDE_SHIFT);
         MeshBuilder& b = m_static.at(c);
-        b.addPlaneGrid(translate(c) * scale(50.0f, 1.0f, 10.0f), concrete(rgb(55, 57, 62)), 13, 3);
+        b.addPlaneGrid(translate(c) * scale(50.0f, 1.0f, 10.0f), asphalt(rgb(55, 57, 62)), 13, 3);
         for (float dx = 1.0f; dx < 50.0f; dx += 5.0f)
             b.addBlock(vec3(x + dx + 1.0f, 0.035f, 87.0f + OUTSIDE_SHIFT), vec3(2.2f, 0.01f, 0.18f), painted(rgb(240, 240, 235)));
-        b.addPlaneGrid(translate(x + 25.0f, 0.06f, 80.5f + OUTSIDE_SHIFT) * scale(50.0f, 1.0f, 3.0f), concrete(rgb(180, 175, 165)), 13, 1);
-        b.addPlaneGrid(translate(x + 25.0f, 0.06f, 93.5f + OUTSIDE_SHIFT) * scale(50.0f, 1.0f, 3.0f), concrete(rgb(180, 175, 165)), 13, 1);
+        b.addPlaneGrid(translate(x + 25.0f, 0.06f, 80.5f + OUTSIDE_SHIFT) * scale(50.0f, 1.0f, 3.0f), paving(rgb(180, 175, 165)), 13, 1);
+        b.addPlaneGrid(translate(x + 25.0f, 0.06f, 93.5f + OUTSIDE_SHIFT) * scale(50.0f, 1.0f, 3.0f), paving(rgb(180, 175, 165)), 13, 1);
     }
     // parking lot with cars
     vec3 lot(40.0f, 0.03f, 103.0f + OUTSIDE_SHIFT);
     MeshBuilder& b = m_static.at(lot);
-    b.addPlaneGrid(translate(lot) * scale(44.0f, 1.0f, 16.0f), concrete(rgb(70, 72, 76)), 12, 4);
+    b.addPlaneGrid(translate(lot) * scale(44.0f, 1.0f, 16.0f), asphalt(rgb(70, 72, 76)), 12, 4);
     for (int i = 0; i <= 10; ++i)
         b.addBlock(vec3(19.0f + i * 4.2f, 0.045f, 103.0f + OUTSIDE_SHIFT), vec3(0.12f, 0.01f, 5.0f), painted(rgb(240, 240, 235)));
     const vec3 carColors[6] = {rgb(200, 30, 30), rgb(30, 80, 180), rgb(230, 230, 230), rgb(40, 40, 45), rgb(240, 190, 40), rgb(60, 140, 80)};

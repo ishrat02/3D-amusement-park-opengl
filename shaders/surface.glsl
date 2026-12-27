@@ -1,0 +1,217 @@
+// =============================================================================
+//  surface.glsl  -  PROCEDURAL SURFACE DETAIL (fragment stage)
+// -----------------------------------------------------------------------------
+//  No image textures are used: every pattern is a mathematical function of the
+//  surface coordinates q (in metres), which are stored per vertex and therefore
+//  move together with the object.  surfaceDetail() returns
+//      tint   : factor for the base colour (average close to 1)
+//      height : small height field in metres, used for bump mapping
+//      gloss  : factor for the specular coefficient k_s
+//
+//  Phong shading uses all three.  Gouraud shading can only use the tint, because
+//  its lighting was already computed at the vertices - bumps need a normal per
+//  pixel.
+//
+//  Anti-aliasing: procedural patterns have no mip-maps, so every layer is faded
+//  to its average when one pixel covers more than about half of its features.
+//
+//  The type numbers match enum class SurfaceType in src/gfx/Material.h.
+// =============================================================================
+
+#define SURF_PLAIN    0
+#define SURF_GRASS    1
+#define SURF_CONCRETE 2
+#define SURF_PAVING   3
+#define SURF_WOOD     4
+#define SURF_PLANKS   5
+#define SURF_BARK     6
+#define SURF_METAL    7
+#define SURF_PAINT    8
+#define SURF_FOLIAGE  9
+#define SURF_FABRIC   10
+#define SURF_ASPHALT  11
+#define SURF_GRANULAR 12
+#define SURF_STONE    13
+
+uniform float uSurfaceDetail;   // 0 = plain colours, 1 = full pattern
+uniform float uSurfaceBump;     // scale of the bump height
+
+// ---- hash and value noise ---------------------------------------------------
+float hash13(vec3 p) {
+    p = fract(p * 0.1031);
+    p += dot(p, p.zyx + 31.32);
+    return fract((p.x + p.y) * p.z);
+}
+
+float valueNoise(vec3 p) {
+    vec3 i = floor(p), f = fract(p);
+    vec3 u = f * f * (3.0 - 2.0 * f);
+    vec2 e = vec2(0.0, 1.0);
+    return mix(mix(mix(hash13(i + e.xxx), hash13(i + e.yxx), u.x),
+                   mix(hash13(i + e.xyx), hash13(i + e.yyx), u.x), u.y),
+               mix(mix(hash13(i + e.xxy), hash13(i + e.yxy), u.x),
+                   mix(hash13(i + e.xyy), hash13(i + e.yyy), u.x), u.y), u.z);
+}
+
+// Visibility of a pattern whose features are 'size' metres wide when one pixel
+// covers 'px' metres: 1 = resolved, 0 = too fine (would only flicker).
+float resolved(float size, float px) { return 1.0 - smoothstep(0.35, 1.0, px / size); }
+
+// Noise in [-1, 1] with 'freq' features per metre along each axis.
+float layer(vec3 q, vec3 freq, float px) {
+    float w = resolved(1.0 / max(freq.x, max(freq.y, freq.z)), px);
+    return w > 0.0 ? w * (2.0 * valueNoise(q * freq) - 1.0) : 0.0;
+}
+
+// Rotated copy of the coordinates: hides the axis-aligned lattice of the noise
+// when several layers are added on top of each other.
+const mat3 ROTATE = mat3( 0.00,  0.80,  0.60,
+                         -0.80,  0.36, -0.48,
+                         -0.60, -0.48,  0.64);
+
+// ---- running-bond tiles (paving, stone blocks) --------------------------------
+// Returns the joint mask (1 in the joint); id = random number of the tile.
+float tiles(vec2 uv, vec2 size, float jointWidth, float px, out float id) {
+    float row = floor(uv.y / size.y);
+    uv.x += 0.5 * size.x * mod(row, 2.0);
+    vec2 cell = vec2(floor(uv.x / size.x), row);
+    vec2 inTile = uv - cell * size;
+    vec2 edge = min(inTile, size - inTile);              // distance to the tile border
+    float d = min(edge.x, edge.y);
+    id = 2.0 * hash13(vec3(cell, 7.0)) - 1.0;
+    float w = 0.5 * jointWidth;
+    float joint = 1.0 - smoothstep(w, w + max(px, 0.004), d);
+    return joint * min(1.0, 2.0 * w / max(px, 0.0001)) * resolved(size.y, px);
+}
+
+// Wood grain: q.x runs along the fibres, which makes the noise long and thin.
+void woodGrain(vec3 q, float px, out float tone, out float height) {
+    float warp  = layer(q, vec3(0.8, 5.0, 5.0), px);
+    float bands = layer(q + vec3(0.0, warp * 0.05, 0.0), vec3(0.7, 28.0, 28.0), px);
+    float fibre = layer(q, vec3(5.0, 170.0, 170.0), px);
+    tone = 0.10 * warp + 0.20 * bands + 0.13 * fibre;
+    height = 0.0006 * bands + 0.0004 * fibre;
+}
+
+void surfaceDetail(int type, vec3 q, float px, out vec3 tint, out float height, out float gloss) {
+    tint = vec3(1.0);
+    height = 0.0;
+    gloss = 1.0;
+    if (type == SURF_PLAIN || uSurfaceDetail <= 0.0) return;
+
+    if (type == SURF_GRASS) {
+        float patches = layer(q, vec3(0.22), px) * 0.6 + layer(q, vec3(1.3), px) * 0.4;
+        float tufts   = layer(ROTATE * q, vec3(9.0), px);
+        float blades  = layer(q, vec3(55.0), px);
+        float tone = 0.22 * patches + 0.20 * tufts + 0.26 * blades - 0.16;
+        // dry patches are yellowish, lush ones bluish green
+        tint = (1.0 + tone) * mix(vec3(0.90, 0.94, 1.05), vec3(1.20, 0.94, 1.05), 0.5 + 0.5 * patches);
+        height = 0.010 * tufts + 0.0025 * blades;
+    } else if (type == SURF_CONCRETE) {
+        float stains = layer(q, vec3(0.9), px) * 0.6 + layer(q, vec3(3.7), px) * 0.4;
+        float grain  = layer(q, vec3(70.0), px);
+        float pits   = smoothstep(0.50, 0.85, layer(ROTATE * q, vec3(55.0), px));
+        tint = vec3(1.0 + 0.13 * stains + 0.09 * grain - 0.18 * pits);
+        height = 0.0004 * grain - 0.0010 * pits;
+        gloss = 1.0 + 0.4 * stains;
+    } else if (type == SURF_PAVING) {
+        float id;
+        float joint = tiles(q.xy, vec2(0.60, 0.40), 0.014, px, id);
+        float keep  = resolved(0.40, px);
+        float dirt  = layer(q, vec3(0.5, 0.5, 0.0), px);
+        float grain = layer(q, vec3(60.0, 60.0, 0.0), px);
+        vec3 stoneTone = 1.0 + keep * id * vec3(0.10, 0.12, 0.15);     // every slab slightly different
+        tint = stoneTone * (1.0 + 0.08 * dirt + 0.08 * grain);
+        tint = mix(tint, vec3(0.50, 0.48, 0.44), joint);
+        height = 0.0005 * grain * (1.0 - joint) - 0.005 * joint;
+    } else if (type == SURF_STONE) {
+        float id;
+        float joint = tiles(q.xy, vec2(0.90, 0.45), 0.022, px, id);
+        float keep  = resolved(0.45, px);
+        float rough = layer(q + vec3(0.0, 0.0, id * 9.0), vec3(8.0), px);
+        float grain = layer(q, vec3(50.0), px);
+        tint = (1.0 + keep * id * vec3(0.10, 0.12, 0.14)) * (1.0 + 0.10 * rough + 0.08 * grain);
+        tint = mix(tint, vec3(0.55), joint);
+        height = (0.004 * rough + 0.0006 * grain) * (1.0 - joint) - 0.010 * joint;
+    } else if (type == SURF_WOOD) {
+        float tone;
+        woodGrain(q, px, tone, height);
+        tint = 1.0 + tone * vec3(0.9, 1.05, 1.2);
+        gloss = 1.0 + tone;
+    } else if (type == SURF_PLANKS) {
+        // boards run along q.x and lie side by side along q.y, with staggered ends
+        const float WIDTH = 0.18, LENGTH = 2.6;
+        float board = floor(q.y / WIDTH);
+        float shift = hash13(vec3(board, 3.0, 5.0)) * LENGTH;
+        float piece = floor((q.x + shift) / LENGTH);
+        float id = 2.0 * hash13(vec3(board, piece, 11.0)) - 1.0;
+        vec2 inBoard = vec2(q.x + shift - piece * LENGTH, q.y - board * WIDTH);
+        vec2 edge = min(inBoard, vec2(LENGTH, WIDTH) - inBoard);
+        float gap = 1.0 - smoothstep(0.004, 0.004 + max(px, 0.003), min(edge.x, edge.y));
+        gap *= min(1.0, 0.008 / max(px, 0.0001)) * resolved(WIDTH, px);
+        float tone;
+        woodGrain(vec3(q.x, q.y, id * 13.0), px, tone, height);
+        tint = (1.0 + tone * vec3(0.9, 1.05, 1.2)) * (1.0 + 0.14 * id * resolved(WIDTH, px));
+        tint = mix(tint, vec3(0.22), gap);
+        height = height * (1.0 - gap) - 0.004 * gap;
+    } else if (type == SURF_BARK) {
+        float ridges = layer(q, vec3(2.5, 17.0, 17.0), px);
+        float cracks = layer(q, vec3(9.0, 48.0, 48.0), px);
+        tint = vec3(1.0 + 0.34 * ridges + 0.20 * cracks);
+        height = 0.012 * ridges + 0.003 * cracks;
+    } else if (type == SURF_METAL) {
+        // faint brushing along the part and smudges that vary the shine
+        float brushed = layer(q, vec3(4.0, 120.0, 120.0), px);
+        float smudges = layer(q, vec3(3.0), px);
+        tint = vec3(1.0 + 0.05 * brushed + 0.05 * smudges);
+        gloss = 1.0 + 0.12 * brushed + 0.18 * smudges;
+    } else if (type == SURF_PAINT) {
+        float weather = layer(q, vec3(0.8), px) * 0.6 + layer(q, vec3(4.0), px) * 0.4;
+        float brush   = layer(q, vec3(45.0), px);
+        tint = vec3(1.0 + 0.09 * weather + 0.025 * brush);
+        gloss = 1.0 + 0.35 * weather;
+        height = 0.00012 * brush;
+    } else if (type == SURF_FOLIAGE) {
+        float clumps = layer(ROTATE * q, vec3(4.5), px);
+        float leaves = 0.6 * layer(q, vec3(15.0), px) + 0.5 * layer(ROTATE * q, vec3(29.0), px);
+        float tone = 0.26 * clumps + 0.36 * leaves;
+        tint = (1.0 + tone) * mix(vec3(0.90, 1.0, 0.95), vec3(1.12, 1.0, 0.90), 0.5 + 0.5 * leaves);
+        height = 0.045 * clumps + 0.015 * leaves;
+    } else if (type == SURF_FABRIC) {
+        float folds = layer(q, vec3(2.5), px);
+        float weave = sin(q.x * 900.0) * sin(q.y * 900.0 + q.z * 900.0) * resolved(0.007, px);
+        tint = vec3(1.0 + 0.07 * folds + 0.10 * weave);
+        height = 0.006 * folds;
+    } else if (type == SURF_ASPHALT) {
+        float patches = layer(q, vec3(0.35), px);
+        float stones  = 0.35 * layer(ROTATE * q, vec3(22.0), px) + 0.8 * layer(q, vec3(75.0), px);
+        tint = vec3(1.0 + 0.14 * patches + 0.38 * stones);
+        height = 0.0010 * stones;
+        gloss = 1.0 + 0.5 * stones;
+    } else if (type == SURF_GRANULAR) {      // soil, gravel
+        float lumps  = layer(q, vec3(14.0), px);
+        float grains = layer(q, vec3(42.0), px);
+        tint = vec3(1.0 + 0.20 * lumps + 0.30 * grains);
+        height = 0.010 * lumps + 0.004 * grains;
+    }
+    tint = mix(vec3(1.0), max(tint, vec3(0.0)), uSurfaceDetail);
+    gloss = mix(1.0, max(gloss, 0.0), uSurfaceDetail);
+    height *= uSurfaceBump;
+}
+
+// Size of one pixel on the surface (metres).
+float pixelFootprint(vec3 q) { return max(length(dFdx(q)), length(dFdy(q))); }
+
+// BUMP MAPPING without tangent vectors (Mikkelsen 2010): the screen-space
+// derivatives of the position and of the height give the surface gradient, and
+// the normal is tilted against it:   N' = normalize(|det| N - grad h)
+vec3 bumpNormal(vec3 N, vec3 P, float height) {
+    vec3 dpx = dFdx(P), dpy = dFdy(P);
+    float dhx = dFdx(height), dhy = dFdy(height);
+    vec3 r1 = cross(dpy, N), r2 = cross(N, dpx);
+    float det = dot(dpx, r1);
+    vec3 grad = sign(det) * (dhx * r1 + dhy * r2);
+    vec3 n = abs(det) * N - grad;
+    float len = length(n);
+    return len > 1e-12 ? n / len : N;
+}

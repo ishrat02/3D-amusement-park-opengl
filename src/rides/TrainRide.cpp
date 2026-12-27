@@ -48,7 +48,7 @@ TrainRide::TrainRide(const vec3& c, StaticBatch& batch, CollisionWorld& collisio
 
 void TrainRide::buildTrack(StaticBatch& batch, CollisionWorld& col) {
     MeshBuilder& b = batch.at(m_center);
-    Material ballast = concrete(rgb(120, 110, 100));
+    Material ballast = granular(rgb(120, 110, 100));
     Material sleeper = wood(rgb(95, 65, 45));
     Material rail = metal(rgb(150, 150, 155));
     const float L = m_track.length();
@@ -78,7 +78,7 @@ void TrainRide::buildTrack(StaticBatch& batch, CollisionWorld& col) {
     float px0 = c.x - 9.5f, px1 = c.x + 9.5f;
     vec3 pc((px0 + px1) * 0.5f, 0.0f, (pz0 + pz1) * 0.5f);
     b.addBlock(pc + vec3(0, 0.32f, 0), vec3(px1 - px0, 0.64f, pz1 - pz0), concrete(rgb(175, 165, 150)));
-    b.addBlock(pc + vec3(0, 0.655f, 0), vec3(px1 - px0, 0.03f, pz1 - pz0), wood(rgb(150, 105, 65)));
+    b.addBlock(pc + vec3(0, 0.655f, 0), vec3(px1 - px0, 0.03f, pz1 - pz0), planks(rgb(150, 105, 65)));
     b.addBlock(vec3(pc.x, 0.67f, pz0 + 0.1f), vec3(px1 - px0, 0.02f, 0.15f), painted(Materials::yellow()));
     col.addPlatform(px0, pz0, px1, pz1 + 1.4f, 0.65f);
     // a wide step on the path side

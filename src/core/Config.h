@@ -59,6 +59,8 @@ struct Config {
     float glassShininess     = 180.0f;
     float concreteShininess  = 6.0f;
     float grassShininess     = 4.0f;
+    float surfaceDetail      = 1.0f;   // procedural patterns: 0 = plain colours, 1 = full
+    float surfaceBump        = 1.0f;   // bump height of the patterns (Phong shading only)
 
     // --------------------------------------------------------- physics -------
     float gravity            = 9.81f;

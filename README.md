@@ -38,6 +38,7 @@ and Phong shading, day and night, and a separate ray-tracing demo.
 * **Motion/animation**: a state machine (STOPPED → STARTING → RUNNING → STOPPING) and different physically motivated motion per ride
 * **User interaction**: proximity-based prompts; tickets, gate, ride start/stop, boarding, cabin selection
 * **Ray tracing (optional)**: real-time Whitted-style ray tracer in a fragment shader (key `R`)
+* **Procedural surface detail**: wood grain, planks, paving, stone blocks, bark, grass, foliage, asphalt and more, computed in the shader with bump mapping (no image textures)
 * Also: shadow mapping with PCF, day/night cycle, fog, tone mapping, a free-fly camera, ride cameras, a debug/demo panel, frustum culling, static batching, and a hot-reloadable config file
 
 ## 3. Controls
@@ -138,6 +139,7 @@ shaders/
   lighting.glsl               THE Phong illumination model (shared by both shading modes)
   gouraud.vert / gouraud.frag Gouraud shading
   phong.vert / phong.frag     Phong shading
+  surface.glsl                procedural surface patterns + bump mapping
   common_frag.glsl            shadow lookup (PCF), fog, tone mapping
   shadow.vert / shadow.frag   depth pass
   sky.vert / sky.frag         procedural sky
@@ -248,7 +250,7 @@ See section 7 (lighting), section 11 (animation) and the formula sheet in `docs/
 All parameters live in **`src/core/Config.h`** (defaults) and **`config.ini`** (overrides). Edit
 `config.ini` while the program runs and press **F5**: values such as `FERRIS_WHEEL_SPEED`,
 `PIRATE_MAX_AMPLITUDE`, `SWING_MAX_RPM`, `COASTER_LIFT_SPEED`, `SUN_INTENSITY`, `SHININESS_SCALE`,
-`SPECULAR_SCALE`, `CAMERA_SPEED`, `FOV`, `FERRIS_WHEEL_RADIUS` and `FERRIS_WHEEL_CABINS` take effect
+`SPECULAR_SCALE`, `SURFACE_DETAIL`, `SURFACE_BUMP`, `CAMERA_SPEED`, `FOV`, `FERRIS_WHEEL_RADIUS` and `FERRIS_WHEEL_CABINS` take effect
 immediately (the park is rebuilt; your position is kept).
 
 ## Assets

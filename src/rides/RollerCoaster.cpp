@@ -165,7 +165,7 @@ void RollerCoaster::buildStation(StaticBatch& batch, CollisionWorld& col) {
     Material slab = concrete(rgb(170, 165, 158));
     Material roofMat = painted(rgb(0, 120, 140));
     Material post = painted(rgb(240, 240, 235));
-    Material deck = wood(rgb(150, 105, 65));
+    Material deck = planks(rgb(150, 105, 65));
 
     // deck under the track and the passenger platform (walkable)
     b.addBlock(vec3(66.0f, 0.27f, -7.0f), vec3(2.8f, 0.55f, 20.0f), slab);

@@ -13,16 +13,18 @@
 #include "gfx/Material.h"
 #include "math/MathLib.h"
 
-// Interleaved vertex layout (56 bytes):
+// Interleaved vertex layout (72 bytes):
 //   location 0: position   (vec3)
 //   location 1: normal     (vec3)
 //   location 2: color      (vec4)  rgb = albedo, a = emissive strength
 //   location 3: material   (vec4)  x = k_a, y = k_d, z = k_s, w = shininess
+//   location 4: surface    (vec4)  xyz = pattern coordinates in metres, w = SurfaceType
 struct Vertex {
     vec3 position;
     vec3 normal;
     vec4 color;
     vec4 material;
+    vec4 surface;
 };
 
 class MeshBuilder {
@@ -60,8 +62,10 @@ public:
     // Append another builder, transformed by M (used for reusable "prefabs")
     void append(const MeshBuilder& other, const mat4& M);
 
-    // Raw access for custom shapes (positions/normals already in final space)
+    // Raw access for custom shapes (positions/normals already in final space).
+    // Without explicit pattern coordinates they are derived from the position.
     unsigned int addVertex(const vec3& p, const vec3& n, const Material& mat);
+    unsigned int addVertex(const vec3& p, const vec3& n, const Material& mat, const vec3& surfaceCoords);
     void addTriangle(unsigned int a, unsigned int b, unsigned int c);
 
 private:
@@ -69,7 +73,10 @@ private:
         mat4 M;
         mat3 N;
         bool flip;
-        explicit Xform(const mat4& m) : M(m), N(normalMatrix(m)), flip(determinant3(m) < 0.0f) {}
+        vec3 size;      // lengths of the primitive's axes in metres
+        int  grain;     // longest axis: wood fibres and brushed metal run along it
+        vec3 offset;    // different for every primitive, so no two boards look the same
+        explicit Xform(const mat4& m);
     };
     unsigned int emit(const Xform& x, const vec3& p, const vec3& n, const Material& mat);
     void tri(const Xform& x, unsigned int a, unsigned int b, unsigned int c);

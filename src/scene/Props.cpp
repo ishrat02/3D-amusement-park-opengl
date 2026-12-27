@@ -13,7 +13,7 @@ void text(MeshBuilder& b, const char* str, const mat4& M, float px, float depth,
 // ------------------------------------------------------------------ trees ----
 void tree(MeshBuilder& b, const vec3& pos, float s, Random& rng) {
     float trunkH = 2.4f * s;
-    Material bark = wood(rgb(95, 68, 45));
+    Material bark = Materials::bark(rgb(95, 68, 45));
     b.addCylinder(translate(pos + vec3(0, trunkH * 0.5f, 0)) * scale(0.32f * s, trunkH, 0.32f * s), bark, 8, false);
     // two short branches
     b.addTube(pos + vec3(0, trunkH * 0.65f, 0), pos + vec3(0.7f * s, trunkH * 1.0f, 0.2f * s), 0.07f * s, bark, 6, false);
@@ -32,7 +32,7 @@ void tree(MeshBuilder& b, const vec3& pos, float s, Random& rng) {
 }
 
 void conifer(MeshBuilder& b, const vec3& pos, float s, Random& rng) {
-    Material bark = wood(rgb(85, 60, 40));
+    Material bark = Materials::bark(rgb(85, 60, 40));
     b.addCylinder(translate(pos + vec3(0, 0.8f * s, 0)) * scale(0.3f * s, 1.6f * s, 0.3f * s), bark, 8, false);
     vec3 green = mix(rgb(30, 85, 50), rgb(45, 105, 60), rng.next01());
     for (int i = 0; i < 3; ++i) {
@@ -44,7 +44,7 @@ void conifer(MeshBuilder& b, const vec3& pos, float s, Random& rng) {
 }
 
 void deadTree(MeshBuilder& b, const vec3& pos, float s, Random& rng) {
-    Material bark = wood(rgb(55, 45, 40));
+    Material bark = Materials::bark(rgb(55, 45, 40));
     vec3 top = pos + vec3(0, 3.2f * s, 0);
     b.addTube(pos, top, 0.18f * s, bark, 7, false);
     for (int i = 0; i < 5; ++i) {
@@ -68,7 +68,7 @@ void bush(MeshBuilder& b, const vec3& pos, float s, Random& rng) {
 
 void flowerBed(MeshBuilder& b, const vec3& c, float sx, float sz, Random& rng) {
     b.addBlock(c + vec3(0, 0.12f, 0), vec3(sx, 0.24f, sz), concrete(rgb(180, 172, 160)));
-    b.addBlock(c + vec3(0, 0.25f, 0), vec3(sx - 0.25f, 0.04f, sz - 0.25f), grass(rgb(70, 50, 35)));
+    b.addBlock(c + vec3(0, 0.25f, 0), vec3(sx - 0.25f, 0.04f, sz - 0.25f), granular(rgb(70, 50, 35)));
     const vec3 colors[5] = {rgb(230, 40, 60), rgb(250, 210, 40), rgb(240, 120, 200), rgb(250, 250, 250), rgb(150, 70, 220)};
     int count = (int)(sx * sz * 3.0f);
     for (int i = 0; i < count; ++i) {

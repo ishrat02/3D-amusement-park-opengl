@@ -70,7 +70,7 @@ float PirateShip::buildStatic(StaticBatch& batch, CollisionWorld& col) {
     const float deckAtRest = m_pivot.y - m_armLength;
     const float ph = maxf(0.6f, deckAtRest - PLATFORM_DROP);      // platform height
     b.addBlock(pc + vec3(0, ph * 0.5f, 0), vec3(8.0f, ph, 2.2f), concrete(rgb(150, 140, 130)));
-    b.addBlock(pc + vec3(0, ph + 0.01f, 0), vec3(8.0f, 0.03f, 2.2f), wood(rgb(140, 95, 60)));
+    b.addBlock(pc + vec3(0, ph + 0.01f, 0), vec3(8.0f, 0.03f, 2.2f), planks(rgb(140, 95, 60)));
     col.addPlatform(pc.x - 4.0f, pc.z - 1.1f, pc.x + 4.0f, pc.z + 1.1f, ph);
     const int risers = (int)std::ceil(ph / 0.36f);                // every step is at most 0.36 m high
     float stairsEnd = pc.z - 1.1f;
@@ -90,9 +90,9 @@ float PirateShip::buildStatic(StaticBatch& batch, CollisionWorld& col) {
 
 void PirateShip::buildShip() {
     MeshBuilder b;
-    Material hullWood = wood(rgb(105, 62, 35));
+    Material hullWood = planks(rgb(105, 62, 35));
     Material stripe = painted(rgb(170, 25, 30));
-    Material deckWood = wood(rgb(175, 130, 85));
+    Material deckWood = planks(rgb(175, 130, 85));
     Material goldTrim = metal(Materials::gold());
     Material armMat = metal(rgb(60, 60, 64));
     const float L = m_armLength;
@@ -112,7 +112,8 @@ void PirateShip::buildShip() {
         }
     }
     unsigned int base = (unsigned int)b.vertices.size();
-    for (int i = 0; i <= sections; ++i)
+    for (int i = 0; i <= sections; ++i) {
+        float girth = 0.0f;      // distance along the cross-section: the hull boards are stacked along it
         for (int j = 0; j <= around; ++j) {
             const vec3& p = grid[i * (around + 1) + j];
             vec3 dx = grid[mini(i + 1, sections) * (around + 1) + j] - grid[maxi(i - 1, 0) * (around + 1) + j];
@@ -121,8 +122,10 @@ void PirateShip::buildShip() {
             vec3 centerLine(p.x, -L - 0.3f, 0.0f);
             if (dot(n, p - centerLine) < 0.0f) n = -n;         // make the normal point outward
             bool isStripe = (j <= 2 || j >= around - 2);
-            b.addVertex(p, n, isStripe ? stripe : hullWood);
+            if (j > 0) girth += distance(p, grid[i * (around + 1) + j - 1]);
+            b.addVertex(p, n, isStripe ? stripe : hullWood, vec3(p.x, girth, 0.0f));
         }
+    }
     for (int i = 0; i < sections; ++i)
         for (int j = 0; j < around; ++j) {
             unsigned int a = base + i * (around + 1) + j, c = a + (around + 1);

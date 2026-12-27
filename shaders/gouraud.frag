@@ -3,11 +3,14 @@
 //  GOURAUD SHADING - fragment shader
 //  NO lighting calculation happens here: the colour computed at the three
 //  vertices has simply been interpolated by the rasteriser.
-//  (Only the shadow-map lookup, fog and tone mapping are per pixel, so that
-//  shadows look identical in both modes and only the SHADING differs.)
+//  (Only the shadow-map lookup, the colour pattern, fog and tone mapping are per
+//  pixel, so that both modes look alike and only the SHADING differs. The pattern
+//  is multiplied onto the lit colour; its bumps cannot be shown here, because they
+//  would need a normal - and therefore lighting - for every pixel.)
 // =============================================================================
 
 #include "common_frag.glsl"
+#include "surface.glsl"
 
 uniform vec3 uViewPos;
 
@@ -16,12 +19,17 @@ in vec3 vSunLight;
 in vec3 vEmissive;
 in vec3 vWorldPos;
 in vec4 vLightSpacePos;
+in vec3 vSurfaceCoords;
+flat in int vSurfaceType;
 
 out vec4 FragColor;
 
 void main() {
     float shadow = shadowFactor(vLightSpacePos);
     vec3 color = vAmbientLocal + vSunLight * shadow;
+    vec3 tint; float height, gloss;
+    surfaceDetail(vSurfaceType, vSurfaceCoords, pixelFootprint(vSurfaceCoords), tint, height, gloss);
+    color *= tint;
     color += vEmissive * uEmissiveScale;
     color += uHighlight;
     color = applyFog(color, vWorldPos, uViewPos);
