@@ -1,0 +1,38 @@
+#version 330 core
+// =============================================================================
+//  PHONG SHADING - vertex shader
+//  Does NOT compute lighting. It only transforms the vertex and passes the
+//  world-space position and normal to the fragment shader, where they are
+//  interpolated per pixel and the lighting is evaluated (see phong.frag).
+// =============================================================================
+
+layout(location = 0) in vec3 aPosition;
+layout(location = 1) in vec3 aNormal;
+layout(location = 2) in vec4 aColor;      // rgb = albedo, a = emissive
+layout(location = 3) in vec4 aMaterial;   // k_a, k_d, k_s, shininess
+
+uniform mat4 uModel;          // M : object -> world
+uniform mat4 uView;           // V : world  -> camera
+uniform mat4 uProjection;     // P : camera -> clip (perspective)
+uniform mat3 uNormalMatrix;   // (M^-1)^T for normals
+uniform mat4 uLightSpace;     // sun projection * sun view (shadow mapping)
+uniform float uShadowNormalOffset;
+
+out vec3 vWorldPos;
+out vec3 vNormal;
+out vec4 vColor;
+out vec4 vMaterial;
+out vec4 vLightSpacePos;
+
+void main() {
+    vec4 worldPos = uModel * vec4(aPosition, 1.0);
+    vWorldPos = worldPos.xyz;
+    vNormal   = normalize(uNormalMatrix * aNormal);
+    vColor    = aColor;
+    vMaterial = aMaterial;
+    // small offset along the normal reduces shadow acne
+    vLightSpacePos = uLightSpace * vec4(worldPos.xyz + vNormal * uShadowNormalOffset, 1.0);
+
+    // MVP transformation:  clip = P * V * M * position
+    gl_Position = uProjection * uView * worldPos;
+}

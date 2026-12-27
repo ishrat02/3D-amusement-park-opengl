@@ -1,0 +1,12 @@
+# Build output
+build/
+*.exe
+*.obj
+*.o
+*.pdb
+*.ilk
+
+# IDE files
+.vs/
+.vscode/
+out/

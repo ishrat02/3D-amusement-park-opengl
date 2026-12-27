@@ -1,0 +1,274 @@
+﻿// =============================================================================
+//  Park.cpp  -  construction order, per-frame update, drawing, light collection
+//               and the INTERACTION definitions of every interactive object.
+//  (The static layout - ground, paths, buildings, scenery - is in ParkLayout.cpp)
+// =============================================================================
+#include "park/Park.h"
+#include <cstdarg>
+#include <cstdio>
+#include "core/Config.h"
+#include "gfx/Renderer.h"
+#include "rides/ChairSwing.h"
+#include "rides/FerrisWheel.h"
+#include "rides/PirateShip.h"
+#include "rides/RollerCoaster.h"
+#include "rides/TrainRide.h"
+#include "scene/Props.h"
+
+using namespace Materials;
+
+namespace {
+std::string format(const char* fmt, ...) {
+    char buf[512];
+    va_list args;
+    va_start(args, fmt);
+    std::vsnprintf(buf, sizeof(buf), fmt, args);
+    va_end(args);
+    return std::string(buf);
+}
+const vec3 DEMO_CENTER(-14.0f, 0.0f, 32.0f);
+}
+
+Park::Park(GameContext& context) : m_ctx(context) {
+    // ---- rides (each adds its own static structure + colliders) ----
+    m_ferris.reset(new FerrisWheel(vec3(-38.0f, 0.0f, -42.0f), m_static, m_collision));
+    m_coaster.reset(new RollerCoaster(vec3(-14.0f, 0.0f, 4.0f), m_static, m_collision));
+    m_pirate.reset(new PirateShip(vec3(-34.0f, 0.0f, 30.0f), m_static, m_collision));
+    m_swing.reset(new ChairSwing(vec3(-33.0f, 0.0f, -5.0f), m_static, m_collision));
+    m_train.reset(new TrainRide(vec3(-2.0f, 0.0f, -50.0f), m_static, m_collision));
+    m_rides.push_back(m_coaster.get());
+    m_rides.push_back(m_ferris.get());
+    m_rides.push_back(m_pirate.get());
+    m_rides.push_back(m_swing.get());
+    m_rides.push_back(m_train.get());
+
+    // areas kept free of random trees
+    reserve(18.0f, -76.0f, 62.0f, 13.0f);     // roller coaster
+    reserve(-55.0f, -50.0f, -21.0f, -33.0f);  // ferris wheel
+    reserve(-25.0f, -63.0f, 19.0f, -32.0f);   // train
+    reserve(-49.0f, 20.0f, -19.0f, 38.0f);    // pirate ship
+    reserve(-47.0f, -19.0f, -19.0f, 9.0f);    // chair swing
+
+    buildGround();
+    buildPaths();
+    buildFence();
+    buildEntrance();
+    buildPlaza();
+    buildPopcornShop();
+    buildShadingDemo();
+    buildOutside();
+    buildRideDecorations();
+    registerInteractions();
+    buildStreetLights();
+    buildScenery();                            // last: fills the remaining free space
+
+    m_static.upload();
+    std::printf("[park] built: %u static vertices in %d cells, %d colliders, %d interactive objects\n",
+                m_static.vertexCount(), m_static.cellCount(), m_collision.colliderCount(), m_interactions.count());
+}
+
+Park::~Park() {}
+
+// ------------------------------------------------------------------ update --
+void Park::update(float dt, const vec3& playerPos) {
+    m_time += dt;
+    for (size_t i = 0; i < m_rides.size(); ++i) m_rides[i]->update(dt);
+    m_gateLeft.update(dt);
+    m_gateRight.update(dt);
+    if (m_demoOrbit) m_demoAngle += dt * 0.6f;
+
+    // highlight the selected Ferris-wheel cabin while the player is near the platform
+    m_ferris->showSelection = !m_ctx.playerIsRiding &&
+                              horizontalDistance(playerPos, m_ferris->boardingPoint) < 14.0f;
+}
+
+static vec3 demoLightPosition(float angle) {
+    return DEMO_CENTER + vec3(std::cos(angle) * 4.2f, 2.7f, std::sin(angle) * 2.4f);
+}
+
+// -------------------------------------------------------------------- draw --
+void Park::draw(Renderer& r) const {
+    m_static.draw(r);
+    for (size_t i = 0; i < m_rides.size(); ++i) m_rides[i]->draw(r);
+    m_gateLeft.draw(r);
+    m_gateRight.draw(r);
+    r.draw(m_demoLightMesh, translate(demoLightPosition(m_demoAngle)));
+}
+
+void Park::collectLights(std::vector<PointLight>& points, std::vector<SpotLight>& spots, float night) const {
+    points.clear();
+    spots.clear();
+    if (night > 0.01f) {
+        for (size_t i = 0; i < m_nightLights.size(); ++i) {
+            PointLight l = m_nightLights[i];
+            l.intensity *= night;
+            points.push_back(l);
+        }
+        for (size_t i = 0; i < m_nightSpots.size(); ++i) {
+            SpotLight s = m_nightSpots[i];
+            s.intensity *= night;
+            spots.push_back(s);
+        }
+    }
+    for (size_t i = 0; i < m_alwaysLights.size(); ++i) points.push_back(m_alwaysLights[i]);
+    for (size_t i = 0; i < m_alwaysSpots.size(); ++i) spots.push_back(m_alwaysSpots[i]);
+    for (size_t i = 0; i < m_rides.size(); ++i) m_rides[i]->collectLights(points, night);
+    points.push_back(PointLight(demoLightPosition(m_demoAngle), vec3(1.0f, 0.95f, 0.85f), 5.0f, 9.0f));
+}
+
+Ride* Park::nearestRide(const vec3& p, float maxDistance) const {
+    Ride* best = nullptr;
+    float bestD = maxDistance;
+    for (size_t i = 0; i < m_rides.size(); ++i) {
+        float d = minf(horizontalDistance(p, m_rides[i]->center), horizontalDistance(p, m_rides[i]->boardingPoint));
+        if (d < bestD) { bestD = d; best = m_rides[i]; }
+    }
+    return best;
+}
+
+// ============================================================ INTERACTIONS ==
+
+void Park::addTicketBooth(Ride* ride, const vec3& pos, float yaw, const vec3& roofColor) {
+    vec3 front = Props::ticketBooth(m_static.at(pos), pos, yaw, roofColor);
+    m_collision.addBoxCentered(pos, 3.0f, 3.0f, 3.5f);
+    reserve(pos.x - 2.0f, pos.z - 2.0f, pos.x + 2.0f, pos.z + 2.0f);
+
+    Interactable it;
+    it.name = ride->name() + " TICKETS";
+    it.position = front;
+    it.radius = 2.8f;
+    it.ride = ride;
+    GameContext* ctx = &m_ctx;
+    it.prompt = [ride, ctx]() {
+        return format("%s\nTicket: %d credits    (you own %d)\nPress E to purchase",
+                      ride->name().c_str(), ride->price, ctx->player.ticketsFor(ride->name()));
+    };
+    it.onPrimary = [ride, ctx]() { ctx->player.buyTicket(ride->name(), ride->price); };
+    m_interactions.add(it);
+}
+
+void Park::addBoardingPoint(Ride* ride) {
+    Interactable it;
+    it.name = ride->name() + " ENTRANCE";
+    it.position = ride->boardingPoint;
+    it.radius = 3.5f;
+    it.ride = ride;
+    GameContext* ctx = &m_ctx;
+    FerrisWheel* ferris = (ride == m_ferris.get()) ? m_ferris.get() : nullptr;
+
+    it.prompt = [ride, ctx, ferris]() {
+        std::string s = format("%s  [%s]\n", ride->name().c_str(), rideStateName(ride->state()));
+        if (ferris) s += format("Selected cabin: #%d   (LEFT / RIGHT to choose)\n", ferris->selectedCabin + 1);
+        if (ctx->player.ticketsFor(ride->name()) > 0)
+            s += ferris ? "Press E to enter the selected cabin (uses 1 ticket)\n"
+                        : "Press E to board (uses 1 ticket)\n";
+        else
+            s += "You need a ticket - buy one at the ticket booth\n";
+        s += ride->state() == RideState::Stopped ? "Press F to start the ride" : "Press F to stop the ride";
+        return s;
+    };
+    it.onPrimary = [ride, ctx]() {
+        if (!ctx->player.useTicket(ride->name())) {
+            ctx->player.notify("You need a " + ride->name() + " ticket. Buy one at the ticket booth!", 3.5f);
+            return;
+        }
+        if (ctx->boardRide) ctx->boardRide(ride, ride->defaultSeat());
+    };
+    it.onSecondary = [this, ride, ctx]() {
+        bool wasActive = ride->state() != RideState::Stopped;
+        ride->toggle();
+        if (!wasActive) ctx->player.notify(ride->name() + " is starting...", 2.5f);
+        else if (ride == m_coaster.get()) ctx->player.notify("The coaster always completes its lap and brakes in the station.", 3.5f);
+        else if (ride == m_train.get()) ctx->player.notify("The train will stop at the station.", 3.0f);
+        else ctx->player.notify(ride->name() + " is slowing down...", 2.5f);
+    };
+    if (ferris) it.onCycle = [ferris](int dir) { ferris->selectCabin(dir); };
+    m_interactions.add(it);
+}
+
+void Park::registerInteractions() {
+    GameContext* ctx = &m_ctx;
+
+    // ---- ride ticket booths + boarding points ----
+    addTicketBooth(m_coaster.get(), vec3(55.0f, 0.0f, 24.5f), PI, rgb(0, 140, 160));
+    addTicketBooth(m_ferris.get(), vec3(-32.5f, 0.0f, -31.0f), -PI * 0.5f, rgb(200, 40, 50));
+    addTicketBooth(m_pirate.get(), vec3(-40.0f, 0.0f, 22.5f), PI * 0.5f, rgb(110, 60, 30));
+    addTicketBooth(m_swing.get(), vec3(-27.5f, 0.0f, 11.5f), -PI * 0.5f, rgb(220, 160, 30));
+    addTicketBooth(m_train.get(), vec3(7.0f, 0.0f, -31.5f), -PI * 0.5f, rgb(40, 90, 60));
+    for (size_t i = 0; i < m_rides.size(); ++i) addBoardingPoint(m_rides[i]);
+
+    // ---- entrance gate ----
+    {
+        Door* left = &m_gateLeft;
+        Door* right = &m_gateRight;
+        Interactable gate;
+        gate.name = "ENTRANCE GATE";
+        gate.position = vec3(0.0f, 0.0f, 46.0f);
+        gate.radius = 6.5f;
+        gate.prompt = [left]() {
+            return std::string(left->isOpen() ? "ENTRANCE GATE\nPress E to close the gate"
+                                              : "ENTRANCE GATE\nPress E to open the gate");
+        };
+        gate.onPrimary = [left, right, ctx]() {
+            bool open = !left->isOpen();
+            left->setOpen(open);
+            right->setOpen(open);
+            ctx->player.notify(open ? "Welcome to the AMUSEMENT PARK!" : "Gate closing", 2.5f);
+        };
+        m_interactions.add(gate);
+    }
+
+    // ---- check-in booths at the entrance: top up credits ----
+    for (int side = -1; side <= 1; side += 2) {
+        vec3 pos(side * 10.5f, 0.0f, 50.5f);
+        vec3 front = Props::ticketBooth(m_static.at(pos), pos, 0.0f, rgb(200, 40, 50));
+        m_collision.addBoxCentered(pos, 3.0f, 3.0f, 3.5f);
+        Interactable it;
+        it.name = "CHECK-IN";
+        it.position = front;
+        it.radius = 2.8f;
+        it.prompt = [ctx]() {
+            return format("PARK CHECK-IN\nBalance: %d credits\nPress E to top up +%d credits",
+                          ctx->player.balance, (int)cfg.topUpAmount);
+        };
+        it.onPrimary = [ctx]() {
+            ctx->player.balance += (int)cfg.topUpAmount;
+            ctx->player.notify(format("Credits added! Balance: %d", ctx->player.balance), 2.5f);
+        };
+        m_interactions.add(it);
+    }
+
+    // ---- popcorn counter ----
+    {
+        Interactable it;
+        it.name = "POPCORN";
+        it.position = vec3(13.0f, 0.0f, 30.2f);
+        it.radius = 2.8f;
+        it.prompt = []() {
+            return format("POPCORN SHOP\nFresh popcorn: %d credits\nPress E to buy", (int)cfg.pricePopcorn);
+        };
+        it.onPrimary = [ctx]() {
+            int price = (int)cfg.pricePopcorn;
+            if (ctx->player.balance < price) { ctx->player.notify("Not enough credits!", 2.5f); return; }
+            ctx->player.balance -= price;
+            ctx->player.notify("Enjoy your popcorn!", 2.5f);
+        };
+        m_interactions.add(it);
+    }
+
+    // ---- shading demo ----
+    {
+        Interactable it;
+        it.name = "SHADING DEMO";
+        it.position = DEMO_CENTER;
+        it.radius = 7.0f;
+        bool* orbit = &m_demoOrbit;
+        it.prompt = [orbit]() {
+            return std::string("SHADING DEMO  (low-polygon spheres + coarse floor)\n"
+                               "1 = Gouraud (per-vertex)   2 = Phong (per-pixel)\n") +
+                   (*orbit ? "Press E to freeze the orbiting light" : "Press E to let the light orbit");
+        };
+        it.onPrimary = [orbit]() { *orbit = !*orbit; };
+        m_interactions.add(it);
+    }
+}

@@ -1,0 +1,127 @@
+﻿// =============================================================================
+//  Config.h  -  ALL tweakable parameters of the project in ONE place.
+// -----------------------------------------------------------------------------
+//  Every value below has a default here AND can be overridden at runtime in
+//  "config.ini" (project root).  Press F5 while the program runs to reload
+//  config.ini + shaders and rebuild the park, so a changed value (ride speed,
+//  light intensity, shininess, camera speed, ...) is visible immediately.
+// =============================================================================
+#pragma once
+#include <string>
+
+struct Config {
+    // ---------------------------------------------------------- window -------
+    float windowWidth        = 1600;
+    float windowHeight       = 900;
+    float vsync              = 1;      // 1 = on, 0 = off
+    float msaaSamples        = 4;      // multisample anti-aliasing
+
+    // ---------------------------------------------------------- camera -------
+    float fov                = 70.0f;  // vertical field of view (degrees)
+    float nearPlane          = 0.1f;   // near clipping plane (m)
+    float farPlane           = 900.0f; // far clipping plane (m)
+    float cameraSpeed        = 5.5f;   // walking speed (m/s)
+    float sprintMultiplier   = 2.2f;   // SHIFT speed multiplier
+    float flySpeed           = 18.0f;  // free-fly camera speed (m/s)
+    float mouseSensitivity   = 0.10f;  // degrees per mouse pixel
+    float playerEyeHeight    = 1.70f;  // eye height above ground (m)
+    float playerRadius       = 0.35f;  // collision radius (m)
+    float interactDistance   = 3.5f;   // default interaction radius (m)
+
+    // -------------------------------------------------------- lighting -------
+    float sunIntensity       = 2.8f;   // I_l of the directional sun light
+    float ambientIntensity   = 0.85f;  // I_a during the day
+    float moonIntensity      = 0.30f;  // directional light at night
+    float nightAmbient       = 0.22f;  // I_a at night
+    float sunAzimuth         = 215.0f; // compass direction of the sun (degrees)
+    float sunElevation       = 50.0f;  // sun height above horizon (degrees)
+    float streetLightIntensity = 6.0f; // point light intensity of lamps
+    float streetLightRadius  = 16.0f;  // point light range (m)
+    float spotLightIntensity = 18.0f;  // spot light intensity
+    float specularScale      = 1.0f;   // global multiplier for k_s
+    float shininessScale     = 1.0f;   // global multiplier for n (shininess)
+    float exposure           = 1.0f;   // tone-mapping exposure
+    float fogDensityDay      = 0.0040f;
+    float fogDensityNight    = 0.0070f;
+    float dayNightTransition = 2.5f;   // seconds for the day <-> night blend
+
+    // --------------------------------------------------------- shadows -------
+    float shadowMapSize      = 4096;   // depth texture resolution
+    float shadowBias         = 0.0005f;
+    float shadowNormalOffset = 0.06f;  // world-space normal offset (m)
+    float shadowArea         = 100.0f; // half-size of the sun's orthographic box (m)
+
+    // ------------------------------------------------------- materials -------
+    float metalShininess     = 96.0f;
+    float paintShininess     = 40.0f;
+    float plasticShininess   = 56.0f;
+    float woodShininess      = 10.0f;
+    float glassShininess     = 180.0f;
+    float concreteShininess  = 6.0f;
+    float grassShininess     = 4.0f;
+
+    // --------------------------------------------------------- physics -------
+    float gravity            = 9.81f;
+    float rideRunTime        = 40.0f;  // seconds at full speed before auto-stop (0 = manual)
+
+    // ---------------------------------------------------- ferris wheel -------
+    float ferrisRadius       = 15.0f;  // FERRIS_WHEEL_RADIUS (m)
+    float ferrisCabins       = 12;     // number of cabins
+    float ferrisMaxSpeed     = 5.0f;   // degrees per second at full speed
+    float ferrisStartTime    = 6.0f;   // seconds to accelerate
+    float ferrisStopTime     = 8.0f;   // seconds to decelerate
+
+    // ---------------------------------------------------- roller coaster -----
+    float coasterLiftSpeed   = 4.0f;   // chain-lift speed (m/s)
+    float coasterLaunchAccel = 1.2f;   // station tyre acceleration (m/s^2)
+    float coasterFriction    = 0.25f;  // rolling friction deceleration (m/s^2)
+    float coasterDrag        = 0.0012f;// air drag coefficient (1/m)
+    float coasterBrakeDecel  = 3.0f;   // magnetic brake deceleration (m/s^2)
+    float coasterMaxBank     = 40.0f;  // max banking angle in curves (degrees)
+    float coasterCars        = 3;
+
+    // ------------------------------------------------------ pirate ship ------
+    float pirateMaxAmplitude = 70.0f;  // degrees
+    float pirateArmLength    = 8.0f;   // pivot -> hull distance (pendulum length)
+    float pirateStartTime    = 20.0f;  // seconds to pump up to full amplitude
+    float pirateStopTime     = 16.0f;  // seconds to brake to rest
+
+    // ------------------------------------------------------ chair swing ------
+    float swingMaxRPM        = 11.0f;  // rotations per minute at full speed
+    float swingArmRadius     = 5.0f;   // radius of chain attachment (m)
+    float swingChainLength   = 5.0f;   // chain length (m)
+    float swingChairs        = 16;
+    float swingStartTime     = 10.0f;
+    float swingStopTime      = 12.0f;
+    float swingLiftHeight    = 2.5f;   // how far the rotating top rises (m)
+    float swingTiltDegrees   = 6.0f;   // wobble tilt of rotating top
+
+    // ------------------------------------------------------------ train ------
+    float trainCruiseSpeed   = 6.0f;   // m/s
+    float trainAccel         = 0.8f;   // m/s^2
+    float trainBrakeDecel    = 0.9f;   // m/s^2
+    float trainLaps          = 2;
+    float trainCars          = 3;
+
+    // ------------------------------------------------------------ doors ------
+    float doorOpenTime       = 1.2f;   // seconds for a door to open
+    float gateOpenTime       = 2.5f;   // seconds for the entrance gate
+
+    // ---------------------------------------------------------- economy ------
+    float startBalance       = 1000;
+    float priceCoaster       = 150;
+    float priceFerris        = 100;
+    float pricePirate        = 100;
+    float priceSwing         = 80;
+    float priceTrain         = 60;
+    float pricePopcorn       = 20;
+    float topUpAmount        = 500;
+
+    // ------------------------------------------------------ ray tracing ------
+    float rtMaxBounces       = 3;      // reflection depth of the ray-tracing demo
+};
+
+extern Config cfg;
+
+// Loads key = value pairs from an ini file into cfg. Returns false if missing.
+bool loadConfig(const std::string& path);

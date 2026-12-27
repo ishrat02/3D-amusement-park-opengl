@@ -1,0 +1,431 @@
+#include "app/Application.h"
+#include <cstdio>
+#include "core/Config.h"
+#include "core/FileUtil.h"
+#include "gfx/GL.h"
+#include "rides/ChairSwing.h"
+#include "rides/FerrisWheel.h"
+#include "rides/PirateShip.h"
+#include "rides/RollerCoaster.h"
+#include "rides/TrainRide.h"
+
+// ================================================================== setup ===
+
+bool Application::init() {
+    loadConfig(resolveAssetPath("config.ini"));
+    if (!m_platform.create((int)cfg.windowWidth, (int)cfg.windowHeight,
+                           "Amusement Park - Computer Graphics Project", cfg.vsync > 0.5f, (int)cfg.msaaSamples))
+        return false;
+    // config.ini is searched again now that the executable directory is known
+    loadConfig(resolveAssetPath("config.ini"));
+    m_ctx.player.balance = (int)cfg.startBalance;
+
+    glEnable(GL_MULTISAMPLE);
+    if (!m_renderer.init()) {
+        std::printf("[app] renderer initialisation failed - are the shader files next to the program?\n");
+        return false;
+    }
+    if (!m_text.init()) return false;
+
+    m_ctx.boardRide = [this](Ride* ride, int seat) { boardRide(ride, seat); };
+    createPark();
+
+    m_camera.fovDegrees = cfg.fov;
+    m_platform.setMouseCaptured(true);
+    m_ctx.player.notify("Welcome! Walk to the gate and press E to open it.", 6.0f);
+    return true;
+}
+
+void Application::createPark() {
+    m_park.reset();                       // free the old GPU meshes first
+    m_park.reset(new Park(m_ctx));
+    m_feet = m_park->playerStart();
+    m_yaw = m_park->playerStartYaw();
+    m_pitch = 4.0f;
+    m_mode = CameraMode::Walk;
+    m_ride = nullptr;
+    m_ctx.playerIsRiding = false;
+}
+
+void Application::reloadAll() {
+    std::printf("[app] reloading config.ini, shaders and park...\n");
+    if (m_mode == CameraMode::Ride) leaveRide();
+    vec3 feet = m_feet;
+    float yaw = m_yaw, pitch = m_pitch;
+    loadConfig(resolveAssetPath("config.ini"));
+    m_renderer.reloadShaders();
+    m_renderer.recreateShadowMap();
+    createPark();
+    m_feet = feet; m_yaw = yaw; m_pitch = pitch;   // stay where we were
+    m_camera.fovDegrees = cfg.fov;
+    m_ctx.player.notify("config.ini + shaders reloaded, park rebuilt", 3.0f);
+}
+
+void Application::shutdown() {
+    m_park.reset();
+    m_platform.destroy();
+}
+
+// ============================================================== main loop ===
+
+int Application::run() {
+    if (!init()) {
+        std::printf("Initialisation failed. Press Enter to exit.\n");
+        std::getchar();
+        return 1;
+    }
+    double last = m_platform.timeSeconds();
+    float fpsTimer = 0.0f;
+    int fpsFrames = 0;
+
+    while (!m_quit && m_platform.pollEvents()) {
+        double now = m_platform.timeSeconds();
+        float dt = (float)(now - last);
+        last = now;
+        if (dt > 0.05f) dt = 0.05f;        // avoid huge steps after a hitch
+        fpsTimer += dt;
+        ++fpsFrames;
+        if (fpsTimer >= 0.5f) {
+            m_fps = fpsFrames / fpsTimer;
+            m_frameMs = 1000.0f * fpsTimer / fpsFrames;
+            fpsTimer = 0.0f;
+            fpsFrames = 0;
+        }
+
+        handleGlobalKeys();
+        if (m_quit) break;
+
+        if (!m_paused) {
+            m_time += dt;
+            if (m_rayTracing) {
+                m_rayTracer.update(m_platform, dt);
+            } else {
+                m_dayNight.update(dt);
+                vec3 playerPos = (m_mode == CameraMode::Ride) ? m_camera.position : m_feet;
+                m_park->update(dt, playerPos);           // rides animate first ...
+                if (m_mode == CameraMode::Ride) updateRideCamera();   // ... then the camera follows
+                else updateWalkOrFly(dt);
+                handleInteractionKeys();
+            }
+            if (m_ctx.player.messageTimer > 0.0f) m_ctx.player.messageTimer -= dt;
+        }
+        render();
+        m_platform.swapBuffers();
+    }
+    shutdown();
+    return 0;
+}
+
+void Application::setPaused(bool paused) {
+    m_paused = paused;
+    m_platform.setMouseCaptured(!paused);
+}
+
+void Application::handleGlobalKeys() {
+    Platform& in = m_platform;
+
+    // pause when the window loses focus
+    if (m_hadFocus && !in.hasFocus() && !m_paused) setPaused(true);
+    m_hadFocus = in.hasFocus();
+
+    if (in.keyPressed(Key::Escape)) setPaused(!m_paused);
+    if (m_paused) {
+        if (in.leftClicked()) setPaused(false);
+        if (in.keyPressed('X')) m_quit = true;
+        return;
+    }
+    if (in.leftClicked() && !in.isMouseCaptured()) in.setMouseCaptured(true);
+
+    if (in.keyPressed(Key::F11)) in.toggleFullscreen();
+    if (in.keyPressed(Key::F1)) m_showDebug = !m_showDebug;
+    if (in.keyPressed('H')) m_showHelp = !m_showHelp;
+    if (in.keyPressed('R')) {
+        m_rayTracing = !m_rayTracing;
+        m_ctx.player.notify(m_rayTracing ? "Ray tracing demo" : "Back to the park", 2.0f);
+    }
+    if (m_rayTracing) {
+        if (in.keyPressed('B')) m_rayTracer.cycleBounces();
+        if (in.keyPressed('T')) m_rayTracer.toggleShadows();
+        return;
+    }
+
+    // ---- shading model switch (Gouraud <-> Phong) ----
+    if (in.keyPressed('1')) {
+        m_renderer.shadingMode = ShadingMode::Gouraud;
+        m_ctx.player.notify("GOURAUD shading: lighting per VERTEX, colour interpolated", 3.0f);
+    }
+    if (in.keyPressed('2')) {
+        m_renderer.shadingMode = ShadingMode::Phong;
+        m_ctx.player.notify("PHONG shading: normal interpolated, lighting per PIXEL", 3.0f);
+    }
+    // ---- day / night ----
+    if (in.keyPressed('N')) {
+        m_dayNight.toggle();
+        m_ctx.player.notify(m_dayNight.isNight() ? "Night: street lights and ride lights on" : "Day", 2.5f);
+    }
+    // ---- alternate camera (free fly) ----
+    if (in.keyPressed('C') && m_mode != CameraMode::Ride) {
+        if (m_mode == CameraMode::Walk) {
+            m_mode = CameraMode::Fly;
+            m_ctx.player.notify("Free-fly camera (SPACE up, CTRL down)", 2.5f);
+        } else {
+            m_mode = CameraMode::Walk;
+            m_feet = vec3(m_camera.position.x, 0.0f, m_camera.position.z);
+            m_feet = m_park->collision().resolve(m_feet, cfg.playerRadius, 0.0f);
+            m_feet.y = m_park->collision().groundHeight(m_feet.x, m_feet.z);
+            m_ctx.player.notify("Walking camera", 2.0f);
+        }
+    }
+    // ---- field of view (perspective projection parameter) ----
+    if (in.scrollDelta() != 0.0f)
+        m_camera.fovDegrees = clampf(m_camera.fovDegrees - in.scrollDelta() * 4.0f, 25.0f, 110.0f);
+    if (in.keyPressed(Key::F5)) reloadAll();
+}
+
+// ======================================================== camera control ===
+
+void Application::updateWalkOrFly(float dt) {
+    Platform& in = m_platform;
+    m_yaw += in.mouseDeltaX() * cfg.mouseSensitivity;
+    m_pitch = clampf(m_pitch - in.mouseDeltaY() * cfg.mouseSensitivity, -89.0f, 89.0f);
+    vec3 look = Camera::directionFromYawPitch(m_yaw, m_pitch);
+
+    float forwardInput = (in.keyDown('W') ? 1.0f : 0.0f) - (in.keyDown('S') ? 1.0f : 0.0f);
+    float strafeInput = (in.keyDown('D') ? 1.0f : 0.0f) - (in.keyDown('A') ? 1.0f : 0.0f);
+    bool sprint = in.keyDown(Key::Shift);
+
+    if (m_mode == CameraMode::Fly) {
+        vec3 right = normalize(cross(look, vec3(0, 1, 0)));
+        float upInput = (in.keyDown(Key::Space) ? 1.0f : 0.0f) - (in.keyDown(Key::Control) ? 1.0f : 0.0f);
+        vec3 move = look * forwardInput + right * strafeInput + vec3(0, 1, 0) * upInput;
+        if (length(move) > 0.0f) move = normalize(move);
+        float speed = cfg.flySpeed * (sprint ? cfg.sprintMultiplier : 1.0f);
+        m_camera.position += move * speed * dt;
+        m_camera.position.y = maxf(m_camera.position.y, 0.3f);
+    } else {
+        // walking: move on the ground plane, then resolve collisions
+        vec3 flatForward = normalize(vec3(look.x, 0.0f, look.z));
+        vec3 right = vec3(-flatForward.z, 0.0f, flatForward.x);
+        vec3 move = flatForward * forwardInput + right * strafeInput;
+        if (length(move) > 0.0f) move = normalize(move);
+        float speed = cfg.cameraSpeed * (sprint ? cfg.sprintMultiplier : 1.0f);
+        vec3 target = m_feet + move * speed * dt;
+        m_feet = m_park->collision().resolve(target, cfg.playerRadius, m_feet.y);
+        float ground = m_park->collision().groundHeight(m_feet.x, m_feet.z);
+        m_feet.y = expApproach(m_feet.y, ground, 14.0f, dt);   // smooth steps onto platforms
+        m_camera.position = m_feet + vec3(0.0f, cfg.playerEyeHeight, 0.0f);
+    }
+    m_camera.forward = look;
+    m_camera.up = vec3(0.0f, 1.0f, 0.0f);
+}
+
+// The camera inherits the seat's full transformation (position + orientation).
+void Application::updateRideCamera() {
+    if (!m_ride) return;
+    Platform& in = m_platform;
+    m_rideYaw = clampf(m_rideYaw + in.mouseDeltaX() * cfg.mouseSensitivity, -160.0f, 160.0f);
+    m_ridePitch = clampf(m_ridePitch - in.mouseDeltaY() * cfg.mouseSensitivity, -80.0f, 80.0f);
+
+    mat4 seat = m_ride->seatMatrix(m_seat);          // world matrix of the passenger's head
+    float y = radians(m_rideYaw), p = radians(m_ridePitch);
+    vec3 localDir(std::sin(y) * std::cos(p), std::sin(p), -std::cos(y) * std::cos(p));
+    m_camera.position = seat.translation();
+    m_camera.forward = normalize(transformVector(seat, localDir));
+    m_camera.up = normalize(transformVector(seat, vec3(0.0f, 1.0f, 0.0f)));
+}
+
+void Application::boardRide(Ride* ride, int seat) {
+    if (!ride) return;
+    m_modeBeforeRide = m_mode == CameraMode::Ride ? CameraMode::Walk : m_mode;
+    m_mode = CameraMode::Ride;
+    m_ride = ride;
+    m_seat = seat;
+    m_rideYaw = 0.0f;
+    m_ridePitch = 0.0f;
+    m_ctx.playerIsRiding = true;
+    if (FerrisWheel* f = dynamic_cast<FerrisWheel*>(ride)) {
+        f->selectedCabin = seat;
+        f->riddenCabin = seat;
+    }
+    if (ride->state() == RideState::Stopped) ride->requestStart();
+    m_ctx.player.notify("Enjoy the " + ride->name() + "!  (Q = leave the ride)", 3.5f);
+    updateRideCamera();
+}
+
+void Application::leaveRide() {
+    if (!m_ride) return;
+    if (FerrisWheel* f = dynamic_cast<FerrisWheel*>(m_ride)) f->riddenCabin = -1;
+    m_feet = m_ride->exitPoint;
+    m_feet = m_park->collision().resolve(m_feet, cfg.playerRadius, 0.0f);
+    m_feet.y = m_park->collision().groundHeight(m_feet.x, m_feet.z);
+    // keep looking in the same direction
+    vec3 f = m_camera.forward;
+    m_yaw = degrees(std::atan2(f.z, f.x));
+    m_pitch = 0.0f;
+    m_ride = nullptr;
+    m_mode = CameraMode::Walk;
+    m_ctx.playerIsRiding = false;
+    m_camera.position = m_feet + vec3(0.0f, cfg.playerEyeHeight, 0.0f);
+    m_camera.up = vec3(0, 1, 0);
+}
+
+void Application::handleInteractionKeys() {
+    Platform& in = m_platform;
+    InteractionSystem& interactions = m_park->interactions();
+
+    if (m_mode == CameraMode::Ride) {
+        if (in.keyPressed('Q')) { leaveRide(); return; }
+        if (in.keyPressed('F') && m_ride) m_ride->toggle();
+        FerrisWheel* ferris = dynamic_cast<FerrisWheel*>(m_ride);
+        if (ferris && (in.keyPressed(Key::Left) || in.keyPressed(Key::Right))) {
+            // switch to the perspective of another cabin while riding
+            int dir = in.keyPressed(Key::Right) ? 1 : -1;
+            ferris->selectCabin(dir);
+            m_seat = ferris->selectedCabin;
+            ferris->riddenCabin = m_seat;
+        }
+        return;
+    }
+
+    vec3 probe = (m_mode == CameraMode::Fly) ? vec3(m_camera.position.x, 0.0f, m_camera.position.z) : m_feet;
+    interactions.update(probe, m_camera.forward);
+    if (in.keyPressed('E')) interactions.primary();
+    if (in.keyPressed('F')) interactions.secondary();
+    if (in.keyPressed(Key::Left)) interactions.cycle(-1);
+    if (in.keyPressed(Key::Right)) interactions.cycle(1);
+}
+
+// ============================================================== rendering ===
+
+void Application::render() {
+    int w = m_platform.width(), h = m_platform.height();
+    if (w <= 0 || h <= 0) return;
+
+    if (m_rayTracing) {
+        glBindFramebuffer(GL_FRAMEBUFFER, 0);
+        glViewport(0, 0, w, h);
+        glClearColor(0, 0, 0, 1);
+        glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+        m_rayTracer.render(m_renderer.rayTraceShader(), m_renderer.emptyVAO(), w, h);
+    } else {
+        // ---- camera / projection parameters ----
+        m_camera.aspect = (float)w / (float)h;
+        m_camera.nearPlane = cfg.nearPlane;
+        m_camera.farPlane = cfg.farPlane;
+
+        // ---- lights for this frame ----
+        m_dayNight.apply(m_lighting);
+        float night = m_dayNight.nightFactor();
+        m_park->collectLights(m_allPointLights, m_allSpotLights, night);
+        selectPointLights(m_allPointLights, m_camera.position, m_lighting.pointLights);
+        selectSpotLights(m_allSpotLights, m_camera.position, m_lighting.spotLights);
+        m_lighting.totalPointLights = (int)m_allPointLights.size();
+        m_lighting.lightSpace = ShadowMap::computeLightSpace(m_lighting.sunDirection, vec3(0.0f, 0.0f, -5.0f), cfg.shadowArea);
+
+        // ---- pass 1: shadow map (depth from the sun) ----
+        m_renderer.beginShadowPass(m_lighting.lightSpace);
+        m_park->draw(m_renderer);
+        m_renderer.endShadowPass(w, h);
+
+        // ---- pass 2: sky + lit scene from the camera ----
+        m_renderer.resetStats();
+        glClearColor(0, 0, 0, 1);
+        glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+        mat4 view = m_camera.viewMatrix();          // V
+        mat4 projection = m_camera.projectionMatrix(); // P
+        m_renderer.drawSky(view, projection, m_camera.position, m_lighting, m_time);
+        m_renderer.beginScenePass(view, projection, m_camera.position, m_lighting);
+        m_park->draw(m_renderer);
+        m_renderer.endScenePass();
+        m_lastDrawCalls = m_renderer.drawCalls;
+        m_lastCulled = m_renderer.culledObjects;
+        m_lastTriangles = m_renderer.trianglesDrawn;
+    }
+
+    // ---- pass 3: HUD ----
+    HudInfo info;
+    fillHud(info);
+    m_text.begin(w, h);
+    m_hud.draw(m_text, info);
+    m_text.end();
+}
+
+void Application::fillHud(HudInfo& in) const {
+    char buf[256];
+    in.screenWidth = m_platform.width();
+    in.screenHeight = m_platform.height();
+    in.showHelp = m_showHelp;
+    in.showDebug = m_showDebug;
+    in.paused = m_paused;
+    in.rayTracing = m_rayTracing;
+    in.shadingMode = m_renderer.shadingModeName();
+    in.lightingMode = m_dayNight.isNight() ? "NIGHT" : "DAY";
+    in.cameraMode = m_mode == CameraMode::Walk ? "WALK" : (m_mode == CameraMode::Fly ? "FREE FLY" : "RIDE");
+    in.balance = m_ctx.player.balance;
+    in.tickets = m_ctx.player.totalTickets();
+    in.message = m_ctx.player.message;
+    in.messageAlpha = clampf(m_ctx.player.messageTimer, 0.0f, 1.0f);
+    std::snprintf(buf, sizeof(buf), "%d (%s)", m_rayTracer.bounces(), m_rayTracer.shadows() ? "shadows on" : "shadows off");
+    in.rayTraceInfo = buf;
+
+    // ---- prompt ----
+    const Interactable* focus = m_park->interactions().focus();
+    if (m_mode == CameraMode::Ride && m_ride) {
+        in.prompt = "Riding the " + m_ride->name() + "\nMouse: look around   F: start / stop   Q: leave the ride";
+        if (dynamic_cast<FerrisWheel*>(m_ride)) {
+            std::snprintf(buf, sizeof(buf), "\nCabin #%d   LEFT / RIGHT: switch to another cabin", m_seat + 1);
+            in.prompt += buf;
+        }
+    } else if (focus && focus->prompt) {
+        in.prompt = focus->prompt();
+    }
+
+    // ---- ride info: the ride being ridden, else the closest ride ----
+    Ride* ride = m_ride ? m_ride : m_park->nearestRide(m_mode == CameraMode::Fly ? m_camera.position : m_feet, 32.0f);
+    if (focus && focus->ride && !m_ride) ride = focus->ride;
+    if (ride) {
+        in.hasRide = true;
+        in.rideName = ride->name();
+        in.rideState = rideStateName(ride->state());
+        std::snprintf(buf, sizeof(buf), "%.1f %s", ride->speedValue(), ride->speedUnit());
+        in.rideSpeed = buf;
+        if (const RollerCoaster* c = dynamic_cast<const RollerCoaster*>(ride)) {
+            in.rideExtra = std::string("Phase : ") + c->phaseName();
+        } else if (const PirateShip* p = dynamic_cast<const PirateShip*>(ride)) {
+            std::snprintf(buf, sizeof(buf), "Amplitude : %.0f deg", p->amplitudeDegrees());
+            in.rideExtra = buf;
+        } else if (const ChairSwing* s = dynamic_cast<const ChairSwing*>(ride)) {
+            std::snprintf(buf, sizeof(buf), "Swing-out : %.0f deg", s->swingAngleDegrees());
+            in.rideExtra = buf;
+        } else if (const FerrisWheel* f = dynamic_cast<const FerrisWheel*>(ride)) {
+            std::snprintf(buf, sizeof(buf), "Selected cabin : #%d", f->selectedCabin + 1);
+            in.rideExtra = buf;
+        } else if (const TrainRide* t = dynamic_cast<const TrainRide*>(ride)) {
+            std::snprintf(buf, sizeof(buf), "Laps left : %d", t->lapsRemaining());
+            in.rideExtra = buf;
+        }
+    }
+
+    // ---- debug ----
+    in.fps = m_fps;
+    in.frameMs = m_frameMs;
+    in.cameraPos = m_camera.position;
+    in.yaw = m_mode == CameraMode::Ride ? m_rideYaw : m_yaw;
+    in.pitch = m_mode == CameraMode::Ride ? m_ridePitch : m_pitch;
+    in.fov = m_camera.fovDegrees;
+    in.nearPlane = m_camera.nearPlane;
+    in.farPlane = m_camera.farPlane;
+    in.drawCalls = m_lastDrawCalls;
+    in.culledCells = m_lastCulled;
+    in.triangles = m_lastTriangles;
+    in.staticVertices = m_park->staticVertexCount();
+    in.pointLights = (int)m_lighting.pointLights.size();
+    in.totalPointLights = m_lighting.totalPointLights;
+    in.spotLights = (int)m_lighting.spotLights.size();
+    if (m_mode == CameraMode::Ride && m_ride) {
+        std::snprintf(buf, sizeof(buf), "%s seat %d", m_ride->name().c_str(), m_seat + 1);
+        in.selectedObject = buf;
+    } else if (focus) {
+        in.selectedObject = focus->name;
+    }
+}

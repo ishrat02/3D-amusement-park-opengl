@@ -1,0 +1,80 @@
+// =============================================================================
+//  Lighting.h  -  Light sources, day/night cycle and per-frame light selection
+// -----------------------------------------------------------------------------
+//  Light types (all evaluated with the Phong reflection model in the shaders):
+//    * Directional light  - the sun (day) / moon (night): constant direction L
+//    * Point lights       - street lamps, ride bulbs, shop lamps:
+//                           L = normalize(lightPos - P), attenuated by distance
+//    * Spot lights        - point light restricted to a cone (smooth edge)
+//    * Ambient light      - constant I_a approximating indirect sky light
+// =============================================================================
+#pragma once
+#include <vector>
+#include "math/MathLib.h"
+
+const int MAX_POINT_LIGHTS = 16;   // must match lighting.glsl
+const int MAX_SPOT_LIGHTS  = 4;    // must match lighting.glsl
+
+struct PointLight {
+    vec3  position;
+    vec3  color;          // linear RGB
+    float intensity;
+    float radius;         // range (m) - light fades to zero at this distance
+
+    PointLight() : color(1.0f), intensity(1.0f), radius(10.0f) {}
+    PointLight(const vec3& p, const vec3& c, float i, float r)
+        : position(p), color(c), intensity(i), radius(r) {}
+};
+
+struct SpotLight {
+    vec3  position;
+    vec3  direction;      // direction the spot points to
+    vec3  color;
+    float intensity;
+    float radius;
+    float innerAngleDeg;  // full intensity inside this half-angle
+    float outerAngleDeg;  // zero intensity outside this half-angle
+
+    SpotLight() : direction(0, -1, 0), color(1.0f), intensity(1.0f), radius(20.0f),
+                  innerAngleDeg(15.0f), outerAngleDeg(25.0f) {}
+};
+
+// Everything the lit shaders need for one frame.
+struct FrameLighting {
+    vec3 sunDirection;          // unit vector from the surface TOWARD the sun/moon
+    vec3 sunColor;              // colour * intensity of the directional light (I_l)
+    vec3 ambient;               // I_a
+    std::vector<PointLight> pointLights;   // at most MAX_POINT_LIGHTS (selected)
+    std::vector<SpotLight>  spotLights;    // at most MAX_SPOT_LIGHTS
+    vec3 skyZenith, skyHorizon; // sky gradient colours (linear)
+    vec3 fogColor;
+    float fogDensity;
+    float emissiveScale;        // bulbs/neon glow stronger at night
+    float night;                // 0 = full day, 1 = full night
+    mat4 lightSpace;            // sun projection * view (for shadow mapping)
+    int  totalPointLights;      // before selection (for the debug panel)
+};
+
+// Smoothly blends between day and night lighting setups.
+class DayNightCycle {
+public:
+    bool isNight() const { return m_targetNight; }
+    float nightFactor() const { return m_blend; }   // 0..1, eased
+    void toggle() { m_targetNight = !m_targetNight; }
+    void setNight(bool night) { m_targetNight = night; }
+    void update(float dt);
+    // Fills the environment part of FrameLighting (sun, ambient, sky, fog)
+    void apply(FrameLighting& out) const;
+
+private:
+    bool  m_targetNight = false;
+    float m_linear = 0.0f;   // 0..1 linear progress
+    float m_blend = 0.0f;    // eased
+};
+
+// Picks the MAX_POINT_LIGHTS lights that matter most for the camera position.
+// Lights near the cut-off are faded out smoothly to avoid popping.
+void selectPointLights(const std::vector<PointLight>& all, const vec3& cameraPos,
+                       std::vector<PointLight>& out);
+void selectSpotLights(const std::vector<SpotLight>& all, const vec3& cameraPos,
+                      std::vector<SpotLight>& out);

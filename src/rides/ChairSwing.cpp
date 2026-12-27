@@ -1,0 +1,179 @@
+#include "rides/ChairSwing.h"
+#include "core/Config.h"
+#include "gfx/Renderer.h"
+#include "scene/Collision.h"
+#include "scene/StaticBatch.h"
+
+using namespace Materials;
+
+ChairSwing::ChairSwing(const vec3& base, StaticBatch& batch, CollisionWorld& collision)
+    : Ride("CHAIR SWING", (int)cfg.priceSwing) {
+    m_base = base;
+    m_chairCount = (int)clampf(cfg.swingChairs, 4.0f, 32.0f);
+    m_armRadius = clampf(cfg.swingArmRadius, 3.0f, 9.0f);
+    m_chainLength = clampf(cfg.swingChainLength, 2.5f, 8.0f);
+    m_topRestHeight = m_chainLength + 1.9f;     // chairs hang ~0.6 m above the floor at rest
+    center = base;
+    // just outside the fence gate (fence radius = arm + chain + 2.6 m)
+    boardingPoint = base + vec3(0.0f, 0.0f, m_armRadius + m_chainLength + 3.6f);
+    exitPoint = base + vec3(1.5f, 0.0f, m_armRadius + m_chainLength + 5.5f);
+    buildStatic(batch, collision);
+    buildMeshes();
+}
+
+void ChairSwing::buildStatic(StaticBatch& batch, CollisionWorld& col) {
+    MeshBuilder& b = batch.at(m_base);
+    // tower top: hidden in the finial at rest, still inside the sleeve when fully lifted
+    float towerHeight = m_topRestHeight + clampf(cfg.swingLiftHeight, 0.0f, 2.8f) + 0.4f;
+    Material tower = painted(rgb(240, 200, 60));
+    Material stripe = painted(rgb(210, 40, 60));
+    // circular base with a coloured ring
+    float floorRadius = m_armRadius + m_chainLength + 2.0f;
+    b.addCylinder(translate(m_base + vec3(0, 0.08f, 0)) * scale(floorRadius * 2.0f, 0.16f, floorRadius * 2.0f), concrete(rgb(175, 170, 165)), 48, true);
+    b.addTorus(translate(m_base + vec3(0, 0.17f, 0)), painted(rgb(40, 110, 200)), floorRadius - 0.4f, 0.12f, 64, 6);
+    // tower: column with stripes and a decorative crown
+    b.addCylinder(translate(m_base + vec3(0, towerHeight * 0.5f, 0)) * scale(1.0f, towerHeight, 1.0f), tower, 20, true);
+    for (int i = 1; i < 6; ++i)
+        b.addCylinder(translate(m_base + vec3(0, i * towerHeight / 6.0f, 0)) * scale(1.08f, 0.25f, 1.08f), stripe, 20, true);
+    b.addCylinder(translate(m_base + vec3(0, 0.6f, 0)) * scale(2.2f, 1.2f, 2.2f), stripe, 20, true);
+    col.addCircle(m_base, 1.3f);
+    // low fence around the swing area, open toward the boarding gate (+Z)
+    Material fenceMat = metal(rgb(200, 200, 205));
+    int posts = 40;
+    float fr = floorRadius + 0.6f;
+    for (int i = 0; i < posts; ++i) {
+        float a0 = TWO_PI * i / posts, a1 = TWO_PI * (i + 1) / posts;
+        vec3 p0 = m_base + vec3(std::cos(a0) * fr, 0, std::sin(a0) * fr);
+        vec3 p1 = m_base + vec3(std::cos(a1) * fr, 0, std::sin(a1) * fr);
+        float mid = (a0 + a1) * 0.5f;
+        if (std::fabs(mid - PI * 0.5f) < 0.12f) continue;   // gate opening at +Z
+        b.addTube(p0, p0 + vec3(0, 1.0f, 0), 0.04f, fenceMat, 6, false);
+        b.addTube(p0 + vec3(0, 1.0f, 0), p1 + vec3(0, 1.0f, 0), 0.035f, fenceMat, 6, false);
+        b.addTube(p0 + vec3(0, 0.5f, 0), p1 + vec3(0, 0.5f, 0), 0.03f, painted(rgb(40, 110, 200)), 6, false);
+        col.addWall(p0, p1, 0.1f, 1.2f);
+    }
+}
+
+void ChairSwing::buildMeshes() {
+    // ---- rotating top (local origin = chain attachment plane, centre) ----
+    {
+        MeshBuilder b;
+        float R = m_armRadius;
+        Material canopyA = painted(rgb(210, 40, 60));
+        Material canopyB = painted(rgb(250, 245, 235));
+        Material gold = metal(Materials::gold());
+        // striped canopy made of cone segments: alternate coloured wedges
+        int wedges = 16;
+        for (int i = 0; i < wedges; ++i) {
+            float a0 = TWO_PI * i / wedges, a1 = TWO_PI * (i + 1) / wedges;
+            Material m = (i % 2 == 0) ? canopyA : canopyB;
+            vec3 apex(0, 2.6f, 0);
+            vec3 e0(std::cos(a0) * (R + 0.9f), 0.5f, std::sin(a0) * (R + 0.9f));
+            vec3 e1(std::cos(a1) * (R + 0.9f), 0.5f, std::sin(a1) * (R + 0.9f));
+            vec3 n = normalize(cross(e1 - apex, e0 - apex));
+            if (n.y < 0) n = -n;
+            unsigned int i0 = b.addVertex(apex, n, m);
+            unsigned int i1 = b.addVertex(e0, n, m);
+            unsigned int i2 = b.addVertex(e1, n, m);
+            b.addTriangle(i0, i1, i2);
+            // skirt below the canopy edge
+            vec3 d0 = e0 + vec3(0, -0.6f, 0), d1 = e1 + vec3(0, -0.6f, 0);
+            vec3 sn = normalize(vec3(std::cos((a0 + a1) * 0.5f), 0, std::sin((a0 + a1) * 0.5f)));
+            unsigned int s0 = b.addVertex(e0, sn, m), s1 = b.addVertex(e1, sn, m);
+            unsigned int s2 = b.addVertex(d1, sn, m), s3 = b.addVertex(d0, sn, m);
+            b.addTriangle(s0, s1, s2);
+            b.addTriangle(s0, s2, s3);
+        }
+        // underside disc, sleeve around the tower, finial
+        b.addDisc(translate(0, -0.1f, 0) * scale((R + 0.9f) * 2.0f, 1.0f, (R + 0.9f) * 2.0f), painted(rgb(240, 200, 60)), 32);
+        b.addCylinder(translate(0, 0.6f, 0) * scale(1.5f, 1.8f, 1.5f), painted(rgb(40, 110, 200)), 20, true);
+        b.addSphere(translate(0, 2.9f, 0) * scale(1.15f), gold, 12, 8);
+        b.addCone(translate(0, 3.85f, 0) * scale(0.3f, 0.8f, 0.3f), gold, 10);
+        // arms + attachment ring
+        for (int i = 0; i < m_chairCount; ++i) {
+            float a = TWO_PI * i / m_chairCount;
+            b.addTube(vec3(0, 0.1f, 0), vec3(std::cos(a) * R, 0.0f, std::sin(a) * R), 0.06f, metal(steel()), 6, false);
+        }
+        b.addTorus(scale(1.0f), metal(steel()), R, 0.07f, 64, 6);
+        // bulbs on the canopy edge
+        for (int i = 0; i < 48; ++i) {
+            float a = TWO_PI * i / 48.0f;
+            vec3 p(std::cos(a) * (R + 0.95f), -0.12f, std::sin(a) * (R + 0.95f));
+            b.addSphere(translate(p) * scale(0.15f), emissive(i % 2 ? rgb(255, 230, 120) : rgb(255, 90, 140), 2.5f), 6, 4);
+        }
+        m_topMesh.upload(b);
+    }
+    // ---- chairs (local origin = chain anchor, chair hangs along -Y, faces -Z) ----
+    const vec3 colors[4] = {rgb(220, 40, 50), rgb(40, 110, 210), rgb(245, 190, 40), rgb(60, 170, 90)};
+    for (int c = 0; c < 4; ++c) {
+        MeshBuilder b;
+        float L = m_chainLength;
+        Material chain = metal(rgb(185, 185, 190));
+        Material seat = plastic(colors[c]);
+        b.addTube(vec3(-0.25f, 0, 0), vec3(-0.25f, -L + 0.05f, 0.08f), 0.02f, chain, 4, false);
+        b.addTube(vec3(0.25f, 0, 0), vec3(0.25f, -L + 0.05f, 0.08f), 0.02f, chain, 4, false);
+        b.addBox(translate(0, -L, 0.0f) * scale(0.56f, 0.07f, 0.5f), seat);
+        b.addBox(translate(0, -L + 0.33f, 0.24f) * scale(0.56f, 0.6f, 0.06f), seat);
+        b.addBox(translate(-0.27f, -L + 0.12f, 0.0f) * scale(0.04f, 0.2f, 0.5f), seat);
+        b.addBox(translate(0.27f, -L + 0.12f, 0.0f) * scale(0.04f, 0.2f, 0.5f), seat);
+        b.addTube(vec3(-0.25f, -L + 0.35f, -0.25f), vec3(0.25f, -L + 0.35f, -0.25f), 0.025f, chain, 6, true);  // safety bar
+        b.addTube(vec3(-0.15f, -L - 0.35f, -0.35f), vec3(0.15f, -L - 0.35f, -0.35f), 0.02f, chain, 6, true);  // footrest
+        b.addTube(vec3(-0.15f, -L - 0.03f, -0.2f), vec3(-0.15f, -L - 0.35f, -0.35f), 0.02f, chain, 4, false);
+        b.addTube(vec3(0.15f, -L - 0.03f, -0.2f), vec3(0.15f, -L - 0.35f, -0.35f), 0.02f, chain, 4, false);
+        m_chairMeshes[c].upload(b);
+    }
+}
+
+void ChairSwing::update(float dt) {
+    m_time += dt;
+    controller.setDurations(cfg.swingStartTime, cfg.swingStopTime, cfg.rideRunTime);
+    controller.update(dt);
+    float power = controller.power();
+
+    // rotation speed follows the power envelope
+    float omegaMax = cfg.swingMaxRPM * TWO_PI / 60.0f;
+    m_omega = omegaMax * power;
+    m_phi = wrapf(m_phi + m_omega * dt, TWO_PI);
+
+    // equilibrium swing-out angle: tan(theta) = omega^2 (R + L sin theta) / g
+    float thetaEq = m_theta;
+    for (int i = 0; i < 8; ++i)
+        thetaEq = std::atan(m_omega * m_omega * (m_armRadius + m_chainLength * std::sin(thetaEq)) / cfg.gravity);
+    // chains lag behind like a damped pendulum
+    float k = cfg.gravity / m_chainLength, c = 1.1f;
+    m_thetaVel += (-k * (m_theta - thetaEq) - c * m_thetaVel) * dt;
+    m_theta += m_thetaVel * dt;
+
+    // the top rises while running and wobbles (tilts) slightly
+    m_lift = clampf(cfg.swingLiftHeight, 0.0f, 2.8f) * smoothstep01(power);
+    m_tilt = radians(cfg.swingTiltDegrees) * power;
+}
+
+mat4 ChairSwing::topMatrix() const {
+    float wobbleAxis = m_time * 0.35f;
+    vec3 axis(std::cos(wobbleAxis), 0.0f, std::sin(wobbleAxis));
+    return translate(m_base + vec3(0, m_topRestHeight + m_lift, 0))   // lift up the tower
+         * rotate(m_tilt, axis)                                        // tilt (wave motion)
+         * rotateY(m_phi);                                             // rotation
+}
+
+mat4 ChairSwing::chairMatrix(int i) const {
+    float a = TWO_PI * i / m_chairCount;
+    // Ry(-a) maps the local +X axis onto the arm direction (cos a, 0, sin a)
+    return topMatrix() * rotateY(-a) * translate(m_armRadius, 0.0f, 0.0f) * rotateZ(m_theta);
+}
+
+mat4 ChairSwing::seatMatrix(int seat) const {
+    return chairMatrix(seat % m_chairCount) * translate(0.0f, -m_chainLength + 0.82f, 0.08f);
+}
+
+void ChairSwing::draw(Renderer& r) const {
+    r.draw(m_topMesh, topMatrix());
+    for (int i = 0; i < m_chairCount; ++i) r.draw(m_chairMeshes[i % 4], chairMatrix(i));
+}
+
+void ChairSwing::collectLights(std::vector<PointLight>& out, float night) const {
+    if (night <= 0.01f) return;
+    vec3 p = transformPoint(topMatrix(), vec3(0, -1.0f, 0));
+    out.push_back(PointLight(p, vec3(1.0f, 0.6f, 0.75f), 6.0f * night, 18.0f));
+}

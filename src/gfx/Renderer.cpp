@@ -1,0 +1,179 @@
+#include "gfx/Renderer.h"
+#include "core/Config.h"
+#include <cstdio>
+#include <string>
+
+namespace {
+// Uniform names of the light arrays, generated once: "uPointLights[3].position" ...
+struct LightUniformNames {
+    std::string pPos[MAX_POINT_LIGHTS], pCol[MAX_POINT_LIGHTS], pRad[MAX_POINT_LIGHTS];
+    std::string sPos[MAX_SPOT_LIGHTS], sDir[MAX_SPOT_LIGHTS], sCol[MAX_SPOT_LIGHTS], sRad[MAX_SPOT_LIGHTS],
+                sIn[MAX_SPOT_LIGHTS], sOut[MAX_SPOT_LIGHTS];
+    LightUniformNames() {
+        char buf[64];
+        for (int i = 0; i < MAX_POINT_LIGHTS; ++i) {
+            std::snprintf(buf, sizeof(buf), "uPointLights[%d].position", i);     pPos[i] = buf;
+            std::snprintf(buf, sizeof(buf), "uPointLights[%d].color", i);        pCol[i] = buf;
+            std::snprintf(buf, sizeof(buf), "uPointLights[%d].radius", i);       pRad[i] = buf;
+        }
+        for (int i = 0; i < MAX_SPOT_LIGHTS; ++i) {
+            std::snprintf(buf, sizeof(buf), "uSpotLights[%d].position", i);  sPos[i] = buf;
+            std::snprintf(buf, sizeof(buf), "uSpotLights[%d].direction", i); sDir[i] = buf;
+            std::snprintf(buf, sizeof(buf), "uSpotLights[%d].color", i);     sCol[i] = buf;
+            std::snprintf(buf, sizeof(buf), "uSpotLights[%d].radius", i);    sRad[i] = buf;
+            std::snprintf(buf, sizeof(buf), "uSpotLights[%d].innerCos", i);  sIn[i] = buf;
+            std::snprintf(buf, sizeof(buf), "uSpotLights[%d].outerCos", i);  sOut[i] = buf;
+        }
+    }
+};
+const LightUniformNames& names() {
+    static LightUniformNames n;
+    return n;
+}
+} // namespace
+
+bool Renderer::init() {
+    glGenVertexArrays(1, &m_emptyVAO);
+    if (!reloadShaders()) return false;
+    if (!recreateShadowMap()) return false;
+    return true;
+}
+
+bool Renderer::reloadShaders() {
+    bool ok = true;
+    ok &= m_phong.load("shaders/phong.vert", "shaders/phong.frag");
+    ok &= m_gouraud.load("shaders/gouraud.vert", "shaders/gouraud.frag");
+    ok &= m_shadow.load("shaders/shadow.vert", "shaders/shadow.frag");
+    ok &= m_sky.load("shaders/sky.vert", "shaders/sky.frag");
+    ok &= m_rayTrace.load("shaders/raytrace.vert", "shaders/raytrace.frag");
+    if (!ok) std::printf("[renderer] one or more shaders failed to load (see messages above)\n");
+    return ok;
+}
+
+bool Renderer::recreateShadowMap() {
+    int size = (int)cfg.shadowMapSize;
+    if (size < 256) size = 256;
+    if (size > 8192) size = 8192;
+    return m_shadowMap.create(size);
+}
+
+// ------------------------------------------------------------- shadow pass --
+void Renderer::beginShadowPass(const mat4& lightSpace) {
+    m_shadowMap.bindForWriting();
+    glClear(GL_DEPTH_BUFFER_BIT);
+    glEnable(GL_DEPTH_TEST);
+    glDepthFunc(GL_LESS);
+    glDepthMask(GL_TRUE);
+    glEnable(GL_POLYGON_OFFSET_FILL);
+    glPolygonOffset(2.0f, 4.0f);          // pushes depth slightly back -> less shadow acne
+    m_active = &m_shadow;
+    m_shadow.use();
+    m_shadow.setMat4("uLightSpace", lightSpace);
+    m_inShadowPass = true;
+}
+
+void Renderer::endShadowPass(int w, int h) {
+    glDisable(GL_POLYGON_OFFSET_FILL);
+    glBindFramebuffer(GL_FRAMEBUFFER, 0);
+    glViewport(0, 0, w, h);
+    m_inShadowPass = false;
+}
+
+// --------------------------------------------------------------------- sky --
+void Renderer::drawSky(const mat4& view, const mat4& proj, const vec3& camPos, const FrameLighting& L, float time) {
+    glDisable(GL_DEPTH_TEST);
+    glDepthMask(GL_FALSE);
+    m_sky.use();
+    m_sky.setMat4("uInvViewProj", inverse(proj * view));
+    m_sky.setVec3("uCameraPos", camPos);
+    m_sky.setVec3("uSunDirection", L.sunDirection);
+    m_sky.setVec3("uSkyZenith", L.skyZenith);
+    m_sky.setVec3("uSkyHorizon", L.skyHorizon);
+    m_sky.setFloat("uNight", L.night);
+    m_sky.setFloat("uTime", time);
+    m_sky.setFloat("uExposure", cfg.exposure);
+    glBindVertexArray(m_emptyVAO);
+    glDrawArrays(GL_TRIANGLES, 0, 3);     // one full-screen triangle
+    glDepthMask(GL_TRUE);
+    glEnable(GL_DEPTH_TEST);
+}
+
+// -------------------------------------------------------------- scene pass --
+void Renderer::beginScenePass(const mat4& view, const mat4& proj, const vec3& camPos, const FrameLighting& L) {
+    glEnable(GL_DEPTH_TEST);
+    glDepthFunc(GL_LESS);
+    glDepthMask(GL_TRUE);
+    glDisable(GL_CULL_FACE);   // many thin/open surfaces are visible from both sides
+
+    m_active = (shadingMode == ShadingMode::Phong) ? &m_phong : &m_gouraud;
+    m_active->use();
+    m_active->setMat4("uView", view);              // V
+    m_active->setMat4("uProjection", proj);        // P
+    uploadLighting(*m_active, L, camPos);
+
+    m_shadowMap.bindTexture(0);
+    m_active->setInt("uShadowMap", 0);
+    m_frustum.fromMatrix(proj * view);
+}
+
+void Renderer::endScenePass() {
+    glBindVertexArray(0);
+}
+
+void Renderer::uploadLighting(Shader& s, const FrameLighting& L, const vec3& camPos) {
+    const LightUniformNames& n = names();
+    s.setVec3("uViewPos", camPos);
+    s.setVec3("uSunDirection", L.sunDirection);
+    s.setVec3("uSunColor", L.sunColor);
+    s.setVec3("uAmbientLight", L.ambient);
+
+    int np = (int)L.pointLights.size();
+    if (np > MAX_POINT_LIGHTS) np = MAX_POINT_LIGHTS;
+    s.setInt("uNumPointLights", np);
+    for (int i = 0; i < np; ++i) {
+        const PointLight& p = L.pointLights[i];
+        s.setVec3(n.pPos[i].c_str(), p.position);
+        s.setVec3(n.pCol[i].c_str(), p.color * p.intensity);
+        s.setFloat(n.pRad[i].c_str(), p.radius);
+    }
+    int ns = (int)L.spotLights.size();
+    if (ns > MAX_SPOT_LIGHTS) ns = MAX_SPOT_LIGHTS;
+    s.setInt("uNumSpotLights", ns);
+    for (int i = 0; i < ns; ++i) {
+        const SpotLight& sp = L.spotLights[i];
+        s.setVec3(n.sPos[i].c_str(), sp.position);
+        s.setVec3(n.sDir[i].c_str(), normalize(sp.direction));
+        s.setVec3(n.sCol[i].c_str(), sp.color * sp.intensity);
+        s.setFloat(n.sRad[i].c_str(), sp.radius);
+        s.setFloat(n.sIn[i].c_str(), std::cos(radians(sp.innerAngleDeg)));
+        s.setFloat(n.sOut[i].c_str(), std::cos(radians(sp.outerAngleDeg)));
+    }
+
+    s.setFloat("uSpecularScale", cfg.specularScale);
+    s.setFloat("uShininessScale", cfg.shininessScale);
+    s.setVec3("uFogColor", L.fogColor);
+    s.setFloat("uFogDensity", L.fogDensity);
+    s.setFloat("uEmissiveScale", L.emissiveScale);
+    s.setFloat("uExposure", cfg.exposure);
+    s.setMat4("uLightSpace", L.lightSpace);
+    s.setFloat("uShadowBias", cfg.shadowBias);
+    s.setFloat("uShadowNormalOffset", cfg.shadowNormalOffset);
+    s.setFloat("uShadowTexel", 1.0f / (float)m_shadowMap.size());
+}
+
+void Renderer::draw(const Mesh& mesh, const mat4& model, const vec3& highlight) {
+    if (!mesh.valid() || !m_active) return;
+    m_active->setMat4("uModel", model);                         // M
+    if (!m_inShadowPass) {
+        m_active->setMat3("uNormalMatrix", normalMatrix(model));  // (M^-1)^T
+        m_active->setVec3("uHighlight", highlight);
+    }
+    mesh.draw();
+    ++drawCalls;
+    trianglesDrawn += mesh.indexCount() / 3;
+}
+
+bool Renderer::isVisible(const vec3& mn, const vec3& mx) const {
+    if (m_inShadowPass) return true;
+    return m_frustum.intersectsAABB(mn, mx);
+}

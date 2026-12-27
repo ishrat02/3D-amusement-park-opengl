@@ -1,0 +1,108 @@
+// =============================================================================
+//  Park.h  -  The whole amusement park: layout, rides, buildings, lights and
+//             interactive objects.
+// -----------------------------------------------------------------------------
+//  Park layout (top view, -Z = north, the entrance is in the south):
+//
+//            z=-73 +------------------------------------------------+
+//                  | FERRIS WHEEL     PARK TRAIN         ROLLER     |
+//                  | (-38,-42)        (-2,-50)           COASTER    |
+//                  |========= north path (z=-24) ====    (24..52)   |
+//                  | CHAIR SWING                            |       |
+//                  | (-33,-5)       central plaza (0,18)  station   |
+//                  |========= main east-west path (z=18) ===========|
+//                  | PIRATE SHIP  DEMO  |  POPCORN                  |
+//                  | (-34,30)  (-14,32) |  (13,34)                  |
+//            z=46  +---------- ENTRANCE GATE (0,46) ----------------+
+//                             road + parking (z = 56..88)
+// =============================================================================
+#pragma once
+#include <memory>
+#include <vector>
+#include "app/GameContext.h"
+#include "gfx/Lighting.h"
+#include "park/Door.h"
+#include "scene/Collision.h"
+#include "scene/Interaction.h"
+#include "scene/StaticBatch.h"
+
+class Renderer;
+class Ride;
+class FerrisWheel;
+class RollerCoaster;
+class PirateShip;
+class ChairSwing;
+class TrainRide;
+
+class Park {
+public:
+    explicit Park(GameContext& context);
+    ~Park();
+
+    void update(float dt, const vec3& playerPos);
+    void draw(Renderer& r) const;
+    void collectLights(std::vector<PointLight>& points, std::vector<SpotLight>& spots, float night) const;
+
+    CollisionWorld& collision() { return m_collision; }
+    InteractionSystem& interactions() { return m_interactions; }
+    const std::vector<Ride*>& rides() const { return m_rides; }
+    Ride* nearestRide(const vec3& p, float maxDistance) const;
+    FerrisWheel* ferrisWheel() const { return m_ferris.get(); }
+    RollerCoaster* rollerCoaster() const { return m_coaster.get(); }
+
+    vec3  playerStart() const { return vec3(0.0f, 0.0f, 62.0f); }
+    float playerStartYaw() const { return -90.0f; }
+    bool  gateOpen() const { return m_gateLeft.isOpen(); }
+    unsigned int staticVertexCount() const { return m_static.vertexCount(); }
+    int   staticCellCount() const { return m_static.cellCount(); }
+
+private:
+    // ---- layout (ParkLayout.cpp) ----
+    void buildGround();
+    void buildPaths();
+    void buildFence();
+    void buildEntrance();
+    void buildPlaza();
+    void buildPopcornShop();
+    void buildShadingDemo();
+    void buildStreetLights();
+    void buildScenery();
+    void buildOutside();
+    void buildRideDecorations();
+    void addPath(float minX, float minZ, float maxX, float maxZ);
+    bool isFree(float x, float z, float margin) const;
+    void reserve(float minX, float minZ, float maxX, float maxZ);
+
+    // ---- interactions (Park.cpp) ----
+    void registerInteractions();
+    void addTicketBooth(Ride* ride, const vec3& pos, float yaw, const vec3& roofColor);
+    void addBoardingPoint(Ride* ride);
+
+    GameContext& m_ctx;
+    StaticBatch m_static;
+    CollisionWorld m_collision;
+    InteractionSystem m_interactions;
+
+    std::unique_ptr<FerrisWheel> m_ferris;
+    std::unique_ptr<RollerCoaster> m_coaster;
+    std::unique_ptr<PirateShip> m_pirate;
+    std::unique_ptr<ChairSwing> m_swing;
+    std::unique_ptr<TrainRide> m_train;
+    std::vector<Ride*> m_rides;
+
+    Door m_gateLeft, m_gateRight;
+
+    // shading demo (low-poly spheres lit by an orbiting light)
+    Mesh  m_demoLightMesh;
+    float m_demoAngle = 0.0f;
+    bool  m_demoOrbit = true;
+
+    std::vector<PointLight> m_nightLights;   // street lights, lamps (switched on at night)
+    std::vector<PointLight> m_alwaysLights;  // lights that are on day and night
+    std::vector<SpotLight>  m_nightSpots;
+    std::vector<SpotLight>  m_alwaysSpots;
+
+    struct Rect { float minX, minZ, maxX, maxZ; };
+    std::vector<Rect> m_reserved;            // areas where no trees may be placed
+    float m_time = 0.0f;
+};

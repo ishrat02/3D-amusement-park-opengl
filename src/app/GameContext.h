@@ -1,0 +1,50 @@
+// =============================================================================
+//  GameContext.h  -  Player state (balance, tickets, messages) shared between
+//  the park objects and the application.
+// =============================================================================
+#pragma once
+#include <functional>
+#include <map>
+#include <string>
+#include "core/Config.h"
+
+class Ride;
+
+struct PlayerState {
+    int balance = 1000;
+    std::map<std::string, int> tickets;
+    std::string message;
+    float messageTimer = 0.0f;
+
+    void notify(const std::string& text, float seconds = 3.0f) { message = text; messageTimer = seconds; }
+
+    int ticketsFor(const std::string& ride) const {
+        std::map<std::string, int>::const_iterator it = tickets.find(ride);
+        return it == tickets.end() ? 0 : it->second;
+    }
+    int totalTickets() const {
+        int n = 0;
+        for (std::map<std::string, int>::const_iterator it = tickets.begin(); it != tickets.end(); ++it) n += it->second;
+        return n;
+    }
+    bool buyTicket(const std::string& ride, int price) {
+        if (balance < price) { notify("Not enough credits! Top up at the park entrance.", 3.5f); return false; }
+        balance -= price;
+        tickets[ride] += 1;
+        notify("Ticket Purchased!  (" + ride + ")", 3.0f);
+        return true;
+    }
+    bool useTicket(const std::string& ride) {
+        std::map<std::string, int>::iterator it = tickets.find(ride);
+        if (it == tickets.end() || it->second <= 0) return false;
+        it->second -= 1;
+        return true;
+    }
+};
+
+struct GameContext {
+    PlayerState player;
+    // Puts the camera into a ride seat (implemented by the Application)
+    std::function<void(Ride*, int)> boardRide;
+    bool playerIsRiding = false;
+};
