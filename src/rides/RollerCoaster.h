@@ -57,7 +57,7 @@ private:
     float m_velocity = 0.0f;   // m/s
     float m_stopS, m_liftStartS, m_liftEndS, m_brakeStartS;
     int   m_carCount;
-    float m_carSpacing = 2.7f;
+    float m_carSpacing = 3.1f;   // wide enough that neighbouring cars never touch in tight turns
     int   m_phase = 0;
 
     Mesh m_carMesh, m_frontCarMesh;

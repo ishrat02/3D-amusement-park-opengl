@@ -10,28 +10,35 @@ using namespace Materials;
 namespace {
 const float HULL_HALF_LENGTH = 6.0f;
 const float HULL_HALF_WIDTH = 1.9f;
-const float DECK_CLEARANCE = 1.7f;   // deck height above ground at rest
+const float POOL_TOP = 0.22f;         // height of the painted pool under the ship
+const float SWING_CLEARANCE = 0.3f;  // gap between the pool and the lowest point of the swing
+const float PLATFORM_DROP = 0.7f;    // boarding platform lies this far below the deck
+const float STEP_DEPTH = 0.5f;
 const float ARM_Z = 2.25f;           // arms run just outside the hull
 
 // Hull shape functions of u = x / halfLength in [-1, 1]
 float hullHalfWidth(float u) { return HULL_HALF_WIDTH * std::pow(maxf(0.0f, 1.0f - std::pow(std::fabs(u), 3.0f)), 0.55f); }
 float deckHeight(float u)    { return 0.9f * u * u; }                 // raised bow and stern
-float keelHeight(float u)    { return -1.3f + 0.7f * u * u; }
+// The keel curves up toward bow and stern so that it roughly follows the swing arc
+// (otherwise the ends are much farther from the pivot than the middle of the ship).
+float keelHeight(float u)    { return -1.3f + 1.7f * u * u; }
 }
 
 PirateShip::PirateShip(const vec3& base, StaticBatch& batch, CollisionWorld& collision)
     : Ride("PIRATE SHIP", (int)cfg.pricePirate) {
     m_base = base;
     m_armLength = clampf(cfg.pirateArmLength, 5.0f, 12.0f);
-    m_pivot = base + vec3(0.0f, m_armLength + DECK_CLEARANCE, 0.0f);
-    center = base;
-    boardingPoint = base + vec3(0.0f, 0.0f, -7.2f);
-    exitPoint = base + vec3(2.0f, 0.0f, -9.0f);
-    buildStatic(batch, collision);
+    // The ship is built first: its farthest point from the axle decides how high the axle must be.
     buildShip();
+    m_pivot = base + vec3(0.0f, m_sweepRadius + POOL_TOP + SWING_CLEARANCE, 0.0f);
+    center = base;
+    float stairsEnd = buildStatic(batch, collision);
+    boardingPoint = vec3(base.x, 0.0f, stairsEnd - 0.2f);
+    exitPoint = vec3(base.x + 2.0f, 0.0f, stairsEnd - 1.2f);
 }
 
-void PirateShip::buildStatic(StaticBatch& batch, CollisionWorld& col) {
+// Returns the z coordinate where the boarding stairs reach the ground.
+float PirateShip::buildStatic(StaticBatch& batch, CollisionWorld& col) {
     MeshBuilder& b = batch.at(m_base);
     Material frame = painted(rgb(70, 45, 30));
     Material steelMat = metal(rgb(150, 150, 155));
@@ -39,7 +46,7 @@ void PirateShip::buildStatic(StaticBatch& batch, CollisionWorld& col) {
 
     b.addBlock(m_base + vec3(0, 0.1f, 0), vec3(20.0f, 0.2f, 11.0f), slab);
     // a shallow pit under the ship, painted like the sea
-    b.addBlock(m_base + vec3(0, 0.21f, 0), vec3(15.0f, 0.02f, 4.6f), Materials::water(rgb(30, 90, 140)));
+    b.addBlock(m_base + vec3(0, 0.21f, 0), vec3(15.0f, 2.0f * (POOL_TOP - 0.21f), 4.6f), Materials::water(rgb(30, 90, 140)));
 
     float legSpread = m_armLength * 0.85f;
     for (int side = -1; side <= 1; side += 2) {
@@ -60,20 +67,25 @@ void PirateShip::buildStatic(StaticBatch& batch, CollisionWorld& col) {
 
     // boarding platform alongside the ship (on the -Z side, facing the main path)
     vec3 pc = m_base + vec3(0.0f, 0.0f, -4.8f);
-    b.addBlock(pc + vec3(0, 0.5f, 0), vec3(8.0f, 1.0f, 2.2f), concrete(rgb(150, 140, 130)));
-    b.addBlock(pc + vec3(0, 1.01f, 0), vec3(8.0f, 0.03f, 2.2f), wood(rgb(140, 95, 60)));
-    col.addPlatform(pc.x - 4.0f, pc.z - 1.1f, pc.x + 4.0f, pc.z + 1.1f, 1.0f);
-    for (int k = 0; k < 2; ++k) {
-        float h = 1.0f * (1.0f - (float)(k + 1) / 3.0f);
-        float z1 = pc.z - 1.1f - k * 0.6f;
-        b.addBlock(vec3(pc.x, h * 0.5f, z1 - 0.3f), vec3(3.0f, h, 0.6f), concrete(rgb(160, 150, 140)));
-        col.addPlatform(pc.x - 1.5f, z1 - 0.6f, pc.x + 1.5f, z1, h);
+    const float deckAtRest = m_pivot.y - m_armLength;
+    const float ph = maxf(0.6f, deckAtRest - PLATFORM_DROP);      // platform height
+    b.addBlock(pc + vec3(0, ph * 0.5f, 0), vec3(8.0f, ph, 2.2f), concrete(rgb(150, 140, 130)));
+    b.addBlock(pc + vec3(0, ph + 0.01f, 0), vec3(8.0f, 0.03f, 2.2f), wood(rgb(140, 95, 60)));
+    col.addPlatform(pc.x - 4.0f, pc.z - 1.1f, pc.x + 4.0f, pc.z + 1.1f, ph);
+    const int risers = (int)std::ceil(ph / 0.36f);                // every step is at most 0.36 m high
+    float stairsEnd = pc.z - 1.1f;
+    for (int k = 1; k < risers; ++k) {
+        float h = ph * (1.0f - (float)k / (float)risers);
+        b.addBlock(vec3(pc.x, h * 0.5f, stairsEnd - STEP_DEPTH * 0.5f), vec3(3.0f, h, STEP_DEPTH), concrete(rgb(160, 150, 140)));
+        col.addPlatform(pc.x - 1.5f, stairsEnd - STEP_DEPTH, pc.x + 1.5f, stairsEnd, h);
+        stairsEnd -= STEP_DEPTH;
     }
     // safety fence between platform and ship
-    b.addTube(pc + vec3(-4.0f, 2.0f, 1.05f), pc + vec3(4.0f, 2.0f, 1.05f), 0.04f, metal(steel()), 6, true);
+    b.addTube(pc + vec3(-4.0f, ph + 1.0f, 1.05f), pc + vec3(4.0f, ph + 1.0f, 1.05f), 0.04f, metal(steel()), 6, true);
     for (int i = 0; i <= 5; ++i)
-        b.addTube(pc + vec3(-4.0f + i * 1.6f, 1.0f, 1.05f), pc + vec3(-4.0f + i * 1.6f, 2.0f, 1.05f), 0.035f, metal(steel()), 6, false);
-    col.addBox(pc.x - 4.0f, pc.z + 0.9f, pc.x + 4.0f, pc.z + 1.2f, 3.0f);
+        b.addTube(pc + vec3(-4.0f + i * 1.6f, ph, 1.05f), pc + vec3(-4.0f + i * 1.6f, ph + 1.0f, 1.05f), 0.035f, metal(steel()), 6, false);
+    col.addBox(pc.x - 4.0f, pc.z + 0.9f, pc.x + 4.0f, pc.z + 1.2f, ph + 2.0f);
+    return stairsEnd;
 }
 
 void PirateShip::buildShip() {
@@ -172,8 +184,8 @@ void PirateShip::buildShip() {
     b.addBox(translate(0, -L + 6.2f, 0.45f) * scale(0.03f, 0.55f, 0.9f), fabric(rgb(20, 20, 22)));
     b.addSphere(translate(0.03f, -L + 6.25f, 0.45f) * scale(0.06f, 0.22f, 0.22f), fabric(rgb(240, 240, 240)), 8, 6);
     float bowY = deckHeight(1.0f) - L;
-    b.addTube(vec3(HULL_HALF_LENGTH - 0.3f, bowY - 0.1f, 0), vec3(HULL_HALF_LENGTH + 1.6f, bowY + 0.6f, 0), 0.08f, wood(rgb(90, 60, 35)), 8, true);
-    b.addSphere(translate(HULL_HALF_LENGTH + 0.2f, bowY - 0.3f, 0) * scale(0.6f, 0.8f, 0.6f), goldTrim, 12, 8);
+    b.addTube(vec3(HULL_HALF_LENGTH - 0.3f, bowY - 0.1f, 0), vec3(HULL_HALF_LENGTH + 1.4f, bowY + 1.2f, 0), 0.08f, wood(rgb(90, 60, 35)), 8, true);
+    b.addSphere(translate(HULL_HALF_LENGTH + 0.1f, bowY + 0.05f, 0) * scale(0.6f, 0.8f, 0.6f), goldTrim, 12, 8);
 
     // ---- swing arms from the pivot (origin) down to the hull ----
     for (int side = -1; side <= 1; side += 2) {
@@ -190,6 +202,13 @@ void PirateShip::buildShip() {
     // lanterns at bow and stern (glow at night)
     b.addSphere(translate(-HULL_HALF_LENGTH + 0.6f, deckHeight(-0.9f) - L + 1.1f, 0) * scale(0.3f), emissive(rgb(255, 180, 80), 2.5f), 8, 6);
     b.addSphere(translate(HULL_HALF_LENGTH - 0.6f, deckHeight(0.9f) - L + 1.1f, 0) * scale(0.3f), emissive(rgb(255, 180, 80), 2.5f), 8, 6);
+    // Distance of the farthest vertex from the pivot axis (Z through the origin): the circle
+    // with this radius contains the ship at every swing angle.
+    m_sweepRadius = 0.0f;
+    for (size_t i = 0; i < b.vertices.size(); ++i) {
+        const vec3& p = b.vertices[i].position;
+        m_sweepRadius = maxf(m_sweepRadius, std::sqrt(p.x * p.x + p.y * p.y));
+    }
     m_shipMesh.upload(b);
 }
 

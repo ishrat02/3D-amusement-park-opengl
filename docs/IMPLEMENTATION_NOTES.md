@@ -293,6 +293,11 @@ amplitude grows while STARTING (the motor "pumps" energy into the swing), stays 
 decays while STOPPING. **Demo:** start it and watch small swings grow to 70°; the HUD shows the
 amplitude and current angle.
 
+**Ground clearance:** the ends of the hull are farther from the axle than its middle, so the axle
+height is computed from the ship mesh: `h_axle = max √(x² + y²) + pool height + 0.3 m`. The keel is
+curved to follow the swing arc, which keeps this radius small. The ship therefore clears the ground
+for every `PIRATE_ARM_LENGTH` and `PIRATE_MAX_AMPLITUDE`.
+
 ### 9.4 Chair swing (conical pendulum)
 ```
 ω = ω_max · p(t),   φ += ω dt

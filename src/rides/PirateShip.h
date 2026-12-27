@@ -12,6 +12,9 @@
 //  RideController: it grows slowly while STARTING (the motor "pumps" the
 //  ship), stays at A_max while RUNNING and decays while STOPPING.
 //
+//  The axle height is derived from the ship mesh (sweep radius + clearance), so
+//  the ship stays above the ground for every arm length and amplitude.
+//
 //  Hierarchy:  frame (static)  ->  pivot  T(pivot) * Rz(theta)  ->  ship hull
 // =============================================================================
 #pragma once
@@ -35,12 +38,13 @@ public:
     float amplitudeDegrees() const { return degrees(m_amplitude); }
 
 private:
-    void buildStatic(StaticBatch& batch, CollisionWorld& col);
+    float buildStatic(StaticBatch& batch, CollisionWorld& col);
     void buildShip();
     mat4 shipMatrix() const;
 
     vec3  m_base, m_pivot;
     float m_armLength;
+    float m_sweepRadius = 0.0f; // farthest ship point from the axle; sets the axle height
     float m_phase = 0.0f;       // phi(t)
     float m_amplitude = 0.0f;   // A(t) in radians
     float m_theta = 0.0f;       // current swing angle
