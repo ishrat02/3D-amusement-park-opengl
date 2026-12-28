@@ -35,6 +35,7 @@ flat out int vSurfaceType;
 void main() {
     // wind and fountain drops move the vertex before it is transformed
     vec3 position = aPosition, normal = aNormal;
+    skin(position, normal);
     vec4 surface = aSurface;
     animateObject(position, normal, surface, aMaterial.w * 0.01, uViewPos);
     vec4 worldPos = uModel * vec4(position, 1.0);

@@ -9,8 +9,8 @@
 //  Riders   sit in the rides: their matrix is  M_seat(t) * M_local, so they inherit
 //           the complete motion of the cabin / car / ship / chair.
 //
-//  Level of detail: near walkers are drawn with their full joint hierarchy,
-//  distant ones and all shadows with a pre-posed mesh (one draw call per person).
+//  Level of detail: every figure exists in four resolutions; the finest one (with
+//  eyelids and fingers) is only drawn within a few metres. One draw call per person.
 // =============================================================================
 #pragma once
 #include <functional>
@@ -58,15 +58,17 @@ private:
         float side = 0.0f;                              // place beside the leader (m)
         int   model = 0;
         float gaze = 0.0f;                              // random phase for looking around
+        PosedBones bones;
     };
-    struct Fixed { mat4 root; vec3 pos; int model; bool sitting; float gaze; };
+    struct Fixed { mat4 root; vec3 pos; int model; bool sitting; float gaze; PosedBones bones; };
     struct Rider { const Ride* ride; int seat; bool mainSeat; mat4 local; int model; bool shins, raiseArms; };
 
     void buildModels();
     void chooseNext(Walker& w);
-    // Deals the models out in turn (5 and 12 have no common factor), so neighbours never look the same.
-    int  nextModel() { m_lastModel = (m_lastModel + 5) % (int)m_models.size(); return m_lastModel; }
+    int  nextModel(bool child = false);
+    static int detailFor(const Renderer& r, float dist);
     mat4 walkerMatrix(const Walker& w) const;
+    void updatePoses();                                 // bones of all people close enough to be seen
 
     const GameContext& m_ctx;
     std::vector<std::unique_ptr<PersonModel> > m_models;
@@ -76,9 +78,10 @@ private:
     std::vector<Walker> m_walkers;
     std::vector<Fixed> m_fixed;
     std::vector<Rider> m_riders;
+    PosedBones m_riderBones[2];                         // [arms up], the same for all passengers
     std::function<float(float, float)> m_ground;
     Random m_rng{4711};
-    int   m_lastModel = 0;
+    int   m_adults = 0, m_lastModel = 0, m_lastChild = 0;
     vec3  m_viewer;
     float m_time = 0.0f;
 };

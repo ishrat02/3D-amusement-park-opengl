@@ -363,17 +363,31 @@ void Mesh::upload(const MeshBuilder& b) {
     m_vertexCount = (unsigned int)b.vertices.size();
 }
 
-void Mesh::draw() const {
+void Mesh::uploadBones(const std::vector<BoneWeights>& w) {
+    if (!m_vao || w.size() != m_vertexCount) return;
+    glBindVertexArray(m_vao);
+    glGenBuffers(1, &m_boneVbo);
+    glBindBuffer(GL_ARRAY_BUFFER, m_boneVbo);
+    glBufferData(GL_ARRAY_BUFFER, (GLsizeiptr)(w.size() * sizeof(BoneWeights)), &w[0], GL_STATIC_DRAW);
+    for (int i = 0; i < 2; ++i) {   // 5 = bone numbers, 6 = weights
+        glEnableVertexAttribArray(5 + i);
+        glVertexAttribPointer(5 + i, 4, GL_FLOAT, GL_FALSE, (GLsizei)sizeof(BoneWeights), (const void*)(i * 4 * sizeof(float)));
+    }
+    glBindVertexArray(0);
+}
+
+void Mesh::draw(unsigned int first, unsigned int count) const {
     if (!m_vao) return;
     glBindVertexArray(m_vao);
-    glDrawElements(GL_TRIANGLES, m_indexCount, GL_UNSIGNED_INT, (const void*)0);
+    glDrawElements(GL_TRIANGLES, count ? (GLsizei)count : m_indexCount, GL_UNSIGNED_INT, (const void*)(first * sizeof(unsigned int)));
 }
 
 void Mesh::release() {
     if (m_ebo) glDeleteBuffers(1, &m_ebo);
     if (m_vbo) glDeleteBuffers(1, &m_vbo);
+    if (m_boneVbo) glDeleteBuffers(1, &m_boneVbo);
     if (m_vao) glDeleteVertexArrays(1, &m_vao);
-    m_vao = m_vbo = m_ebo = 0;
+    m_vao = m_vbo = m_ebo = m_boneVbo = 0;
     m_indexCount = 0;
     m_vertexCount = 0;
 }

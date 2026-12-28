@@ -27,6 +27,11 @@ struct Vertex {
     vec4 surface;
 };
 
+// Bones that move a vertex, for meshes with a skeleton (see motion.glsl).
+struct BoneWeights {
+    float bone[4], weight[4];
+};
+
 class MeshBuilder {
 public:
     std::vector<Vertex> vertices;
@@ -91,7 +96,8 @@ public:
     Mesh& operator=(const Mesh&) = delete;
 
     void upload(const MeshBuilder& builder);
-    void draw() const;
+    void uploadBones(const std::vector<BoneWeights>& weights);   // one per vertex, after upload()
+    void draw(unsigned int firstIndex = 0, unsigned int indexCount = 0) const;    // count 0 = all
     void release();
     bool valid() const { return m_indexCount > 0; }
     unsigned int indexCount() const { return (unsigned int)m_indexCount; }
@@ -100,7 +106,7 @@ public:
     const vec3& boundsMax() const { return m_max; }
 
 private:
-    GLuint m_vao = 0, m_vbo = 0, m_ebo = 0;
+    GLuint m_vao = 0, m_vbo = 0, m_ebo = 0, m_boneVbo = 0;
     GLsizei m_indexCount = 0;
     unsigned int m_vertexCount = 0;
     vec3 m_min, m_max;

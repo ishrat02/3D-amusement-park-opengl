@@ -38,7 +38,7 @@ and Phong shading, day and night, and a separate ray-tracing demo.
 * **Motion/animation**: a state machine (STOPPED → STARTING → RUNNING → STOPPING) and different physically motivated motion per ride
 * **User interaction**: proximity-based prompts; tickets, gate, ride start/stop, boarding, cabin selection
 * **Ray tracing (optional)**: real-time Whitted-style ray tracer in a fragment shader (key `R`)
-* **Visitors**: articulated people who walk the paths, step aside for each other and for you, sit on benches and ride the rides
+* **Visitors**: smoothly shaped people of different build and age, with faces, hands and clothes, who walk the paths, step aside for each other and for you, sit on benches and ride the rides
 * **Procedural surface detail**: wood grain, planks, paving, stone blocks, bark, grass, foliage, asphalt and more, computed in the shader with bump mapping (no image textures)
 * **Glow (bloom)**: lamps, bulbs and lit signs have a soft halo at night (multi-pass post-processing, `BLOOM` in `config.ini`)
 * **Ambient occlusion**: corners and contact areas are darker (screen-space, `AMBIENT_OCCLUSION`)
@@ -143,7 +143,9 @@ src/
   rides/RollerCoaster.*  FerrisWheel.*  PirateShip.*  ChairSwing.*  TrainRide.*
   park/Park.*, ParkLayout.cpp the park: layout, interactions, lights
   park/Door.*                 animated hinged gate leaves
-  people/Person.*             articulated figure: joint hierarchy, walk cycle, sitting poses
+  people/Person.*             figure: skeleton, walk cycle, standing and sitting poses
+  people/PersonShape.cpp      body, clothes, face and hair as smooth solids
+  people/Sculpt.h             distance functions -> triangle mesh (surface nets)
   people/Crowd.*              visitors: way points, steering, riders, level of detail
   ui/TextRenderer.*  HUD.*    2D overlay
   raytracing/RayTracer.*      ray-tracing demo (camera + shader driver)
@@ -199,7 +201,7 @@ config.ini                    runtime parameters (F5 to reload)
   * Chair swing: `T(lift) · R_tilt · Ry(φ)` → `Ry(−a_i) · T(R,0,0)` → `Rz(θ_swing)` (`ChairSwing::chairMatrix`)
   * Coaster and train: the track frame at arc length s (`PathCurve::transform`) → car → seat → camera
   * Doors: `T(hinge) · Ry(angle)`
-  * People: root → hips → torso → shoulder → elbow, and hip → knee (`PersonModel::jointMatrices`); passengers: `M_seat(t) · M_local`
+  * People: root → hips → torso → shoulder → elbow, and hip → knee → ankle (`skeleton::boneMatrices`); passengers: `M_seat(t) · M_local`
   * Props: `T(position) · Ry(yaw) · local part transforms` (`scene/Props.cpp`)
 * **Normals** use the normal matrix `(M⁻¹)ᵀ` so they stay correct under non-uniform scaling.
 
@@ -227,7 +229,7 @@ the shadow factor, fog and tone mapping. Press **`1`**.
 | Chair swing | ω = ω_max · power(t); equilibrium tan θ = ω²(R + L sin θ)/g; damped spring lag; top rises and tilts |
 | Roller coaster | arc-length physics dv/dt = −g·T_y − μ − k v², plus a station drive, a chain lift and a brake law v ≤ √(2 a d) |
 | Train | constant acceleration to cruise speed; braking starts at d = v²/(2a) and brakes with a = v²/(2d), so it stops exactly at the station |
-| People | hip = A sin φ, opposite legs and arms in antiphase, knee bends while the leg swings; dφ/dt = 2π v / stride, so feet do not slide |
+| People | hip, knee and ankle angles are splines through gait curves, opposite legs and arms in antiphase; dφ/dt = 2π v / stride, so feet hardly slide; mesh bent by skinning |
 | Doors | progress p ∈ [0,1], angle = lerp(closed, open, smoothstep(p)) |
 
 ## 12. Interaction system

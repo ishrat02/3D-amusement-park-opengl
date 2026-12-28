@@ -26,16 +26,27 @@ flat in int vSurfaceType;
 out vec4 FragColor;
 
 void main() {
+    // cloth and hair use the emissive channel for another purpose
+    float emission = vEmissive.a;
+    vec3 emitted = vEmissive.rgb;
+    if (vSurfaceType == SURF_HAIR || vSurfaceType == SURF_CLOTH) {
+        surfaceVariant = vEmissive.a;
+        emission = 0.0;
+        emitted = vec3(0.0);
+#ifdef CUTOUT
+        if (vSurfaceType == SURF_HAIR && hairGap(vSurfaceCoords, pixelFootprint(vSurfaceCoords))) discard;
+#endif
+    }
     float shadow = shadowFactor(vLightSpacePos);
     vec3 color = vAmbientLocal + vSunLight * shadow;
     vec3 tint; float height, gloss;
     surfaceDetail(vSurfaceType, vSurfaceCoords, pixelFootprint(vSurfaceCoords), tint, height, gloss);
     color *= tint;
-    color += vEmissive.rgb * uEmissiveScale;
+    color += emitted * uEmissiveScale;
     color += uHighlight;
     float fog = fogAmount(vWorldPos, uViewPos);
     color = mix(color, uFogColor, fog);
-    float alpha = glowMask(vEmissive.a * uEmissiveScale, fog);
-    if (vSurfaceType >= SURF_DROPLET) alpha = waterOpacity(vSurfaceType, vSurfaceCoords, uTime);
+    float alpha = glowMask(emission * uEmissiveScale, fog);
+    if (vSurfaceType >= SURF_DROPLET && vSurfaceType <= SURF_STREAM) alpha = waterOpacity(vSurfaceType, vSurfaceCoords, uTime);
     FragColor = vec4(toneMap(color), alpha);
 }

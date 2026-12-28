@@ -67,14 +67,16 @@ Shader::~Shader() {
     if (m_program) glDeleteProgram(m_program);
 }
 
-bool Shader::load(const std::string& vertexPath, const std::string& fragmentPath) {
+bool Shader::load(const std::string& vertexPath, const std::string& fragmentPath, const char* define) {
     m_vertexPath = vertexPath;
     m_fragmentPath = fragmentPath;
+    m_define = define;
     std::string vPath = resolveAssetPath(vertexPath);
     std::string fPath = resolveAssetPath(fragmentPath);
 
     std::string vSrc, fSrc;
     if (!loadSource(vPath, vSrc) || !loadSource(fPath, fSrc)) return false;
+    if (!m_define.empty()) fSrc.insert(fSrc.find('\n') + 1, "#define " + m_define + "\n");   // after the #version line
 
     GLuint vs = compile(GL_VERTEX_SHADER, vSrc, vertexPath);
     GLuint fs = compile(GL_FRAGMENT_SHADER, fSrc, fragmentPath);
@@ -104,7 +106,7 @@ bool Shader::load(const std::string& vertexPath, const std::string& fragmentPath
     if (m_program) glDeleteProgram(m_program);
     m_program = program;
     m_locations.clear();
-    std::printf("[shader] loaded %s + %s\n", vertexPath.c_str(), fragmentPath.c_str());
+    std::printf("[shader] loaded %s + %s %s\n", vertexPath.c_str(), fragmentPath.c_str(), define);
     return true;
 }
 

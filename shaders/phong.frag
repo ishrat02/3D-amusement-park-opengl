@@ -21,7 +21,34 @@ flat in int vSurfaceType;
 
 out vec4 FragColor;
 
+// Skin: light enters, spreads under the surface and comes out reddish a little further on,
+// so the border between light and shadow is soft and warm.
+vec3 skinGlow(vec3 N, vec3 albedo, float kd) {
+    float lit = dot(N, normalize(uSunDirection));
+    float spread = max((lit + 0.45) / 1.45, 0.0) - max(lit, 0.0);
+    return kd * albedo * uSunColor * spread * vec3(0.55, 0.30, 0.22);
+}
+
+// Hair: thin cylinders reflect the light in a cone around the strand T (Kajiya and Kay 1989).
+// First highlight: surface of the strand, second one: light that went through it.
+vec3 hairShine(vec3 N, vec3 T, vec3 albedo, float noise) {
+    vec3 H = normalize(normalize(uSunDirection) + normalize(uViewPos - vWorldPos));
+    float a = dot(normalize(T + N * (0.10 + 0.22 * noise)), H), b = dot(normalize(T + N * (0.22 * noise - 0.14)), H);
+    float facing = clamp(dot(N, normalize(uSunDirection)) + 0.25, 0.0, 1.0);
+    return uSunColor * facing * (0.050 * pow(max(1.0 - a * a, 0.0), 70.0) + albedo * 0.55 * pow(max(1.0 - b * b, 0.0), 14.0));
+}
+
 void main() {
+    // cloth and hair use the emissive channel for another purpose
+    float emission = vColor.a;
+    if (vSurfaceType == SURF_HAIR || vSurfaceType == SURF_CLOTH) {
+        surfaceVariant = vColor.a;
+        emission = 0.0;
+#ifdef CUTOUT
+        if (vSurfaceType == SURF_HAIR && hairGap(vSurfaceCoords, pixelFootprint(vSurfaceCoords))) discard;
+#endif
+    }
+
     // The interpolated normal is no longer unit length -> re-normalise per pixel
     vec3 N = normalize(vNormal);
     vec3 albedo = srgbToLinear(vColor.rgb);
@@ -40,6 +67,12 @@ void main() {
     float shadow = shadowFactor(vLightSpacePos);
 
     vec3 color = light.ambient + light.sun * shadow + light.local;
+    if (vSurfaceType == SURF_SKIN) color += skinGlow(N, albedo, material.y) * mix(0.45, 1.0, shadow);
+    if (vSurfaceType == SURF_HAIR) {
+        vec3 along = surfaceGradient(N, vWorldPos, vSurfaceCoords.y);
+        if (dot(along, along) > 1e-20)
+            color += hairShine(N, normalize(along), albedo, 2.0 * valueNoise(vSurfaceCoords * vec3(160.0, 8.0, 160.0)) - 1.0) * shadow;
+    }
 
     // Water and glass reflect the sky. Fresnel (Schlick):  F = F0 + (1 - F0)(1 - N.V)^5
     // - little reflection when looking straight down, much at a flat angle.
@@ -59,12 +92,12 @@ void main() {
         if (R.y < 0.05) sky = mix(sky, uSkyHorizon * 0.35, smoothstep(0.05, -0.15, R.y));   // trees, ground
         color = mix(color, sky, F);
     }
-    color += albedo * vColor.a * uEmissiveScale;   // emissive surfaces (bulbs, signs)
+    color += albedo * emission * uEmissiveScale;   // emissive surfaces (bulbs, signs)
     color += uHighlight;                           // selection highlight
 
     float fog = fogAmount(vWorldPos, uViewPos);
     color = mix(color, uFogColor, fog);
-    float alpha = glowMask(vColor.a * uEmissiveScale, fog);
-    if (vSurfaceType >= SURF_DROPLET) alpha = waterOpacity(vSurfaceType, vSurfaceCoords, uTime);
+    float alpha = glowMask(emission * uEmissiveScale, fog);
+    if (vSurfaceType >= SURF_DROPLET && vSurfaceType <= SURF_STREAM) alpha = waterOpacity(vSurfaceType, vSurfaceCoords, uTime);
     FragColor = vec4(toneMap(color), alpha);
 }

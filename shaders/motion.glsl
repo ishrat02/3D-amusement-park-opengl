@@ -1,5 +1,5 @@
 // =============================================================================
-//  motion.glsl  -  VERTEX ANIMATION: wind and fountain water
+//  motion.glsl  -  VERTEX ANIMATION: wind, fountain water, people
 // -----------------------------------------------------------------------------
 //  Trees, flags and water drops are static meshes; their movement is a function
 //  of time that is evaluated for every vertex, so the CPU has nothing to do.
@@ -10,6 +10,35 @@
 #define MOVE_FLAG    16
 #define MOVE_DROPLET 17
 #define MOVE_STREAM  20
+
+// ---- people: a mesh that is bent by a skeleton (SKINNING) ----
+// Every vertex follows up to four bones. A bone is a DUAL QUATERNION (rotation +
+// translation); blending those instead of matrices keeps bent joints round.
+#define MAX_BONES 14
+layout(location = 5) in vec4 aBones;       // bone numbers
+layout(location = 6) in vec4 aWeights;     // influence of each bone, sum = 1
+uniform bool uSkinned;
+uniform vec4 uBones[2 * MAX_BONES];        // rotation quaternion, dual part
+
+vec3 rotateByQuaternion(vec4 q, vec3 v) { return v + 2.0 * cross(q.xyz, cross(q.xyz, v) + q.w * v); }
+
+void skin(inout vec3 p, inout vec3 n) {
+    if (!uSkinned) return;
+    vec4 first = uBones[2 * int(aBones.x)], real = vec4(0.0), dual = vec4(0.0);
+    for (int i = 0; i < 4; ++i) {
+        float w = aWeights[i];
+        if (w <= 0.0) continue;
+        int bone = 2 * int(aBones[i]);
+        if (dot(first, uBones[bone]) < 0.0) w = -w;      // q and -q are the same rotation
+        real += w * uBones[bone];
+        dual += w * uBones[bone + 1];
+    }
+    float len = length(real);
+    real /= len;
+    dual /= len;
+    p = rotateByQuaternion(real, p) + 2.0 * (real.w * dual.xyz - dual.w * real.xyz + cross(real.xyz, dual.xyz));
+    n = rotateByQuaternion(real, n);
+}
 
 uniform float uTime;
 uniform float uWind;      // 0 = calm, 1 = light breeze

@@ -369,23 +369,47 @@ The gate has two leaves (one mirrored). Their collider is solid while p < 0.6.
 **Source files.** `src/anim/*`, `src/rides/*`, `src/park/Door.*`.
 
 ### 9.8 Visitors
-**Joint hierarchy** (`src/people/Person.cpp::jointMatrices`): every part hangs on its parent, e.g.
-`M_forearm = M_root · T(hips) · R(lean) · T(shoulder) · R(swing) · T(elbow) · R(bend)`.
+**Shape** (`src/people/Sculpt.h`, `PersonShape.cpp`): a figure is not put together from primitives. It is
+described by a *signed distance function* d(p) (negative inside, positive outside). Ellipsoids and
+limbs are melted together with a smooth minimum:
+```
+h = max(k - |a - b|, 0) / k          smoothUnion(a, b) = min(a, b) - h² k / 4
+```
+The clothes are the same body made 5 to 12 mm thicker, with folds added and cut off at the hem. `sculpt()`
+turns d into triangles with the *surface nets* method: one vertex per grid cell that the surface crosses,
+one quad per grid edge with a change of sign; the normal is the gradient of d. The grid is finer at the
+eyes, the mouth and the fingers. The 17 figures (13 adults, 4 children) are computed on all processor cores when the
+program starts (`core/Parallel.h`).
 
-**Walk cycle:** with phase φ (the other leg uses φ + π):
+**Joint hierarchy** (`src/people/Person.cpp::boneMatrices`): 14 bones, every bone hangs on its parent, e.g.
+`M_forearm = M_root · M_pelvis · M_chest · T(shoulder) · R(swing) · T(elbow) · R(bend)`.
+
+**Skinning** (`shaders/motion.glsl::skin`): every vertex follows up to four bones with weights that add up to 1,
+so skin and clothes bend smoothly at the joints. A bone is a *dual quaternion* (rotation q, translation part
+`½ t q`); blending these instead of matrices keeps strongly bent joints (sitting, raised arms) from collapsing.
+
+**Walk cycle:** the angles of hip, knee and ankle are periodic splines through ten values each, taken from typical
+curves of human gait: the heel touches first, the knee gives way a little, the foot rolls over the toes. The other
+leg uses φ + π, the arms swing against the legs, hips and shoulders turn against each other.
 ```
-hip = 0.44 sin φ + 0.04      knee = 0.10 + 0.85 max(0, cos φ)²      shoulder = −0.40 sin φ
-dφ/dt = 2π v / stride        hip height = max over both legs of  L_thigh cos(hip) + L_shin cos(hip − knee)
+dφ/dt = 2π v / stride        hip height: the lowest point of both shoes touches the ground
 ```
-The phase follows the distance walked, so feet do not slide; the hip height keeps the lower foot
-on the ground and creates the natural up-and-down movement.
+The phase follows the distance walked, so the feet hardly slide. People who stand shift their weight from one leg to
+the other and breathe (`idlePose`).
 
 **Steering** (`src/people/Crowd.cpp`): velocity = (towards the next way point) + (separation from close
 people and from the player, slightly to one side, so that people pass each other).
 **Passengers** use `M = M_seat(t) · M_local` and inherit the whole motion of their ride.
-**Level of detail:** within 28 m the full hierarchy is drawn (one draw call per part), farther away
-and in the shadow map a pre-posed mesh (one draw call per person).
-**Demo:** watch a visitor's elbows and knees from close by; walk towards somebody and they step aside;
+**Hair** is a stack of 6 to 11 thin shells above the scalp. The fragment shader keeps only those points of a shell that
+belong to a strand (`hairGap` in `surface.glsl`), and the shine follows Kajiya and Kay: a strand T reflects like a
+thin cylinder, `spec = (1 - (T·H)²)^(n/2)`. Strands exist only in the closest level of detail and use a shader variant
+of their own (`CUTOUT`), because `discard` slows down everything that is drawn with a shader.
+**Skin** gets a warm, soft border between light and shadow (`skinGlow` in `phong.frag`), **clothes** creases and a
+pattern: stripes, checks, denim or knitwear.
+
+**Level of detail:** four meshes per figure (about 58 000, 13 000, 3 400 and 1 500 triangles) for distances up to 4.5, 13,
+35 and 120 m; shadows use the last two. One draw call per person; the bones are computed once per frame.
+**Demo:** look at a visitor's face, hands and knees from close by; walk towards somebody and they step aside;
 start the coaster and some passengers raise their arms. `VISITORS`, `RIDER_FILL` in `config.ini`.
 
 ---

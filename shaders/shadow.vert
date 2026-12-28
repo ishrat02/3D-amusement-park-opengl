@@ -12,6 +12,7 @@ uniform mat4 uLightSpace;   // orthographic projection * light view
 
 void main() {
     vec3 position = aPosition, normal = aNormal;
+    skin(position, normal);
     vec4 surface = aSurface;
     animateObject(position, normal, surface, 1.0, vec3(0.0));
     vec4 worldPos = uModel * vec4(position, 1.0);

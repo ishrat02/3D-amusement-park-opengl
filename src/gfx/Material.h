@@ -21,7 +21,8 @@
 // Numbers must match the SURF_* constants in shaders/surface.glsl.
 enum class SurfaceType {
     Plain = 0, Grass, Concrete, Paving, Wood, Planks, Bark, Metal, Paint, Foliage, Fabric,
-    Asphalt, Granular, Stone, Water, Glass, Flag, Droplet, Waterfall, Foam, Stream
+    Asphalt, Granular, Stone, Water, Glass, Flag, Droplet, Waterfall, Foam, Stream,
+    Skin, Hair, Cloth
 };
 
 struct Material {

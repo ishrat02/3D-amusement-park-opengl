@@ -12,8 +12,9 @@ class Shader {
 public:
     ~Shader();
     // Returns false on compile/link errors (the previous program is kept).
-    bool load(const std::string& vertexPath, const std::string& fragmentPath);
-    bool reload() { return load(m_vertexPath, m_fragmentPath); }
+    // define: a name that is #defined in the fragment shader, for variants of the same file.
+    bool load(const std::string& vertexPath, const std::string& fragmentPath, const char* define = "");
+    bool reload() { return load(m_vertexPath, m_fragmentPath, m_define.c_str()); }
     void use() const { glUseProgram(m_program); }
     GLuint id() const { return m_program; }
 
@@ -28,6 +29,6 @@ public:
 
 private:
     GLuint m_program = 0;
-    std::string m_vertexPath, m_fragmentPath;
+    std::string m_vertexPath, m_fragmentPath, m_define;
     std::unordered_map<std::string, GLint> m_locations;
 };

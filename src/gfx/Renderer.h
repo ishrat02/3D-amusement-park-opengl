@@ -40,6 +40,12 @@ public:
     // ---- drawing ----
     // highlight is added as an emissive colour (used to mark the selected cabin)
     void draw(const Mesh& mesh, const mat4& model, const vec3& highlight = vec3(0.0f));
+    // Mesh bent by a skeleton: bones = pairs of quaternions (rotation, dual part)
+    void drawSkinned(const Mesh& mesh, const mat4& model, const vec4* bones, int boneCount, unsigned int firstIndex = 0, unsigned int indexCount = 0);
+    // Between these calls pixels between the strands of hair are left out (shader variant CUTOUT).
+    // It is a program of its own, because "discard" slows down everything drawn with a shader.
+    void beginCutout();
+    void endCutout();
     // Transparent surfaces: drawn after everything else, blended, no depth writing
     void beginTransparent();
     void endTransparent();
@@ -60,7 +66,9 @@ private:
     void uploadSky(Shader& s, const FrameLighting& L);
     void uploadLighting(Shader& s, const FrameLighting& L, const vec3& cameraPos);
 
-    Shader m_phong, m_gouraud, m_shadow, m_sky, m_rayTrace;
+    void startSceneShader(Shader& s, const mat4& view, const mat4& proj, const vec3& cameraPos, const FrameLighting& L);
+
+    Shader m_phong, m_gouraud, m_phongCutout, m_gouraudCutout, m_shadow, m_sky, m_rayTrace;
     Shader* m_active = nullptr;
     ShadowMap m_shadowMap;
     GLuint m_emptyVAO = 0;

@@ -1,12 +1,14 @@
 #include "people/Crowd.h"
 #include "core/Config.h"
+#include "core/Parallel.h"
 #include "gfx/Renderer.h"
 #include "rides/Ride.h"
 
 namespace {
 const float PERSONAL_SPACE = 0.75f;     // people closer than this step aside (m)
 const float BODY_RADIUS = 0.24f;
-const float ARTICULATED_DISTANCE = 28.0f;
+const float CLOSE_DISTANCE = 4.5f;       // full detail: face, fingers, laces
+const float MIDDLE_DISTANCE = 13.0f, FAR_DISTANCE = 35.0f;
 const float DRAW_DISTANCE = 120.0f;
 const float SHADOW_DISTANCE = 40.0f;
 
@@ -16,29 +18,58 @@ float yawOf(const vec3& d) { return std::atan2(-d.x, -d.z); }     // rotateY(yaw
 
 // ------------------------------------------------------------------- setup --
 void Crowd::buildModels() {
-    const vec3 skin[4] = {rgb(236, 188, 155), rgb(205, 150, 112), rgb(150, 100, 70), rgb(98, 64, 46)};
-    const vec3 black = rgb(28, 24, 22), brown = rgb(78, 50, 32), blond = rgb(196, 156, 92), gray = rgb(150, 148, 145);
-    const vec3 jeans = rgb(52, 72, 112), dark = rgb(45, 46, 54), khaki = rgb(158, 138, 104);
-    const vec3 whiteShoe = rgb(215, 215, 212), brownShoe = rgb(72, 46, 32), blackShoe = rgb(30, 30, 32);
+    typedef PersonStyle P;
+    const vec3 skin[5] = {rgb(222, 180, 156), rgb(204, 158, 128), rgb(172, 125, 96), rgb(130, 90, 68), rgb(92, 64, 50)};
+    const vec3 black = rgb(30, 25, 23), brown = rgb(74, 48, 32), chestnut = rgb(104, 62, 38), blond = rgb(188, 150, 92), gray = rgb(158, 156, 152);
+    const vec3 jeans = rgb(58, 76, 108), darkJeans = rgb(38, 46, 66), charcoal = rgb(52, 53, 58), khaki = rgb(150, 132, 102), olive = rgb(86, 90, 64);
+    const vec3 white = rgb(222, 221, 216), tan = rgb(128, 88, 58), dark = rgb(40, 38, 40);
+    const float TEE = 0.17f, HALF = 0.24f, LONG = 0.505f;
     const PersonStyle styles[] = {
-        // skin    hair   shirt               trousers/skirt      shoes      hair style  skirt
-        {skin[0], brown, rgb(188, 52, 48),   jeans,              whiteShoe, 0, false},
-        {skin[1], black, rgb(236, 232, 222), rgb(172, 62, 92),   brownShoe, 1, true},
-        {skin[2], black, rgb(62, 122, 88),   khaki,              brownShoe, 0, false},
-        {skin[3], black, rgb(228, 176, 62),  dark,               whiteShoe, 2, false},
-        {skin[0], blond, rgb(92, 148, 196),  dark,               blackShoe, 1, false},
-        {skin[1], brown, rgb(72, 76, 92),    jeans,              whiteShoe, 2, false},
-        {skin[2], black, rgb(206, 116, 72),  rgb(56, 74, 104),   brownShoe, 1, true},
-        {skin[0], gray,  rgb(142, 152, 128), khaki,              brownShoe, 0, false},
-        {skin[3], black, rgb(126, 74, 142),  jeans,              whiteShoe, 1, false},
-        {skin[1], black, rgb(48, 98, 158),   khaki,              blackShoe, 0, false},
-        {skin[0], brown, rgb(226, 138, 160), rgb(70, 92, 84),    whiteShoe, 1, true},
-        {skin[2], brown, rgb(222, 222, 216), dark,               whiteShoe, 2, false},
+        // skin    hair      shirt               trousers/skirt      shoes  hair style   bottom      sleeve female build  cap    glasses backpack beard child  shirt cloth, bottom cloth
+        {skin[0], brown,    rgb(150, 54, 50),   jeans,              white, P::Short,    P::Trousers, TEE,  false, 0.30f, false, false, false, false, false, P::Plain, P::Denim},
+        {skin[1], black,    rgb(228, 224, 214), rgb(136, 58, 78),   tan,   P::Long,     P::Skirt,    TEE,  true,  0.15f, false, false, false, false, false, P::Stripes, P::Plain},
+        {skin[2], black,    rgb(66, 108, 88),   khaki,              tan,   P::Short,    P::Trousers, LONG, false, 0.45f, false, false, false, true,  false, P::Checks, P::Plain},
+        {skin[0], blond,    rgb(122, 156, 184), darkJeans,          white, P::Ponytail, P::Trousers, TEE,  true,  0.10f, false, false, true,  false, false, P::Plain, P::Denim},
+        {skin[4], black,    rgb(206, 162, 74),  charcoal,           white, P::Curly,    P::Trousers, TEE,  false, 0.25f, false, false, false, false, false, P::Plain, P::Plain},
+        {skin[1], black,    rgb(70, 74, 88),    olive,              white, P::Short,    P::Shorts,   HALF, false, 0.55f, true,  false, true,  false, false, P::Plain, P::Plain},
+        {skin[3], black,    rgb(184, 104, 72),  darkJeans,          tan,   P::Bun,      P::Trousers, LONG, true,  0.35f, false, false, false, false, false, P::Knit, P::Denim},
+        {skin[0], gray,     rgb(134, 146, 134), khaki,              tan,   P::Thin,     P::Trousers, LONG, false, 0.95f, false, true,  false, false, false, P::Knit, P::Plain},
+        {skin[4], black,    rgb(116, 78, 128),  jeans,              white, P::Curly,    P::Trousers, TEE,  true,  0.30f, false, false, false, false, false, P::Stripes, P::Denim},
+        {skin[2], black,    rgb(58, 88, 132),   charcoal,           dark,  P::Short,    P::Trousers, TEE,  false, 0.10f, false, true,  false, false, false, P::Plain, P::Plain},
+        {skin[0], chestnut, rgb(202, 140, 144), rgb(78, 92, 88),    white, P::Long,     P::Skirt,    LONG, true,  0.25f, false, false, false, false, false, P::Knit, P::Plain},
+        {skin[1], brown,    rgb(216, 214, 206), jeans,              dark,  P::Short,    P::Trousers, LONG, false, 0.20f, false, false, true,  true,  false, P::Checks, P::Denim},
+        {skin[2], black,    rgb(48, 116, 118),  khaki,              white, P::Ponytail, P::Shorts,   TEE,  true,  0.20f, false, true,  false, false, false, P::Plain, P::Plain},
+        // children
+        {skin[0], blond,    rgb(196, 78, 62),   jeans,              white, P::Short,    P::Shorts,   HALF, false, 0.10f, false, false, false, false, true, P::Stripes, P::Denim},
+        {skin[1], black,    rgb(224, 184, 82),  rgb(92, 74, 126),   white, P::Ponytail, P::Skirt,    TEE,  true,  0.10f, false, false, false, false, true, P::Plain, P::Plain},
+        {skin[3], black,    rgb(84, 142, 186),  olive,              white, P::Curly,    P::Trousers, TEE,  false, 0.10f, false, false, false, false, true, P::Plain, P::Plain},
+        {skin[2], brown,    rgb(110, 162, 104), darkJeans,          white, P::Long,     P::Trousers, LONG, true,  0.10f, false, false, false, false, true, P::Knit, P::Denim},
     };
-    for (size_t i = 0; i < sizeof(styles) / sizeof(styles[0]); ++i) {
+    const int count = (int)(sizeof(styles) / sizeof(styles[0]));
+    // Sculpting takes time, so the figures are computed on all processor cores.
+    std::vector<PersonShape> shapes(count * PersonModel::DETAIL_LEVELS);
+    parallelFor(count, [&](int i) { PersonModel::sculpt(styles[i], &shapes[i * PersonModel::DETAIL_LEVELS]); });
+    for (int i = 0; i < count; ++i) {
         m_models.push_back(std::unique_ptr<PersonModel>(new PersonModel()));
-        m_models.back()->build(styles[i]);
+        m_models.back()->upload(&shapes[i * PersonModel::DETAIL_LEVELS]);
+        if (!styles[i].child) ++m_adults;
     }
+}
+
+// Deals the models out in turn (step 5 has no common factor with the number of adults),
+// so neighbours never look the same. Children come after the adults in the list.
+int Crowd::nextModel(bool child) {
+    if (child) {
+        m_lastChild = (m_lastChild + 1) % ((int)m_models.size() - m_adults);
+        return m_adults + m_lastChild;
+    }
+    m_lastModel = (m_lastModel + 5) % m_adults;
+    return m_lastModel;
+}
+
+int Crowd::detailFor(const Renderer& r, float dist) {
+    if (r.isShadowPass()) return dist < MIDDLE_DISTANCE ? 2 : 3;     // shadows are soft, a coarse mesh is enough
+    return dist < CLOSE_DISTANCE ? 0 : (dist < MIDDLE_DISTANCE ? 1 : (dist < FAR_DISTANCE ? 2 : 3));
 }
 
 int Crowd::addNode(float x, float z, float spread) {
@@ -61,13 +92,13 @@ void Crowd::addObstacle(const vec3& center, float radius) {
 
 void Crowd::addSitting(const mat4& eye) {
     if (m_models.empty()) buildModels();
-    Fixed f = {eye * translate(0.0f, -PersonModel::HIP_TO_EYE, 0.05f), eye.translation(), nextModel(), true, m_rng.range(0.0f, 10.0f)};
+    Fixed f = {eye * translate(0.0f, -PersonModel::HIP_TO_EYE, 0.05f), eye.translation(), nextModel(), true, m_rng.range(0.0f, 10.0f), PosedBones()};
     m_fixed.push_back(f);
 }
 
 void Crowd::addStanding(const vec3& pos, float yaw) {
     if (m_models.empty()) buildModels();
-    Fixed f = {translate(pos) * rotateY(yaw), pos, nextModel(), false, m_rng.range(0.0f, 10.0f)};
+    Fixed f = {translate(pos) * rotateY(yaw), pos, nextModel(), false, m_rng.range(0.0f, 10.0f), PosedBones()};
     m_fixed.push_back(f);
 }
 
@@ -114,8 +145,9 @@ void Crowd::populate(int count) {
             Walker c = w;
             c.leader = leader;
             c.side = i == 0 ? 0.85f : -0.85f;
-            c.size = m_rng.next01() < 0.35f ? m_rng.range(0.66f, 0.80f) : m_rng.range(0.92f, 1.04f);   // some are children
-            c.model = nextModel();
+            bool child = m_rng.next01() < 0.35f;
+            c.size = child ? m_rng.range(0.60f, 0.76f) : m_rng.range(0.92f, 1.04f);
+            c.model = nextModel(child);
             c.phase = m_rng.range(0.0f, TWO_PI);
             c.gaze = m_rng.range(0.0f, 20.0f);
             c.pos = w.pos + transformVector(rotateY(w.yaw), vec3(c.side, 0.0f, 0.0f));
@@ -204,6 +236,29 @@ void Crowd::update(float dt, const vec3& playerPos) {
         w.amount = expApproach(w.amount, smoothstep01(clampf(v / 0.7f, 0.0f, 1.0f)), 8.0f, dt);
         w.phase = wrapf(w.phase + TWO_PI * v * dt / (PersonModel::STRIDE * w.size), TWO_PI);
     }
+    updatePoses();
+}
+
+void Crowd::updatePoses() {
+    for (size_t i = 0; i < m_walkers.size(); ++i) {
+        Walker& w = m_walkers[i];
+        if (distance(w.pos, m_viewer) > DRAW_DISTANCE) continue;
+        Pose p = walkPose(w.phase, w.amount);
+        if (w.amount < 0.98f) p = mix(idlePose(m_time, w.gaze), p, w.amount);
+        else p.headYaw = 0.45f * std::sin(0.45f * m_time + w.gaze) * std::sin(0.17f * m_time + 2.0f * w.gaze);
+        w.bones.set(p);
+    }
+    for (size_t i = 0; i < m_fixed.size(); ++i) {
+        Fixed& f = m_fixed[i];
+        if (distance(f.pos, m_viewer) > DRAW_DISTANCE) continue;
+        Pose p = f.sitting ? sittingPose() : idlePose(m_time, f.gaze);
+        if (f.sitting) p.headYaw = 0.6f * std::sin(0.31f * m_time + f.gaze) * std::sin(0.13f * m_time + 2.0f * f.gaze);
+        f.bones.set(p);
+    }
+    if (m_riderBones[0].hipHeight == 0.0f) {         // these never change
+        m_riderBones[0].set(sittingPose());
+        m_riderBones[1].set(armsUpPose());
+    }
 }
 
 vec3 Crowd::resolvePlayer(const vec3& p, float radius) const {
@@ -229,28 +284,14 @@ void Crowd::draw(Renderer& r) const {
         const Walker& w = m_walkers[i];
         float dist = distance(w.pos, m_viewer);
         if (dist > range || !r.isVisible(w.pos - extent, w.pos + top)) continue;
-        const PersonModel& model = *m_models[w.model];
-        if (dist < ARTICULATED_DISTANCE && !r.isShadowPass()) {
-            Pose p = walkPose(w.phase, w.amount);
-            p.headYaw = 0.55f * std::sin(0.45f * m_time + w.gaze) * std::sin(0.17f * m_time + 2.0f * w.gaze);
-            model.drawArticulated(r, walkerMatrix(w), p);
-        } else {
-            model.drawWalkFrame(r, walkerMatrix(w), w.phase, w.amount);
-        }
+        m_models[w.model]->draw(r, walkerMatrix(w), w.bones, detailFor(r, dist));
     }
     for (size_t i = 0; i < m_fixed.size(); ++i) {
         const Fixed& f = m_fixed[i];
         float dist = distance(f.pos, m_viewer);
         if (dist > range || !r.isVisible(f.pos - all, f.pos + top)) continue;
-        if (f.sitting) {
-            m_models[f.model]->drawSitting(r, f.root, false, true);
-        } else {
-            Pose p = walkPose(0.0f, 0.0f);
-            p.headYaw = 0.5f * std::sin(0.5f * m_time + f.gaze);
-            p.shoulder[0] = p.shoulder[1] = 0.25f + 0.08f * std::sin(0.9f * m_time + f.gaze);
-            p.elbow[0] = p.elbow[1] = 1.0f;
-            m_models[f.model]->drawArticulated(r, f.root, p);
-        }
+        if (f.sitting) m_models[f.model]->drawSitting(r, f.root, f.bones, true, detailFor(r, dist));
+        else           m_models[f.model]->draw(r, f.root, f.bones, detailFor(r, dist));
     }
     for (size_t i = 0; i < m_riders.size(); ++i) {
         const Rider& p = m_riders[i];
@@ -260,6 +301,6 @@ void Crowd::draw(Renderer& r) const {
         float dist = distance(c, m_viewer);
         if (dist > DRAW_DISTANCE || !r.isVisible(c - all, c + all)) continue;
         bool cheering = p.raiseArms && p.ride->state() == RideState::Running;
-        m_models[p.model]->drawSitting(r, M, cheering, p.shins);
+        m_models[p.model]->drawSitting(r, M, m_riderBones[cheering ? 1 : 0], p.shins, detailFor(r, dist));
     }
 }

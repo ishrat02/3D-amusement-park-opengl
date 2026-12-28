@@ -39,6 +39,17 @@
 #define SURF_WATERFALL 18
 #define SURF_FOAM     19
 #define SURF_STREAM   20   // unbroken water above a nozzle
+#define SURF_SKIN     21
+#define SURF_HAIR     22   // q.xz run across the strands, q.y along them
+#define SURF_CLOTH    23   // clothes; surfaceVariant chooses the pattern:
+#define CLOTH_STRIPES 1
+#define CLOTH_CHECKS  2
+#define CLOTH_DENIM   3
+#define CLOTH_KNIT    4
+
+// Extra number per vertex (colour channel a) of cloth and hair, set by the fragment shader:
+// cloth = pattern, hair = height above the scalp 0..1 (negative: closed surface).
+float surfaceVariant = 0.0;
 
 uniform float uSurfaceDetail;   // 0 = plain colours, 1 = full pattern
 uniform float uSurfaceBump;     // scale of the bump height
@@ -80,6 +91,24 @@ const mat3 ROTATE = mat3( 0.00,  0.80,  0.60,
 // colour, otherwise the per-pixel normals turn them into dotted lines.
 float grooveDepth(float width, float px) { return 1.0 - smoothstep(0.12, 0.40, px / width); }
 
+// 1 inside a stripe of width w that repeats with this period, soft at the edges
+float stripe(float x, float period, float w, float px) {
+    float d = abs(fract(x / period) - 0.5) * period;
+    return mix(w / period, 1.0 - smoothstep(0.5 * w - 0.5 * px, 0.5 * w + 0.5 * px + 0.0004, d), resolved(period * 0.5, px));
+}
+
+// Hair is a stack of shells: a point of a shell exists only where a strand reaches that
+// height. Strands have different lengths, so the hair ends in soft points.
+bool hairGap(vec3 q, float px) {
+    if (surfaceVariant <= 0.0) return false;                     // scalp or simplified hair
+    float locks   = valueNoise(q * vec3(110.0, 7.0, 110.0));
+    float strands = valueNoise(q * vec3(430.0, 16.0, 430.0));
+    float fine    = valueNoise(q * vec3(1100.0, 30.0, 1100.0));
+    strands = mix(strands, fine, 0.45 * resolved(0.0010, px));
+    strands = mix(0.5, strands, resolved(0.0024, px));
+    return surfaceVariant > (0.55 + 0.45 * locks) * smoothstep(0.12, 0.72, strands) * 1.25;
+}
+
 // ---- running-bond tiles (paving, stone blocks) --------------------------------
 // Returns the joint mask (1 in the joint); id = random number of the tile.
 float tiles(vec2 uv, vec2 size, float jointWidth, float px, out float id) {
@@ -108,7 +137,7 @@ void surfaceDetail(int type, vec3 q, float px, out vec3 tint, out float height, 
     tint = vec3(1.0);
     height = 0.0;
     gloss = 1.0;
-    if (type == SURF_PLAIN || type >= SURF_WATER || uSurfaceDetail <= 0.0) return;
+    if (type == SURF_PLAIN || (type >= SURF_WATER && type <= SURF_STREAM) || uSurfaceDetail <= 0.0) return;
 
     if (type == SURF_GRASS) {
         float patches = layer(q, vec3(0.22), px) * 0.6 + layer(q, vec3(1.3), px) * 0.4;
@@ -193,6 +222,59 @@ void surfaceDetail(int type, vec3 q, float px, out vec3 tint, out float height, 
         float weave = sin(q.x * 900.0) * sin(q.y * 900.0 + q.z * 900.0) * resolved(0.007, px);
         tint = vec3(1.0 + 0.07 * folds + 0.10 * weave);
         height = 0.006 * folds;
+    } else if (type == SURF_SKIN) {
+        float blotches = 0.6 * layer(q, vec3(28.0), px) + 0.4 * layer(ROTATE * q, vec3(75.0), px);
+        float pores    = layer(q, vec3(900.0), px);
+        tint = 1.0 + blotches * vec3(0.03, 0.07, 0.07) + 0.04 * pores;
+        height = 0.00005 * pores;
+        gloss = 1.0 + 0.3 * blotches;
+    } else if (type == SURF_CLOTH) {
+        int kind = int(surfaceVariant + 0.5);
+        // the cloth hangs in soft creases, mostly upright ones
+        float creases = 0.65 * layer(q, vec3(19.0, 6.0, 19.0), px) + 0.35 * layer(ROTATE * q, vec3(24.0, 17.0, 24.0), px);
+        float worn = layer(q, vec3(9.0), px);
+        height = (kind == CLOTH_KNIT ? 0.0030 : 0.0040) * creases;
+        tint = vec3(1.0 + 0.04 * worn + 0.10 * creases);
+        float around = abs(q.x) - abs(q.z);                       // way around the body
+        if (kind == CLOTH_DENIM) {
+            // twill: fine diagonal lines, pale where it is worn (front of the thighs, knees)
+            float twill = sin((q.y + around) * 3400.0) * resolved(0.0010, px);
+            float slub  = layer(q, vec3(210.0, 14.0, 210.0), px);
+            float pale  = smoothstep(0.02, 0.09, -q.z) * exp(-pow((q.y + 0.27) / 0.17, 2.0));
+            tint *= 1.0 + 0.16 * twill + 0.15 * slub + pale * vec3(0.42, 0.36, 0.28);
+            height += 0.00010 * twill + 0.00010 * slub;
+        } else if (kind == CLOTH_KNIT) {
+            float ribs = sin(around * 1250.0) * resolved(0.0025, px);
+            float row  = sin(q.y * 1100.0) * resolved(0.0028, px);
+            tint *= 1.0 + 0.06 * ribs + 0.03 * row;
+            height += 0.00022 * ribs + 0.00008 * row;
+        } else {
+            float yarn = layer(q, vec3(600.0, 1500.0, 600.0), px);
+            tint *= 1.0 + 0.10 * yarn;
+            height += 0.00010 * yarn;
+            if (kind == CLOTH_STRIPES)
+                tint *= mix(vec3(1.0), vec3(0.16, 0.20, 0.32), stripe(q.y, 0.036, 0.011, px));
+            if (kind == CLOTH_CHECKS) {
+                vec3 dark = vec3(0.34, 0.36, 0.44);
+                tint *= mix(vec3(1.0), dark, 0.75 * stripe(q.y, 0.064, 0.026, px));
+                tint *= mix(vec3(1.0), dark, 0.75 * stripe(around, 0.064, 0.026, px));
+                tint *= mix(vec3(1.0), vec3(1.7, 1.5, 1.1), 0.7 * max(stripe(q.y + 0.032, 0.064, 0.004, px), stripe(around + 0.032, 0.064, 0.004, px)));
+                // button band in front
+                if (q.z < 0.0 && abs(q.x) < 0.03) {
+                    float edge = exp(-pow((abs(q.x) - 0.014) / 0.0012, 2.0)) * resolved(0.004, px);
+                    float button = length(vec2(q.x, (fract(q.y / 0.085) - 0.5) * 0.085));
+                    tint *= 1.0 - 0.45 * edge;
+                    tint = mix(tint, vec3(1.5), (1.0 - smoothstep(0.0045, 0.0055, button)) * resolved(0.006, px));
+                }
+            }
+        }
+    } else if (type == SURF_HAIR) {
+        float locks   = layer(q, vec3(90.0, 5.0, 90.0), px);
+        float strands = layer(q, vec3(520.0, 9.0, 520.0), px);
+        // the light does not reach the roots
+        float depth = mix(0.42, 1.18, clamp(abs(surfaceVariant), 0.0, 1.0));
+        tint = vec3(depth * (1.0 + 0.24 * locks + 0.30 * strands));
+        height = surfaceVariant > 0.0 ? 0.0 : 0.0007 * locks;
     } else if (type == SURF_ASPHALT) {
         float patches = layer(q, vec3(0.35), px);
         float stones  = 0.35 * layer(ROTATE * q, vec3(22.0), px) + 0.8 * layer(q, vec3(75.0), px);
@@ -269,6 +351,13 @@ float waterOpacity(int type, vec3 q, float time) {
 
 // Size of one pixel on the surface (metres).
 float pixelFootprint(vec3 q) { return max(length(dFdx(q)), length(dFdy(q))); }
+
+// Direction along the surface in which f grows (f = any interpolated number)
+vec3 surfaceGradient(vec3 N, vec3 P, float f) {
+    vec3 dpx = dFdx(P), dpy = dFdy(P);
+    vec3 r1 = cross(dpy, N), r2 = cross(N, dpx);
+    return sign(dot(dpx, r1)) * (dFdx(f) * r1 + dFdy(f) * r2);
+}
 
 // BUMP MAPPING without tangent vectors (Mikkelsen 2010): the screen-space
 // derivatives of the position and of the height give the surface gradient, and

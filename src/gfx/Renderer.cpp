@@ -43,6 +43,8 @@ bool Renderer::reloadShaders() {
     bool ok = true;
     ok &= m_phong.load("shaders/phong.vert", "shaders/phong.frag");
     ok &= m_gouraud.load("shaders/gouraud.vert", "shaders/gouraud.frag");
+    ok &= m_phongCutout.load("shaders/phong.vert", "shaders/phong.frag", "CUTOUT");
+    ok &= m_gouraudCutout.load("shaders/gouraud.vert", "shaders/gouraud.frag", "CUTOUT");
     ok &= m_shadow.load("shaders/shadow.vert", "shaders/shadow.frag");
     ok &= m_sky.load("shaders/sky.vert", "shaders/sky.frag");
     ok &= m_rayTrace.load("shaders/raytrace.vert", "shaders/raytrace.frag");
@@ -106,15 +108,32 @@ void Renderer::beginScenePass(const mat4& view, const mat4& proj, const vec3& ca
     glDepthMask(GL_TRUE);
     glDisable(GL_CULL_FACE);   // many thin/open surfaces are visible from both sides
 
-    m_active = (shadingMode == ShadingMode::Phong) ? &m_phong : &m_gouraud;
-    m_active->use();
-    m_active->setMat4("uView", view);              // V
-    m_active->setMat4("uProjection", proj);        // P
-    uploadLighting(*m_active, L, camPos);
-
     m_shadowMap.bindTexture(0);
-    m_active->setInt("uShadowMap", 0);
+    const bool phong = shadingMode == ShadingMode::Phong;
+    startSceneShader(phong ? m_phongCutout : m_gouraudCutout, view, proj, camPos, L);
+    m_active = phong ? &m_phong : &m_gouraud;
+    startSceneShader(*m_active, view, proj, camPos, L);
     m_frustum.fromMatrix(proj * view);
+}
+
+void Renderer::startSceneShader(Shader& s, const mat4& view, const mat4& proj, const vec3& camPos, const FrameLighting& L) {
+    s.use();
+    s.setMat4("uView", view);              // V
+    s.setMat4("uProjection", proj);        // P
+    uploadLighting(s, L, camPos);
+    s.setInt("uShadowMap", 0);
+}
+
+void Renderer::beginCutout() {
+    if (m_inShadowPass) return;
+    m_active = shadingMode == ShadingMode::Phong ? &m_phongCutout : &m_gouraudCutout;
+    m_active->use();
+}
+
+void Renderer::endCutout() {
+    if (m_inShadowPass) return;
+    m_active = shadingMode == ShadingMode::Phong ? &m_phong : &m_gouraud;
+    m_active->use();
 }
 
 void Renderer::endScenePass() {
@@ -187,6 +206,21 @@ void Renderer::draw(const Mesh& mesh, const mat4& model, const vec3& highlight) 
     mesh.draw();
     ++drawCalls;
     trianglesDrawn += mesh.indexCount() / 3;
+}
+
+void Renderer::drawSkinned(const Mesh& mesh, const mat4& model, const vec4* bones, int boneCount, unsigned int firstIndex, unsigned int indexCount) {
+    if (!mesh.valid() || !m_active) return;
+    m_active->setMat4("uModel", model);
+    if (!m_inShadowPass) {
+        m_active->setMat3("uNormalMatrix", normalMatrix(model));
+        m_active->setVec3("uHighlight", vec3(0.0f));
+    }
+    m_active->setInt("uSkinned", 1);
+    glUniform4fv(m_active->location("uBones"), 2 * boneCount, &bones[0].x);
+    mesh.draw(firstIndex, indexCount);
+    m_active->setInt("uSkinned", 0);
+    ++drawCalls;
+    trianglesDrawn += (indexCount ? indexCount : mesh.indexCount()) / 3;
 }
 
 void Renderer::beginTransparent() {
