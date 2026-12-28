@@ -41,8 +41,11 @@ void main() {
     animateObject(position, normal, surface, aMaterial.w * 0.01, uViewPos);
     vec4 worldPos = uModel * vec4(position, 1.0);
     worldPos.xyz += windOffset(worldPos.xyz, int(aSurface.w + 0.5));
+    vec3 color = aColor.rgb * uTint;
+    if (int(aSurface.w + 0.5) == MOVE_BLADE) growBlade(uModel, clamp(aPosition.y / 0.065, 0.0, 1.0), worldPos.xyz, surface, color, uViewPos);
     vec3 N = normalize(uNormalMatrix * normal);
-    vec3 albedo = srgbToLinear(aColor.rgb * uTint);
+    if (int(aSurface.w + 0.5) == MOVE_LED) worldPos.xyz += lampGlare(worldPos.xyz, N, uViewPos);
+    vec3 albedo = srgbToLinear(color);
 
     // ---- the Phong illumination model, evaluated at the VERTEX ----
     LightingResult light = computeLighting(worldPos.xyz, N, albedo, aMaterial);

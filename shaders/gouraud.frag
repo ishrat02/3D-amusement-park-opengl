@@ -38,6 +38,10 @@ void main() {
         if (vSurfaceType == SURF_HAIR && hairGap(vSurfaceCoords, pixelFootprint(vSurfaceCoords))) discard;
 #endif
     }
+    if (vSurfaceType == SURF_LED) {
+        emitted = ledColor(vSurfaceCoords, uTime) * emission;
+        emission = max(emitted.r, max(emitted.g, emitted.b));
+    }
     float shadow = shadowFactor(vLightSpacePos);
     vec3 color = vAmbientLocal + vSunLight * shadow;
     vec3 tint; float height, gloss;

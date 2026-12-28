@@ -46,6 +46,7 @@ struct Config {
     float fogDensityNight    = 0.0070f;
     float bloom              = 1.4f;   // strength of the glow around lights (0 = off)
     float ambientOcclusion   = 1.0f;   // darkening of corners and contact areas (0 = off)
+    float grassBlades        = 1.0f;   // density of the lawn around the camera (0 = flat ground)
     float wind               = 1.0f;   // movement of trees and flags (0 = calm)
     float dayNightTransition = 14.0f;  // seconds from day to night (sunset, moonrise)
 

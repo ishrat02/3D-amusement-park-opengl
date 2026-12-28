@@ -48,6 +48,8 @@
 #define CLOTH_KNIT    4
 #define SURF_LEAF     24   // q.x = -1..1 across the leaf, q.y = 0..1 along it, q.z = random
 #define SURF_BRANCH   25   // bark of a tree that sways
+#define SURF_BLADE    27   // blade of grass, q = (x, z of the root, height 0..1), see growBlade()
+#define SURF_LED      28   // coloured lamps that play a light show, see ledColor()
 #define SURF_SPARK    26   // firework, moved by motion.glsl, drawn with additive blending
 
 // Extra number per vertex (colour channel a) of cloth and hair, set by the fragment shader:
@@ -150,6 +152,13 @@ void surfaceDetail(int type, vec3 q, float px, out vec3 tint, out float height, 
         // dry patches are yellowish, lush ones bluish green
         tint = (1.0 + tone) * mix(vec3(0.90, 0.94, 1.05), vec3(1.20, 0.94, 1.05), 0.5 + 0.5 * patches);
         height = 0.010 * tufts + 0.0025 * blades;
+    } else if (type == SURF_BLADE) {
+        // the same patches as the ground below; dark between the roots, light at the tips
+        vec3 g = vec3(q.x, 0.0, q.y);
+        float patches = layer(g, vec3(0.22), 0.0) * 0.6 + layer(g, vec3(1.3), 0.0) * 0.4;
+        float tufts   = layer(ROTATE * g, vec3(9.0), 0.0);
+        tint = (1.0 + 0.22 * patches + 0.14 * tufts) * mix(vec3(0.90, 0.94, 1.05), vec3(1.20, 0.94, 1.05), 0.5 + 0.5 * patches);
+        tint *= mix(0.50, 1.32, q.z);
     } else if (type == SURF_CONCRETE) {
         float stains = layer(q, vec3(0.9), px) * 0.6 + layer(q, vec3(3.7), px) * 0.4;
         float grain  = layer(q, vec3(70.0), px);
@@ -365,6 +374,45 @@ vec4 sparkLight(vec3 q, vec3 color) {
     float light = 1.7 * q.z * across * along * along;
     vec3 c = mix(color, vec3(1.0), 0.55 * across * smoothstep(0.75, 1.0, along));
     return vec4(c * light, 0.75 * light);
+}
+
+// Light show: every lamp knows its place, the colour is a function of place and time.
+// q.z = 1 wheel (q.x = angle 0..1, q.y = distance from the hub 0..1)    2 coaster (q.x = metres along the track)
+//       3 tower (q.x = height 0..1, q.y = corner 0..1)                  4 canopy (as the wheel)
+vec3 hue(float h) {
+    vec3 c = clamp(abs(fract(h + vec3(0.0, 2.0 / 3.0, 1.0 / 3.0)) * 6.0 - 3.0) - 1.0, 0.0, 1.0);
+    return c * c + 0.02;
+}
+float runner(float x, float tail) { return pow(1.0 - fract(x), tail); }      // bright head, fading tail
+
+vec3 ledColor(vec3 q, float time) {
+    const float ACT = 9.0;                                                   // seconds per figure
+    float act = floor(time / ACT), t = time - act * ACT;
+    float curtain = smoothstep(0.0, 0.7, t) * (1.0 - smoothstep(ACT - 0.7, ACT, t)); // dark between two figures
+    float sparkle = hash13(vec3(q.xy * 97.0, 3.0));
+    vec3 c;
+    if (q.z < 1.5 || q.z > 3.5) {
+        float figure = mod(act + (q.z > 3.5 ? 2.0 : 0.0), 4.0);
+        if (figure < 0.5) c = hue(q.x + 0.45 * q.y - 0.12 * time);           // turning rainbow spiral
+        else if (figure < 1.5) {                                             // rings from the hub to the rim
+            float x = 1.6 * q.y - 0.55 * time;
+            c = hue(0.13 * floor(x) + 0.5) * (0.06 + runner(-x, 1.6));
+        } else if (figure < 2.5) {                                           // star with six rays
+            float ray = smoothstep(0.35, 0.65, abs(fract(q.x * 6.0 + 0.10 * time) * 2.0 - 1.0));
+            c = mix(vec3(1.0, 0.05, 0.30), vec3(1.0, 0.62, 0.12), ray) * mix(0.35, 1.0, ray);
+        } else {                                                             // twinkling stars on blue
+            float glint = pow(0.5 + 0.5 * sin(time * (1.5 + 2.0 * sparkle) + 40.0 * sparkle), 8.0);
+            c = mix(vec3(0.03, 0.12, 0.75), vec3(1.0, 0.88, 0.62), glint);
+        }
+        c *= curtain;
+    } else if (q.z < 2.5) {                                                  // comets chase each other
+        c = hue(0.55 + 0.17 * sin(q.x * 0.021 - 0.25 * time)) * (0.13 + 1.1 * runner(time * 0.35 - q.x / 28.0, 5.0));
+    } else {                                                                 // the tower fills up, then the light falls
+        float beat = mod(time, 7.0), level = beat < 5.0 ? beat / 5.0 : 1.0 - (beat - 5.0) * (beat - 5.0) / 1.7;
+        float lit = 1.0 - smoothstep(-0.015, 0.015, q.x - level), head = exp(-900.0 * (q.x - level) * (q.x - level));
+        c = mix(vec3(0.02, 0.22, 1.0), vec3(0.50, 0.03, 1.0), q.x) * (0.05 + 0.75 * lit) + vec3(1.0, 0.9, 0.8) * head;
+    }
+    return c + 0.012;
 }
 
 // Size of one pixel on the surface (metres).

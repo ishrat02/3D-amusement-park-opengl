@@ -515,7 +515,7 @@ function, onPrimary (E), onSecondary (F), onCycle (arrows)). All objects are reg
 |---|---|---|---|
 | Entrance gate | open / close (animated) | | |
 | Check-in booths | top up +500 credits | | |
-| 5 ride ticket booths | buy ticket ("Ticket Purchased!") | | |
+| 9 ride ticket booths | buy ticket ("Ticket Purchased!") | | |
 | 5 ride entrances | board the ride (uses 1 ticket) | start / stop | cabin selection (Ferris) |
 | Popcorn counter | buy popcorn | | |
 | Shading demo | freeze / resume the orbiting light | | |
@@ -622,6 +622,32 @@ Directly lit and self-luminous pixels are darkened less, because only ambient li
 
 ---
 
+### 12.3a Grass
+
+`scene/Grass.cpp`, `motion.glsl::growBlade`. Three square tiles of 4 × 4 m with 15 000 blades each are built once and
+drawn again and again around the camera; every blade is three triangles.
+
+* *Where grass grows*: a map with cells of 10 cm is filled when the park is built. Every triangle of the static scenery that lies near the ground clears the cells below it. The vertex shader looks up the cell of the blade's root; on a path or below a bench the blade shrinks to nothing.
+* *Distance*: the share of blades that is drawn falls with `1 / (1 + d² / 24)` and the remaining ones get wider, so the ground stays covered. The blades are stored in random order, so a thinner lawn is simply the first part of the index list. Between 14 m and 26 m the blades shrink into the flat lawn, so no edge is visible.
+* *Look*: the colour follows the patches of the lawn below, dark at the root and light at the tip. Blades lit from behind glow like leaves, and they lean with the gusts that move the trees.
+
+**Demo:** set `GRASS_BLADES = 0` in `config.ini` and press F5 to compare.
+
+### 12.3b Light show
+
+`Props::led`, `surface.glsl::ledColor`. The lamps on the Ferris wheel, coaster, chair swing and Sky Drop are not
+animated by the CPU. Each lamp stores its place in the figure (angle and distance from the hub, metres along the track,
+or height), and the fragment shader calculates its colour from this place and the time:
+
+| Ride | Figure |
+|---|---|
+| Ferris wheel, chair swing | 9 seconds each: rainbow spiral, rings from the hub to the rim, star with six rays, twinkling stars |
+| Coaster | comets that run along the track, `brightness = (1 − fract(t/T − s/28 m))⁵` |
+| Sky Drop | the tower fills with light in 5 seconds, then the light falls with constant acceleration |
+
+At night the spheres grow with the distance (`motion.glsl::lampGlare`), like the glare of a real lamp, so they stay
+visible across the park. **Demo:** `N`, then look back from the fountain.
+
 ### 12.4 Fireworks
 `park/Fireworks.*`: a burst is one static mesh; every spark is a strip of two triangles that knows only its start velocity `v0`. The vertex shader (`motion.glsl::sparkPath`) gets the centre and the age `t` of the burst (`uBurst`) and evaluates the motion with air resistance `k`:
 ```
@@ -666,7 +692,7 @@ does not interrupt the sound; the scene description is copied under a lock.
 
 * Collision: the player is a circle versus axis-aligned boxes and circles (`CollisionWorld::resolve`), using the minimum push-out vector and 3 iterations. Door colliders are switched by a flag.
 * Platforms (`addPlatform`) raise the ground for station floors and stairs.
-* **Static batching**: all static geometry is pre-transformed and merged per 40 m × 40 m cell (`StaticBatch`), about 30 draw calls for the whole environment.
+* **Static batching**: all static geometry is pre-transformed and merged per 20 m × 20 m cell (`StaticBatch`), 64 cells for the whole environment. Visible cells are drawn nearest first and the sky last, so hidden pixels are rejected by the depth test before their lighting is calculated.
 * **Frustum culling**: the 6 frustum planes are extracted from P·V (Gribb–Hartmann). Cells whose AABB is completely outside are skipped. F1 shows "culled cells".
 * Shared meshes: one cabin mesh per colour, one chair mesh per colour, one wheel-set mesh for all train wheels, each drawn many times with different model matrices.
 
@@ -729,6 +755,7 @@ the player position. Examples for a live demonstration:
 | `BUMPER_SPEED = 5` | faster bumper cars, harder hits |
 | `CAROUSEL_RPM = 8`, `TEA_CUPS_RPM = 9` | faster carousel / tea cups |
 | `SURFACE_DETAIL = 0` | plain colours without patterns (also a little faster) |
+| `GRASS_BLADES = 0` | flat lawns without blades (faster) |
 | `BLOOM = 0` / `BLOOM = 3` | no glow (faster) / very strong glow around lights |
 | `AMBIENT_OCCLUSION = 0` | corners as bright as open areas (faster) |
 | `SOUND_VOLUME = 0` | no sound |

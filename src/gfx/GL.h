@@ -102,6 +102,7 @@ typedef std::ptrdiff_t GLintptr;
 #define GL_PACK_ALIGNMENT           0x0D05
 #define GL_RG                       0x8227
 #define GL_RG16F                    0x822F
+#define GL_RG8                      0x822B
 
 // ---- function list: X(returnType, name, (parameters)) ----
 #define GL_FUNCTION_LIST(X) \

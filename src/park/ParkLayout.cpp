@@ -26,10 +26,6 @@ const float OUTSIDE_SHIFT = -24.0f;   // road / parking area moved with the entr
 const float GATE_HALF_WIDTH = 5.5f;
 const vec3  DEMO_CENTER(-14.0f, 0.0f, 32.0f);
 
-float grassVariation(float x, float z) {
-    return 0.9f + 0.08f * std::sin(x * 0.13f) * std::cos(z * 0.11f) + 0.05f * std::sin(x * 0.57f + z * 0.31f);
-}
-
 // Small parked car for the outside area
 void car(MeshBuilder& b, const vec3& pos, float yaw, const vec3& color) {
     mat4 M = translate(pos) * rotateY(yaw);
@@ -59,6 +55,10 @@ bool Park::isFree(float x, float z, float margin) const {
 }
 
 // ------------------------------------------------------------------ ground --
+float Park::grassVariation(float x, float z) {
+    return 0.9f + 0.08f * std::sin(x * 0.13f) * std::cos(z * 0.11f) + 0.05f * std::sin(x * 0.57f + z * 0.31f);
+}
+
 void Park::buildGround() {
     MeshBuilder& b = m_flat.at(vec3(0.0f));
     // Finely tessellated grass (2 m grid) so that per-vertex (Gouraud) lighting

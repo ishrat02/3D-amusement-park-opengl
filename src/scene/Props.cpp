@@ -207,36 +207,110 @@ void queueBarrier(MeshBuilder& b, const vec3& from, const vec3& to) {
 }
 
 // ----------------------------------------------------------- ticket booth ---
-vec3 ticketBooth(MeshBuilder& b, const vec3& pos, float yaw, const vec3& roofColor) {
+namespace {
+// Text that is made smaller when it would be wider than 'width'
+void fitText(MeshBuilder& b, const std::string& str, const mat4& M, float pixel, float width, const Material& mat) {
+    text(b, str.c_str(), M, minf(pixel, width / maxf(1.0f, (float)MeshBuilder::textWidthUnits(str.c_str()))), 0.024f, mat);
+}
+
+// Framed board on a wall; M = middle of the board, +Z away from the wall
+void framedBoard(MeshBuilder& b, const mat4& M, float w, float h, const Material& face, const Material& frame) {
+    b.addBox(M * translate(0, 0, 0.012f) * scale(w, h, 0.030f), face);
+    for (int side = -1; side <= 1; side += 2) {
+        b.addBox(M * translate(side * w * 0.5f, 0, 0.020f) * scale(0.055f, h + 0.055f, 0.054f), frame);
+        b.addBox(M * translate(0, side * h * 0.5f, 0.018f) * scale(w - 0.05f, 0.055f, 0.050f), frame);
+    }
+}
+}
+
+vec3 ticketBooth(MeshBuilder& b, const vec3& pos, float yaw, const vec3& roofColor, const std::string& name, const std::string& price) {
     mat4 M = place(pos, yaw);
-    Material wall = painted(rgb(245, 238, 220));
-    Material trim = painted(roofColor);
-    Material glass = Materials::glass(rgb(150, 190, 210));
-    // floor slab
+    const Material wall = withSurface(painted(rgb(245, 238, 220)), SurfaceType::Planks), trim = painted(roofColor), deep = painted(roofColor * 0.55f);
+    const Material white = painted(rgb(250, 248, 240)), brass = metal(Materials::gold()), navy = painted(rgb(26, 32, 62)), dark = plastic(rgb(40, 40, 45));
+    const Material lit = emissive(rgb(255, 220, 90), 1.6f), glass = Materials::glass(rgb(150, 190, 210));
     b.addBox(M * translate(0, 0.08f, 0) * scale(2.8f, 0.16f, 2.4f), concrete(rgb(170, 165, 158)));
-    // back and side walls
-    b.addBox(M * translate(0, 1.4f, -1.0f) * scale(2.4f, 2.6f, 0.12f), wall);
+    // three walls of boards, corner posts, plinth below and a frieze under the roof
+    b.addBox(M * translate(0, 1.4f, -1.0f) * scale(2.3f, 2.6f, 0.12f), wall);
     b.addBox(M * translate(-1.15f, 1.4f, 0) * scale(0.12f, 2.6f, 2.0f), wall);
     b.addBox(M * translate(1.15f, 1.4f, 0) * scale(0.12f, 2.6f, 2.0f), wall);
-    // front: lower counter wall, window glass, top frame
-    b.addBox(M * translate(0, 0.6f, 1.0f) * scale(2.4f, 1.0f, 0.12f), trim);
-    b.addBox(M * translate(0, 1.13f, 1.12f) * scale(2.5f, 0.06f, 0.4f), wood(rgb(160, 110, 70)));   // counter
-    b.addBox(M * translate(0, 1.75f, 1.0f) * scale(2.2f, 1.1f, 0.03f), glass);
-    b.addBox(M * translate(0, 2.5f, 1.0f) * scale(2.4f, 0.4f, 0.12f), wall);
-    // roof with overhang and a striped awning
-    b.addBox(M * translate(0, 2.78f, 0) * scale(3.0f, 0.16f, 2.7f), trim);
-    for (int i = 0; i < 6; ++i) {
-        Material stripe = fabric(i % 2 == 0 ? roofColor : rgb(250, 250, 245));
-        b.addBox(M * translate(-1.25f + i * 0.5f, 2.45f, 1.55f) * rotateX(0.45f) * scale(0.5f, 0.04f, 0.8f), stripe);
+    for (int x = -1; x <= 1; x += 2) {
+        for (int z = -1; z <= 1; z += 2) b.addBox(M * translate(x * 1.18f, 1.44f, z * 1.03f) * scale(0.15f, 2.56f, 0.15f), white);
+        b.addBox(M * translate(x * 1.20f, 0.29f, 0) * scale(0.08f, 0.28f, 1.88f), trim);
+        b.addBox(M * translate(x * 1.20f, 2.55f, 0) * scale(0.08f, 0.26f, 1.88f), trim);
+        b.addBox(M * translate(x * 1.20f, 2.41f, 0) * scale(0.10f, 0.03f, 1.88f), white);
     }
-    // sign
-    b.addBox(M * translate(0, 3.25f, 0.4f) * scale(2.6f, 0.75f, 0.12f), painted(rgb(30, 35, 60)));
-    text(b, "TICKETS", M * translate(0, 3.25f, 0.48f), 0.055f, 0.05f, emissive(rgb(255, 220, 90), 1.6f));
-    // bulbs along the sign
+    b.addBox(M * translate(0, 2.55f, -1.05f) * scale(2.18f, 0.26f, 0.08f), trim);
+    b.addBox(M * translate(0, 2.41f, -1.05f) * scale(2.18f, 0.03f, 0.10f), white);
+    for (int x = -1; x <= 1; x += 2) b.addBox(M * translate(x * 0.82f, 0.29f, -1.05f) * scale(0.54f, 0.28f, 0.08f), trim);
+
+    // front: counter with the price below, window with glazing bars, tray for the money
+    b.addBox(M * translate(0, 0.6f, 1.0f) * scale(2.3f, 1.0f, 0.12f), trim);
+    framedBoard(b, M * translate(0, 0.64f, 1.06f), 1.70f, 0.56f, deep, white);
+    fitText(b, price, M * translate(0, 0.64f, 1.092f), 0.030f, 1.50f, lit);
+    b.addBox(M * translate(0, 1.13f, 1.13f) * scale(2.62f, 0.06f, 0.42f), wood(rgb(160, 110, 70)));
+    for (int x = -1; x <= 1; x += 2) b.addBox(M * translate(x * 0.98f, 1.03f, 1.16f) * scale(0.06f, 0.14f, 0.20f), white);
+    b.addBox(M * translate(0, 1.75f, 1.0f) * scale(2.2f, 1.18f, 0.03f), glass);
+    for (int x = -1; x <= 1; x += 2) b.addBox(M * translate(x * 0.40f, 1.74f, 1.0f) * scale(0.05f, 1.14f, 0.07f), white);
+    b.addBox(M * translate(0, 2.02f, 1.0f) * scale(2.2f, 0.05f, 0.06f), white);
+    b.addBox(M * translate(0, 1.21f, 1.03f) * scale(0.44f, 0.13f, 0.05f), dark);                       // opening for the tickets
+    b.addBox(M * translate(0, 1.165f, 1.16f) * scale(0.36f, 0.014f, 0.20f), metal(steel()));
+    b.addBox(M * translate(0, 2.5f, 1.0f) * scale(2.3f, 0.38f, 0.12f), white);
+
+    // back: door for the staff with two panels, a handle, a lamp and a step
+    b.addBox(M * translate(0, 1.20f, -1.07f) * scale(1.02f, 2.08f, 0.06f), white);
+    b.addBox(M * translate(0, 1.17f, -1.09f) * scale(0.86f, 1.98f, 0.06f), trim);
+    for (int k = 0; k < 2; ++k) {
+        b.addBox(M * translate(0, k ? 1.62f : 0.68f, -1.11f) * scale(0.62f, k ? 0.80f : 0.72f, 0.04f), deep);
+        b.addBox(M * translate(0, k ? 1.62f : 0.68f, -1.12f) * scale(0.50f, k ? 0.68f : 0.60f, 0.04f), trim);
+    }
+    b.addSphere(M * translate(0.36f, 1.14f, -1.17f) * scale(0.065f), brass, 14, 8);
+    b.addCylinder(M * translate(0.36f, 1.14f, -1.135f) * rotateX(PI * 0.5f) * scale(0.03f, 0.05f, 0.03f), brass, 10, false);
+    fitText(b, "STAFF", M * rotateY(PI) * translate(0, 1.68f, 1.140f), 0.014f, 0.42f, white);
+    b.addBox(M * translate(0, 0.065f, -1.36f) * scale(1.10f, 0.13f, 0.36f), concrete(rgb(150, 146, 140)));
+    b.addCone(M * translate(0, 2.37f, -1.17f) * scale(0.24f, 0.12f, 0.24f), dark, 18);
+    b.addSphere(M * translate(0, 2.31f, -1.17f) * scale(0.10f), emissive(rgb(255, 232, 180), 2.0f), 10, 6);
+
+    // left wall: board with the name and the price; right wall: poster with a big wheel
+    const mat4 left = M * translate(-1.21f, 1.42f, 0) * rotateY(-PI * 0.5f), right = M * translate(1.21f, 1.42f, 0) * rotateY(PI * 0.5f);
+    framedBoard(b, left, 1.44f, 1.30f, navy, brass);
+    fitText(b, "TICKETS", left * translate(0, 0.42f, 0.030f), 0.026f, 1.2f, lit);
+    b.addBox(left * translate(0, 0.23f, 0.028f) * scale(1.16f, 0.018f, 0.014f), brass);
+    fitText(b, name, left * translate(0, 0.02f, 0.030f), 0.022f, 1.2f, emissive(rgb(240, 240, 245), 0.7f));
+    fitText(b, price, left * translate(0, -0.30f, 0.030f), 0.022f, 1.2f, emissive(rgb(130, 220, 255), 0.9f));
+    framedBoard(b, right, 1.30f, 1.44f, navy, brass);
+    const mat4 wheel = right * translate(0, 0.14f, 0.034f);
+    b.addTorus(wheel * rotateX(PI * 0.5f), white, 0.38f, 0.012f, 40, 6);
+    const vec3 cabins[4] = {rgb(230, 60, 60), rgb(250, 200, 50), rgb(70, 160, 240), rgb(90, 200, 110)};
+    for (int k = 0; k < 8; ++k) {
+        const float a = TWO_PI * k / 8;
+        b.addBox(wheel * rotateZ(a) * translate(0.19f, 0, 0) * scale(0.38f, 0.012f, 0.014f), white);
+        b.addSphere(wheel * translate(0.38f * std::cos(a), 0.38f * std::sin(a), 0.006f) * scale(0.115f, 0.115f, 0.04f), plastic(cabins[k % 4]), 14, 8);
+    }
+    b.addSphere(wheel * scale(0.12f, 0.12f, 0.05f), brass, 14, 8);
+    for (int x = -1; x <= 1; x += 2) b.addBox(wheel * rotateZ(x * 0.42f) * translate(0, -0.25f, -0.006f) * scale(0.022f, 0.50f, 0.016f), white);
+    fitText(b, "HAVE FUN!", right * translate(0, -0.52f, 0.030f), 0.022f, 1.1f, emissive(rgb(255, 150, 190), 0.9f));
+
+    // roof with a raised middle, striped awning with a scalloped edge
+    b.addBox(M * translate(0, 2.78f, 0) * scale(3.0f, 0.16f, 2.7f), trim);
+    b.addBox(M * translate(0, 2.70f, 0) * scale(2.9f, 0.05f, 2.6f), white);
+    b.addBox(M * translate(0, 2.90f, 0) * scale(2.6f, 0.12f, 2.3f), white);
+    for (int i = 0; i < 6; ++i) {
+        const Material stripe = fabric(i % 2 == 0 ? roofColor : rgb(250, 250, 245));
+        const float x = -1.25f + i * 0.5f;
+        b.addBox(M * translate(x, 2.45f, 1.55f) * rotateX(0.45f) * scale(0.5f, 0.04f, 0.8f), stripe);
+        b.addBox(M * translate(x, 2.22f, 1.905f) * scale(0.5f, 0.12f, 0.020f), stripe);
+        b.addCylinder(M * translate(x, 2.165f, 1.905f) * rotateX(PI * 0.5f) * scale(0.49f, 0.016f, 0.15f), stripe, 20, true);
+    }
+    // sign on the roof, readable from both sides, with lamps along the top
+    for (int x = -1; x <= 1; x += 2) b.addBox(M * translate(x * 0.9f, 3.02f, 0.4f) * scale(0.10f, 0.20f, 0.08f), dark);
+    b.addBox(M * translate(0, 3.42f, 0.4f) * scale(2.6f, 0.72f, 0.12f), navy);
+    for (int side = -1; side <= 1; side += 2) {
+        b.addBox(M * translate(0, 3.42f + side * 0.37f, 0.4f) * scale(2.70f, 0.05f, 0.16f), brass);
+        b.addBox(M * translate(side * 1.32f, 3.42f, 0.4f) * scale(0.05f, 0.70f, 0.16f), brass);
+        text(b, "TICKETS", M * translate(0, 3.42f, 0.4f) * rotateY(side > 0 ? 0.0f : PI) * translate(0, 0, 0.075f), 0.055f, 0.05f, lit);
+    }
     for (int i = 0; i < 9; ++i)
-        b.addSphere(M * translate(-1.2f + i * 0.3f, 3.68f, 0.4f) * scale(0.09f), emissive(rgb(255, 240, 200), 2.0f), 6, 4);
-    // small stool + register inside
-    b.addBox(M * translate(0, 1.25f, 0.75f) * scale(0.5f, 0.2f, 0.35f), plastic(rgb(40, 40, 45)));
+        b.addSphere(M * translate(-1.2f + i * 0.3f, 3.85f, 0.4f) * scale(0.09f), emissive(rgb(255, 240, 200), 2.0f), 6, 4);
     return transformPoint(M, vec3(0, 0, 2.0f));
 }
 
@@ -260,6 +334,32 @@ void bulbString(MeshBuilder& b, const vec3& from, const vec3& to, int count, con
     for (int i = 0; i < count; ++i) {
         float t = count > 1 ? (float)i / (float)(count - 1) : 0.5f;
         b.addSphere(translate(mix(from, to, t)) * scale(radius * 2.0f), emissive(color, 2.2f), 6, 4);
+    }
+}
+
+void led(MeshBuilder& b, const vec3& pos, float size, LedShow show, float placeX, float placeY) {
+    // There are thousands of lamps, so the sphere has few corners: two poles and three rings
+    static const Material lamp = withSurface(emissive(rgb(112, 114, 122), 1.25f), SurfaceType::Led);
+    const int AROUND = 8, RINGS = 3;
+    const vec3 place(placeX, placeY, (float)show);           // one colour for the whole lamp
+    const float r = 0.5f * size;
+    const unsigned int top = b.addVertex(pos + vec3(0, r, 0), vec3(0, 1, 0), lamp, place);
+    const unsigned int bottom = b.addVertex(pos - vec3(0, r, 0), vec3(0, -1, 0), lamp, place), ring = bottom + 1;
+    for (int k = 0; k < RINGS; ++k)
+        for (int i = 0; i < AROUND; ++i) {
+            const float phi = PI * (k + 1) / (RINGS + 1), a = TWO_PI * (i + 0.5f * (k % 2)) / AROUND;
+            const vec3 n(std::sin(phi) * std::cos(a), std::cos(phi), std::sin(phi) * std::sin(a));
+            b.addVertex(pos + n * r, n, lamp, place);
+        }
+    for (int i = 0; i < AROUND; ++i) {
+        const int j = (i + 1) % AROUND, last = ring + (RINGS - 1) * AROUND;
+        b.addTriangle(top, ring + j, ring + i);
+        b.addTriangle(bottom, last + i, last + j);
+        for (int k = 0; k + 1 < RINGS; ++k) {
+            const unsigned int u = ring + k * AROUND, d = u + AROUND;
+            if (k % 2 == 0) { b.addTriangle(u + i, u + j, d + i); b.addTriangle(u + j, d + j, d + i); }
+            else { b.addTriangle(u + i, d + j, d + i); b.addTriangle(u + i, u + j, d + j); }
+        }
     }
 }
 

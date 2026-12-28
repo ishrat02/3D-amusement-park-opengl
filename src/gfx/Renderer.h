@@ -40,6 +40,9 @@ public:
     // ---- drawing ----
     // highlight is added as an emissive colour (used to mark the selected cabin)
     void draw(const Mesh& mesh, const mat4& model, const vec3& highlight = vec3(0.0f));
+    void drawPart(const Mesh& mesh, const mat4& model, unsigned int firstIndex, unsigned int indexCount);
+    // Map of the lawn for the blades of grass (Grass.h); rect = smallest x, z and 1 / size
+    void setGroundMap(GLuint texture, const vec4& rect);
     // Colour factor of the following objects (plants of the same model differ a little)
     void setTint(const vec3& tint);
     // Mesh bent by a skeleton: bones = pairs of quaternions (rotation, dual part)

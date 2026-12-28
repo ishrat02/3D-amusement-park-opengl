@@ -113,6 +113,14 @@ void RollerCoaster::buildTrack(StaticBatch& batch, CollisionWorld& collision) {
         b.addBeam(p + r * RAIL_HALF_GAUGE - u * 0.08f, spine, 0.07f, 0.07f, spineMat, f);
     }
 
+    // lamps of the light show on both sides of the spine
+    for (float s = 0.4f; s < L; s += 0.8f) {
+        vec3 p, f, u, r;
+        m_track.frame(s, p, f, u, r);
+        for (int side = -1; side <= 1; side += 2)
+            Props::led(b, p - u * 0.48f + r * (side * 0.185f), 0.17f, Props::LED_TRACK, s);
+    }
+
     // chain lift: chain between the rails + maintenance walkway with railing and bulbs
     for (float s = m_liftStartS; s < m_liftEndS; s += 1.0f) {
         vec3 p0, f0, u0, r0, p1, f1, u1, r1;

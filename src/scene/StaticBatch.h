@@ -3,7 +3,7 @@
 // -----------------------------------------------------------------------------
 //  Objects that never move (ground, paths, fences, trees, buildings, ride
 //  supports...) are pre-transformed on the CPU and merged into one mesh per
-//  40 m x 40 m grid cell.  This turns thousands of objects into ~30 draw
+//  20 m x 20 m grid cell.  This turns thousands of objects into ~80 draw
 //  calls, and each cell's bounding box is tested against the view frustum so
 //  cells behind the camera are skipped (frustum culling).
 // =============================================================================
@@ -18,10 +18,13 @@ class Renderer;
 
 class StaticBatch {
 public:
-    static constexpr float CELL_SIZE = 40.0f;
+    static constexpr float CELL_SIZE = 20.0f;
 
     // Builder for the grid cell containing 'position'
     MeshBuilder& at(const vec3& position);
+    template <class F> void forEach(const F& f) const {      // before upload()
+        for (std::map<long long, MeshBuilder>::const_iterator it = m_builders.begin(); it != m_builders.end(); ++it) f(it->second);
+    }
     void upload();                 // creates the GPU meshes
     void draw(Renderer& r) const;  // draws visible cells
     int cellCount() const { return (int)m_meshes.size(); }

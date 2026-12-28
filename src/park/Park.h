@@ -32,6 +32,7 @@
 #include "scene/Collision.h"
 #include "scene/Interaction.h"
 #include "scene/StaticBatch.h"
+#include "scene/Grass.h"
 #include "scene/Vegetation.h"
 
 class Renderer;
@@ -63,6 +64,7 @@ public:
 
     void update(float dt, const vec3& playerPos);
     void draw(Renderer& r) const;
+    void drawTransparent(Renderer& r) const;          // water in the air, fireworks: after the sky
     void collectLights(std::vector<PointLight>& points, std::vector<SpotLight>& spots, float night) const;
 
     CollisionWorld& collision() { return m_collision; }
@@ -114,6 +116,7 @@ private:
     void buildPeople();
     float pathHeight(float x, float z) const;   // surface height of the paths (0 = grass)
     static vec4 parkBounds();                   // fence: minX, minZ, maxX, maxZ
+    static float grassVariation(float x, float z);    // brightness of the lawn
     void addPath(float minX, float minZ, float maxX, float maxZ);
     bool isFree(float x, float z, float margin) const;
     void reserve(float minX, float minZ, float maxX, float maxZ);
@@ -129,6 +132,7 @@ private:
     StaticBatch m_static;
     StaticBatch m_flat;       // grass, paths, road: nothing lies below them, so they cast no shadow
     Vegetation m_plants;      // trees and bushes
+    Grass m_grass;
     CollisionWorld m_collision;
     InteractionSystem m_interactions;
 

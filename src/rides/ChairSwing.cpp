@@ -2,6 +2,7 @@
 #include "core/Config.h"
 #include "gfx/Renderer.h"
 #include "scene/Collision.h"
+#include "scene/Props.h"
 #include "scene/StaticBatch.h"
 
 using namespace Materials;
@@ -95,12 +96,17 @@ void ChairSwing::buildMeshes() {
             b.addTube(vec3(0, 0.1f, 0), vec3(std::cos(a) * R, 0.0f, std::sin(a) * R), 0.06f, metal(steel()), 6, false);
         }
         b.addTorus(scale(1.0f), metal(steel()), R, 0.07f, 64, 6);
-        // bulbs on the canopy edge
+        // lamps on the canopy edge and on the seams of the cloth
         for (int i = 0; i < 48; ++i) {
             float a = TWO_PI * i / 48.0f;
             vec3 p(std::cos(a) * (R + 0.95f), -0.12f, std::sin(a) * (R + 0.95f));
-            b.addSphere(translate(p) * scale(0.15f), emissive(i % 2 ? rgb(255, 230, 120) : rgb(255, 90, 140), 2.5f), 6, 4);
+            Props::led(b, p, 0.20f, Props::LED_CANOPY, i / 48.0f, 1.0f);
         }
+        for (int i = 0; i < wedges; ++i)
+            for (int k = 2; k < 10; ++k) {
+                const float a = TWO_PI * i / wedges, t = k / 10.0f;
+                Props::led(b, vec3(std::cos(a) * (R + 0.9f) * t, 2.62f - 2.1f * t, std::sin(a) * (R + 0.9f) * t), 0.17f, Props::LED_CANOPY, (float)i / wedges, t);
+            }
         m_topMesh.upload(b);
     }
     // ---- chairs (local origin = chain anchor, chair hangs along -Y, faces -Z) ----

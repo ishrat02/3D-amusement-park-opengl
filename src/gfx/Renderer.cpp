@@ -4,6 +4,7 @@
 #include <string>
 
 namespace {
+const int GROUND_UNIT = 3;      // texture unit of the ground map
 // Uniform names of the light arrays, generated once: "uPointLights[3].position" ...
 struct LightUniformNames {
     std::string pPos[MAX_POINT_LIGHTS], pCol[MAX_POINT_LIGHTS], pRad[MAX_POINT_LIGHTS];
@@ -85,7 +86,7 @@ void Renderer::endShadowPass(int w, int h) {
 
 // --------------------------------------------------------------------- sky --
 void Renderer::drawSky(const mat4& view, const mat4& proj, const vec3& camPos, const FrameLighting& L) {
-    glDisable(GL_DEPTH_TEST);
+    glDepthFunc(GL_LEQUAL);               // only pixels that no object has covered
     glDepthMask(GL_FALSE);
     m_sky.use();
     m_sky.setMat4("uInvViewProj", inverse(proj * view));
@@ -98,7 +99,8 @@ void Renderer::drawSky(const mat4& view, const mat4& proj, const vec3& camPos, c
     glBindVertexArray(m_emptyVAO);
     glDrawArrays(GL_TRIANGLES, 0, 3);     // one full-screen triangle
     glDepthMask(GL_TRUE);
-    glEnable(GL_DEPTH_TEST);
+    glDepthFunc(GL_LESS);
+    if (m_active) m_active->use();
 }
 
 // -------------------------------------------------------------- scene pass --
@@ -123,6 +125,7 @@ void Renderer::startSceneShader(Shader& s, const mat4& view, const mat4& proj, c
     s.setMat4("uProjection", proj);        // P
     uploadLighting(s, L, camPos);
     s.setInt("uShadowMap", 0);
+    s.setInt("uGround", GROUND_UNIT);
     s.setVec3("uTint", vec3(1.0f));
 }
 
@@ -212,6 +215,25 @@ void Renderer::draw(const Mesh& mesh, const mat4& model, const vec3& highlight) 
     mesh.draw();
     ++drawCalls;
     trianglesDrawn += mesh.indexCount() / 3;
+}
+
+void Renderer::drawPart(const Mesh& mesh, const mat4& model, unsigned int first, unsigned int count) {
+    if (!mesh.valid() || !m_active || count == 0) return;
+    m_active->setMat4("uModel", model);
+    if (!m_inShadowPass) {
+        m_active->setMat3("uNormalMatrix", normalMatrix(model));
+        m_active->setVec3("uHighlight", vec3(0.0f));
+    }
+    mesh.draw(first, count);
+    ++drawCalls;
+    trianglesDrawn += count / 3;
+}
+
+void Renderer::setGroundMap(GLuint texture, const vec4& rect) {
+    glActiveTexture(GL_TEXTURE0 + GROUND_UNIT);
+    glBindTexture(GL_TEXTURE_2D, texture);
+    glActiveTexture(GL_TEXTURE0);
+    m_active->setVec4("uGroundRect", rect);
 }
 
 void Renderer::drawSkinned(const Mesh& mesh, const mat4& model, const vec4* bones, int boneCount, unsigned int firstIndex, unsigned int indexCount) {

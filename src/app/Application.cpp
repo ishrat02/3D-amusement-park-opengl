@@ -773,17 +773,18 @@ void Application::render() {
         m_park->draw(m_renderer);
         m_renderer.endShadowPass(w, h);
 
-        // ---- pass 2: sky + lit scene from the camera ----
+        // ---- pass 2: lit scene + sky from the camera ----
         m_renderer.resetStats();
         m_post.begin(w, h);                        // off-screen when post-processing is enabled
         glClearColor(0, 0, 0, 0);
         glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
         mat4 view = m_camera.viewMatrix();          // V
         mat4 projection = m_camera.projectionMatrix(); // P
-        m_renderer.drawSky(view, projection, m_camera.position, m_lighting);
         m_renderer.beginScenePass(view, projection, m_camera.position, m_lighting);
         m_park->draw(m_renderer);
         m_hands.draw(m_renderer, m_camera, m_park->crowd().popcorn(), m_stride, m_walkAmount);
+        m_renderer.drawSky(view, projection, m_camera.position, m_lighting);   // after the objects, most of it is hidden
+        m_park->drawTransparent(m_renderer);
         m_renderer.endScenePass();
 
         // ---- pass 3: ambient occlusion and glow (post-processing) ----

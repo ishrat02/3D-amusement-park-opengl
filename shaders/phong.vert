@@ -39,9 +39,12 @@ void main() {
     animateObject(position, normal, surface, aMaterial.w * 0.01, uViewPos);
     vec4 worldPos = uModel * vec4(position, 1.0);
     worldPos.xyz += windOffset(worldPos.xyz, int(aSurface.w + 0.5));
-    vWorldPos = worldPos.xyz;
+    vec3 color = aColor.rgb * uTint;
+    if (int(aSurface.w + 0.5) == MOVE_BLADE) growBlade(uModel, clamp(aPosition.y / 0.065, 0.0, 1.0), worldPos.xyz, surface, color, uViewPos);
     vNormal   = normalize(uNormalMatrix * normal);
-    vColor    = vec4(aColor.rgb * uTint, aColor.a);
+    if (int(aSurface.w + 0.5) == MOVE_LED) worldPos.xyz += lampGlare(worldPos.xyz, vNormal, uViewPos);
+    vWorldPos = worldPos.xyz;
+    vColor    = vec4(color, aColor.a);
     vMaterial = aMaterial;
     vSurfaceCoords = surface.xyz;
     vSurfaceType   = int(aSurface.w + 0.5);

@@ -2,6 +2,7 @@
 #include "core/Config.h"
 #include "gfx/Renderer.h"
 #include "scene/Collision.h"
+#include "scene/Props.h"
 #include "scene/StaticBatch.h"
 
 using namespace Materials;
@@ -106,18 +107,21 @@ void FerrisWheel::buildWheelMesh() {
             vec3 inner(std::cos(a) * 1.2f, std::sin(a) * 1.2f, z * 0.6f);
             vec3 rim(std::cos(a) * R, std::sin(a) * R, z);
             b.addTube(inner, rim, 0.07f, spokeMat, 6, false);
+            for (int i = 1; i < 12; ++i) {                   // lamps along the spoke
+                const float t = i / 12.0f;
+                const vec3 p = mix(inner, rim, t) + vec3(0, 0, side * 0.10f);
+                Props::led(b, p, 0.21f, Props::LED_WHEEL, (float)k / spokes, std::sqrt(p.x * p.x + p.y * p.y) / R);
+            }
             // zig-zag truss between inner ring and rim
             vec3 mid(std::cos(a) * R * 0.5f, std::sin(a) * R * 0.5f, z * 0.8f);
             vec3 rimNext(std::cos(an) * R, std::sin(an) * R, z);
             b.addTube(mid, rimNext, 0.045f, spokeMat, 5, false);
         }
-        // decorative light bulbs along the rim
+        // lamps along the rim
         int bulbs = 72;
         for (int k = 0; k < bulbs; ++k) {
             float a = TWO_PI * (float)k / (float)bulbs;
-            vec3 colors[4] = {rgb(255, 240, 200), rgb(255, 70, 70), rgb(255, 210, 60), rgb(90, 160, 255)};
-            vec3 p(std::cos(a) * R, std::sin(a) * R, z + side * 0.2f);
-            b.addSphere(translate(p) * scale(0.16f), emissive(colors[k % 4], 2.5f), 6, 4);
+            Props::led(b, vec3(std::cos(a) * R, std::sin(a) * R, z + side * 0.2f), 0.25f, Props::LED_WHEEL, (float)k / bulbs, 1.0f);
         }
     }
     // cross bars where the cabins hang

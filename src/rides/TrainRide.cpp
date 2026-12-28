@@ -106,8 +106,16 @@ void TrainRide::buildTrack(StaticBatch& batch, CollisionWorld& col) {
     // sloped roof
     b.addBox(translate(pc.x, 3.85f, pc.z - 0.8f) * rotateX(-0.18f) * scale(px1 - px0 + 1.0f, 0.15f, 5.0f), roof);
     b.addBox(translate(pc.x, 3.6f, pz1 - 0.4f) * scale(px1 - px0 + 0.4f, 0.3f, 0.2f), post);
-    b.addBlock(vec3(pc.x, 4.6f, pz1 - 0.2f), vec3(7.5f, 1.0f, 0.15f), painted(rgb(245, 235, 210)));
-    Props::text(b, "PARK TRAIN", translate(pc.x, 4.6f, pz1 - 0.1f), 0.1f, 0.06f, emissive(rgb(150, 30, 30), 0.6f));
+    // name board: stands on the front edge of the roof (y 4.37 at z + 1.66), readable from both sides
+    const vec3 board(pc.x, 4.98f, pc.z + 1.56f);
+    b.addBlock(board, vec3(7.6f, 1.04f, 0.12f), painted(rgb(245, 235, 210)));
+    b.addBlock(board + vec3(0, 0.55f, 0), vec3(7.8f, 0.10f, 0.18f), post);
+    b.addBlock(board - vec3(0, 0.55f, 0), vec3(7.8f, 0.10f, 0.18f), post);
+    for (int side = -1; side <= 1; side += 2) {
+        b.addBlock(board + vec3(side * 3.85f, 0, 0), vec3(0.10f, 1.2f, 0.18f), post);
+        b.addTube(board + vec3(side * 3.60f, 0.45f, -0.05f), vec3(pc.x + side * 3.60f, 4.12f, pc.z + 0.35f), 0.03f, metal(steel()), 8, true);
+        Props::text(b, "PARK TRAIN", translate(board) * rotateY(side > 0 ? 0.0f : PI) * translate(0, 0, 0.07f), 0.11f, 0.05f, emissive(rgb(190, 32, 30), 1.0f));
+    }
     Props::bulbString(b, vec3(px0, 3.45f, pz1 - 0.25f), vec3(px1, 3.45f, pz1 - 0.25f), 16, rgb(255, 230, 160));
     // benches on the platform
     benches.push_back(vec3(pc.x - 7.0f, 0.65f, pz1 - 0.8f));

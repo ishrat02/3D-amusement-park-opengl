@@ -63,8 +63,8 @@ void DropTower::buildStatic(StaticBatch& batch, CollisionWorld& col) {
             b.addBeam(mid + out * 0.14f + vec3(0, 0.7f + k * 0.62f, 0), mid + out * 0.14f + vec3(0, 1.24f + k * 0.62f, 0), 0.02f, 0.16f, metal(rgb(196, 118, 70)), out);
         // strip of lights along the corner posts
         const vec3 edge = normalize(corner[i]) * 0.11f;
-        for (float y = 3.0f; y < H; y += 0.9f)
-            b.addSphere(translate(a + edge + vec3(0, y, 0)) * scale(0.10f), emissive((int)(y / 0.9f) % 2 ? rgb(190, 120, 255) : rgb(110, 210, 255), 2.4f), 6, 4);
+        for (float y = 3.0f; y < H; y += 0.45f)
+            Props::led(b, a + edge + vec3(0, y, 0), 0.17f, Props::LED_TOWER, (y - 3.0f) / (H - 3.0f), 0.25f * i);
     }
     // head of the tower: machine house, wheels of the cable, crown
     b.addBlock(m_base + vec3(0, H + 0.12f, 0), vec3(2.3f, 0.24f, 2.3f), violet);

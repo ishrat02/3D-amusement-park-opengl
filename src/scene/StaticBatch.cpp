@@ -1,5 +1,6 @@
 #include "scene/StaticBatch.h"
 #include "gfx/Renderer.h"
+#include <algorithm>
 
 constexpr float StaticBatch::CELL_SIZE;
 
@@ -23,11 +24,16 @@ void StaticBatch::upload() {
 
 void StaticBatch::draw(Renderer& r) const {
     static const mat4 identity;
+    // nearest cells first: what they cover does not have to be shaded in the others
+    std::vector<std::pair<float, const Mesh*> > visible;
     for (size_t i = 0; i < m_meshes.size(); ++i) {
         const Mesh& m = *m_meshes[i];
         if (!r.isVisible(m.boundsMin(), m.boundsMax())) { ++r.culledObjects; continue; }
-        r.draw(m, identity);
+        const vec3 eye = r.cameraPosition(), inside = maxv(m.boundsMin(), minv(m.boundsMax(), eye));
+        visible.push_back(std::make_pair(distance(eye, inside) + 0.01f * distance(eye, (m.boundsMin() + m.boundsMax()) * 0.5f), &m));
     }
+    std::sort(visible.begin(), visible.end());
+    for (size_t i = 0; i < visible.size(); ++i) r.draw(*visible[i].second, identity);
 }
 
 unsigned int StaticBatch::vertexCount() const {

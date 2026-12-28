@@ -61,6 +61,8 @@ and Phong shading, day and night, and a separate ray-tracing demo.
 * **Ambient occlusion**: corners and contact areas are darker (screen-space, `AMBIENT_OCCLUSION`)
 * **Grown plants**: trees grow their branches with the space colonization method and carry thousands of leaves, conifers carry needles; every plant has three levels of detail, sunlight shines through the leaves
 * **Water, wind and sky light**: rippling water and glass that reflect the sky (Phong mode), a fountain with thousands of drops, swaying trees and waving flags (`WIND`), all animated in the shaders
+* **Real grass**: blades that bend in the wind grow around the player on every lawn (`GRASS_BLADES`, 0 = off)
+* **Light show**: at night thousands of coloured lamps on the Ferris wheel, coaster, chair swing and Sky Drop play moving figures
 * **Sunset and moonrise**: `N` lets the sun sink with long shadows and a red sky, the lamps come on and the moon rises
 * **Sound**: fountain, wind, birds, crickets, footsteps and ride noises, all synthesised in code (no audio files), with left/right and distance
 * Also: shadow mapping with PCF, day/night cycle, fog, tone mapping, a free-fly camera, ride cameras, a debug/demo panel, frustum culling, static batching, and a hot-reloadable config file
@@ -164,9 +166,10 @@ src/
   scene/Camera.h              view & projection matrices
   scene/Collision.*           player collision + walkable platforms
   scene/Interaction.*         proximity interaction system
-  scene/StaticBatch.*         static geometry merged per 40 m cell + frustum culling
+  scene/StaticBatch.*         static geometry merged per 20 m cell + frustum culling
   scene/PlantShapes.*         grows the models of trees, conifers and bushes
   scene/Vegetation.*          all plants of the park, levels of detail, shadows
+  scene/Grass.*               blades of grass around the player
   scene/Props.*               reusable models: flower beds, benches, lamps, booths, fences, signs ...
   anim/RideController.*       STOPPED/STARTING/RUNNING/STOPPING state machine
   anim/PathCurve.*            Catmull-Rom spline, arc-length table, track frames + banking
@@ -208,8 +211,8 @@ config.ini                    runtime parameters (F5 to reload)
 **Frame structure** (`Application::render`):
 1. Collect lights → choose the 16 most relevant point lights and 4 spotlights for the camera.
 2. **Shadow pass**: the scene depth from the sun → `ShadowMap`.
-3. **Sky pass**: a full-screen procedural sky.
-4. **Scene pass**: the scene with the Gouraud *or* Phong program.
+3. **Scene pass**: the scene with the Gouraud *or* Phong program.
+4. **Sky pass**: a procedural sky where no object covers it, then the transparent parts (falling water, fireworks).
 5. **Post-processing**: ambient occlusion from the depth buffer, glow from the self-illuminated pixels (skipped with `AMBIENT_OCCLUSION = 0` and `BLOOM = 0`).
 6. **HUD pass**: orthographic 2D text and panels.
 
@@ -316,7 +319,7 @@ See section 7 (lighting), section 11 (animation) and the formula sheet in `docs/
 All parameters live in **`src/core/Config.h`** (defaults) and **`config.ini`** (overrides). Edit
 `config.ini` while the program runs and press **F5**: values such as `FERRIS_WHEEL_SPEED`,
 `PIRATE_MAX_AMPLITUDE`, `SWING_MAX_RPM`, `COASTER_LIFT_SPEED`, `SUN_INTENSITY`, `SHININESS_SCALE`,
-`SPECULAR_SCALE`, `SURFACE_DETAIL`, `SURFACE_BUMP`, `BLOOM`, `AMBIENT_OCCLUSION`, `WIND`, `SOUND_VOLUME`, `CAMERA_BOB`, `CAMERA_SPEED`, `FOV`, `VISITORS`, `RIDER_FILL`, `CAROUSEL_RPM`, `TOWER_HEIGHT`, `BUMPER_SPEED`, `BUMPER_RUN_TIME`, `TEA_CUPS_RPM`, `FERRIS_WHEEL_RADIUS` and `FERRIS_WHEEL_CABINS` take effect
+`SPECULAR_SCALE`, `SURFACE_DETAIL`, `SURFACE_BUMP`, `BLOOM`, `AMBIENT_OCCLUSION`, `WIND`, `GRASS_BLADES`, `SOUND_VOLUME`, `CAMERA_BOB`, `CAMERA_SPEED`, `FOV`, `VISITORS`, `RIDER_FILL`, `CAROUSEL_RPM`, `TOWER_HEIGHT`, `BUMPER_SPEED`, `BUMPER_RUN_TIME`, `TEA_CUPS_RPM`, `FERRIS_WHEEL_RADIUS` and `FERRIS_WHEEL_CABINS` take effect
 immediately (the park is rebuilt; your position is kept).
 
 ## Assets

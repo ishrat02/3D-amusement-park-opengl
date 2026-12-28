@@ -69,7 +69,7 @@ void main() {
 
     vec3 color = light.ambient + light.sun * shadow + light.local;
     if (vSurfaceType == SURF_SKIN) color += skinGlow(N, albedo, material.y) * mix(0.45, 1.0, shadow);
-    if (vSurfaceType == SURF_LEAF) color += leafGlow(vWorldPos, N, albedo, material.y) * shadow;
+    if (vSurfaceType == SURF_LEAF || vSurfaceType == SURF_BLADE) color += leafGlow(vWorldPos, N, albedo, material.y) * shadow;
     if (vSurfaceType == SURF_HAIR) {
         vec3 along = surfaceGradient(N, vWorldPos, vSurfaceCoords.y);
         if (dot(along, along) > 1e-20)
@@ -91,10 +91,15 @@ void main() {
         bool water = vSurfaceType == SURF_WATER;
         vec4 clouds = skyClouds(R, water ? 2 : 3);
         sky = mix(sky, clouds.rgb, clouds.a * (water ? 0.45 : 0.85));
-        if (R.y < 0.05) sky = mix(sky, uSkyHorizon * 0.35, smoothstep(0.05, -0.15, R.y));   // trees, ground
+        if (R.y < 0.05) sky = mix(sky, uSkyHorizon * 0.35, 1.0 - smoothstep(-0.15, 0.05, R.y));   // trees, ground
         color = mix(color, sky, F);
     }
-    color += albedo * emission * uEmissiveScale;   // emissive surfaces (bulbs, signs)
+    vec3 emitted = albedo * emission;                      // emissive surfaces (bulbs, signs)
+    if (vSurfaceType == SURF_LED) {
+        emitted = ledColor(vSurfaceCoords, uTime) * emission;
+        emission = max(emitted.r, max(emitted.g, emitted.b));
+    }
+    color += emitted * uEmissiveScale;
     color += uHighlight;                           // selection highlight
 
     float fog = fogAmount(vWorldPos, uViewPos);

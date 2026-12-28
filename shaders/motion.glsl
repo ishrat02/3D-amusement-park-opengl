@@ -13,6 +13,8 @@
 #define MOVE_SPARK   26
 #define MOVE_DROPLET 17
 #define MOVE_STREAM  20
+#define MOVE_BLADE   27
+#define MOVE_LED     28
 
 // ---- people: a mesh that is bent by a skeleton (SKINNING) ----
 // Every vertex follows up to four bones. A bone is a DUAL QUATERNION (rotation +
@@ -134,6 +136,34 @@ void animateObject(inout vec3 p, inout vec3 n, inout vec4 surface, float flightT
         waterStrip(p, n, normalize(v0 + GRAVITY * t), eye, side, 0.013 + 0.022 * t, opacity);
         surface.xyz = vec3(side, t, opacity);
     }
+}
+
+// Blades of grass, in world space (tiles from src/scene/Grass.cpp). They grow only where the
+// ground map shows a lawn, get rarer and wider with the distance and end at GRASS_RANGE.
+// surface = (root x, root z in the tile, order 0..1), returns (root x, z in the world, height 0..1)
+uniform sampler2D uGround;       // r = lawn, g = its brightness / 2
+uniform vec4 uGroundRect;        // smallest x and z, 1 / size
+const float GRASS_RANGE = 26.0;
+
+void growBlade(mat4 model, float height, inout vec3 p, inout vec4 surface, inout vec3 color, vec3 eye) {
+    vec3 root = (model * vec4(surface.x, 0.0, surface.y, 1.0)).xyz;
+    vec2 ground = textureLod(uGround, (root.xz - uGroundRect.xy) * uGroundRect.zw, 0.0).rg;
+    float d = distance(root, eye), density = 1.0 / (1.0 + d * d / 24.0);
+    float grow = smoothstep(0.0, 0.08, density + 0.04 - surface.z) * (1.0 - smoothstep(0.55 * GRASS_RANGE, GRASS_RANGE, d)) * step(0.5, ground.r);
+    vec3 way = p - root;
+    way.xz *= 1.0 + 0.18 * d;                            // fewer blades have to cover the same ground
+    float gust = 0.6 + 0.4 * sin(uTime * 0.35 + root.x * 0.03), a = dot(root.xz, vec2(0.9, 0.6));
+    way.xz += uWind * gust * height * height * vec2(0.007 + 0.010 * sin(uTime * 2.3 + a), 0.008 * sin(uTime * 1.9 + a * 1.4));
+    p = root + way * grow;
+    color *= 2.0 * ground.g * 255.0 / 254.0;
+    surface.xyz = vec3(root.xz, height);
+}
+
+// Lamps of the light show: the glare of a small bright lamp looks bigger than the lamp
+// itself, so at night the sphere grows with the distance and stays visible far away.
+uniform float uEmissiveScale;
+vec3 lampGlare(vec3 worldPos, vec3 normal, vec3 eye) {
+    return normal * 0.0021 * min(distance(worldPos, eye), 90.0) * clamp((uEmissiveScale - 0.6) / 1.5, 0.0, 1.0);
 }
 
 // Leaves and branches, in world space: slow swaying of the crown + fast flutter.

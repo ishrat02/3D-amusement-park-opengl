@@ -82,6 +82,8 @@ Park::Park(GameContext& context) : m_ctx(context), m_crowd(context) {
     buildPeople();
     addBenchSeats();
 
+    const StaticBatch* onGround[2] = {&m_static, &m_flat};
+    m_grass.build(onGround, 2, grassVariation);
     m_static.upload();
     m_flat.upload();
     m_plants.upload();
@@ -129,15 +131,18 @@ void Park::draw(Renderer& r) const {
     // Ground last: pixels already covered by objects are skipped by the depth test.
     // Leaving it out of the shadow map saves filling the whole map every frame.
     if (!r.isShadowPass()) {
-        bool fountain = r.isVisible(m_fountainPos + vec3(-5, 0, -5), m_fountainPos + vec3(5, 6, 5));
+        m_grass.draw(r);
         m_flat.draw(r);
-        if (fountain) {
-            r.beginTransparent();
-            r.draw(m_waterfallMesh, mat4());
-            r.endTransparent();
-        }
-        m_fireworks.draw(r);
     }
+}
+
+void Park::drawTransparent(Renderer& r) const {
+    if (r.isVisible(m_fountainPos + vec3(-5, 0, -5), m_fountainPos + vec3(5, 6, 5))) {
+        r.beginTransparent();
+        r.draw(m_waterfallMesh, mat4());
+        r.endTransparent();
+    }
+    m_fireworks.draw(r);
 }
 
 void Park::describeMap(ParkMap& map) const {
@@ -198,7 +203,7 @@ Ride* Park::nearestRide(const vec3& p, float maxDistance) const {
 // ============================================================ INTERACTIONS ==
 
 void Park::addTicketBooth(Ride* ride, const vec3& pos, float yaw, const vec3& roofColor) {
-    vec3 front = Props::ticketBooth(m_static.at(pos), pos, yaw, roofColor);
+    vec3 front = Props::ticketBooth(m_static.at(pos), pos, yaw, roofColor, ride->name(), format("%d CREDITS", ride->price));
     m_collision.addBoxCentered(pos, 3.0f, 3.0f, 3.5f);
     reserve(pos.x - 2.0f, pos.z - 2.0f, pos.x + 2.0f, pos.z + 2.0f);
 
@@ -314,7 +319,7 @@ void Park::registerInteractions() {
     // ---- check-in booths at the entrance: top up credits ----
     for (int side = -1; side <= 1; side += 2) {
         vec3 pos(side * 10.5f, 0.0f, 50.5f);
-        vec3 front = Props::ticketBooth(m_static.at(pos), pos, 0.0f, rgb(200, 40, 50));
+        vec3 front = Props::ticketBooth(m_static.at(pos), pos, 0.0f, rgb(200, 40, 50), "CHECK-IN", format("+%d CREDITS", (int)cfg.topUpAmount));
         m_collision.addBoxCentered(pos, 3.0f, 3.0f, 3.5f);
         Interactable it;
         it.name = "CHECK-IN";

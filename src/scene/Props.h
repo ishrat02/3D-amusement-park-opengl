@@ -21,12 +21,16 @@ vec3 floodlight(MeshBuilder& b, const vec3& pos, const vec3& target);
 void fence(MeshBuilder& b, const vec3& from, const vec3& to, const vec3& color);
 void queueBarrier(MeshBuilder& b, const vec3& from, const vec3& to);
 // Ticket booth facing +Z rotated by yaw. Returns the world position in front of the window.
-vec3 ticketBooth(MeshBuilder& b, const vec3& pos, float yaw, const vec3& roofColor);
+// 'name' and 'price' are written on the boards.
+vec3 ticketBooth(MeshBuilder& b, const vec3& pos, float yaw, const vec3& roofColor, const std::string& name, const std::string& price);
 // Sign board on two posts with extruded 3D text
 void signBoard(MeshBuilder& b, const vec3& pos, float yaw, const char* text,
                const vec3& boardColor, const vec3& textColor, float boardHeight, float pixelSize);
 // Row of glowing decorative bulbs between two points
 void bulbString(MeshBuilder& b, const vec3& from, const vec3& to, int count, const vec3& color, float radius = 0.07f);
+// Lamp of the light show. 'place' = where it sits in the figure, see ledColor() in shaders/surface.glsl
+enum LedShow { LED_WHEEL = 1, LED_TRACK, LED_TOWER, LED_CANOPY };
+void led(MeshBuilder& b, const vec3& pos, float size, LedShow show, float placeX, float placeY = 0.0f);
 void gravestone(MeshBuilder& b, const vec3& pos, float yaw, Random& rng);
 // Simple 3D text helper: centred text at world transform, pixel size in metres
 // Cloth that waves in the wind (shaders/motion.glsl). M places the end of the pole at the
