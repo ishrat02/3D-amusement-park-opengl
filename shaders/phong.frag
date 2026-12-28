@@ -11,11 +11,6 @@
 #include "surface.glsl"
 #include "sky_common.glsl"
 
-uniform vec3  uSkyZenith;
-uniform vec3  uSkyHorizon;
-uniform float uNight;
-uniform float uTime;
-
 in vec3 vWorldPos;
 in vec3 vNormal;
 in vec4 vColor;
@@ -56,9 +51,11 @@ void main() {
         vec3 R = reflect(-V, dot(N, V) < 0.0 ? -N : N);
         if (vSurfaceType == SURF_WATER) R.y = abs(R.y);
         R = normalize(R);
-        vec3 sky = skyGradient(R, normalize(uSunDirection), uSkyZenith, uSkyHorizon, uNight);
-        vec4 clouds = skyClouds(R, uNight, uTime, 3);
-        sky = mix(sky, clouds.rgb, clouds.a * 0.85);
+        vec3 sky = skyGradient(R, normalize(uSunDirection));
+        // clouds are blurred in water: few octaves, weak edges (sharp ones look like oil)
+        bool water = vSurfaceType == SURF_WATER;
+        vec4 clouds = skyClouds(R, water ? 2 : 3);
+        sky = mix(sky, clouds.rgb, clouds.a * (water ? 0.45 : 0.85));
         if (R.y < 0.05) sky = mix(sky, uSkyHorizon * 0.35, smoothstep(0.05, -0.15, R.y));   // trees, ground
         color = mix(color, sky, F);
     }
@@ -67,5 +64,7 @@ void main() {
 
     float fog = fogAmount(vWorldPos, uViewPos);
     color = mix(color, uFogColor, fog);
-    FragColor = vec4(toneMap(color), glowMask(vColor.a * uEmissiveScale, fog));
+    float alpha = glowMask(vColor.a * uEmissiveScale, fog);
+    if (vSurfaceType >= SURF_DROPLET) alpha = waterOpacity(vSurfaceType, vSurfaceCoords, uTime);
+    FragColor = vec4(toneMap(color), alpha);
 }

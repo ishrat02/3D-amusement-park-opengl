@@ -61,6 +61,9 @@ void FerrisWheel::buildStatic(StaticBatch& batch, CollisionWorld& col) {
     // main axle
     b.addTube(m_hub + vec3(0, 0, -2.3f), m_hub + vec3(0, 0, 2.3f), 0.3f, steelMat, 16, true);
 
+    // the player cannot walk through the turning cabins
+    col.addBox(m_base.x - 7.5f, m_base.z - 1.2f, m_base.x + 7.5f, m_base.z + 1.15f);
+
     // boarding platform + stairs (walkable)
     float px = m_base.x, pz = m_base.z;
     b.addBlock(vec3(px, 0.65f, pz + 3.1f), vec3(6.5f, 1.3f, 3.8f), concrete(rgb(150, 140, 130)));

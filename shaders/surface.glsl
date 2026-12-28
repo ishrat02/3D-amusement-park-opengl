@@ -35,7 +35,10 @@
 #define SURF_WATER    14
 #define SURF_GLASS    15
 #define SURF_FLAG     16   // moves in the wind, see motion.glsl
-#define SURF_DROPLET  17   // fountain drop, see motion.glsl
+#define SURF_DROPLET  17   // flying drop, see motion.glsl; 17-20 are transparent, see waterOpacity()
+#define SURF_WATERFALL 18
+#define SURF_FOAM     19
+#define SURF_STREAM   20   // unbroken water above a nozzle
 
 uniform float uSurfaceDetail;   // 0 = plain colours, 1 = full pattern
 uniform float uSurfaceBump;     // scale of the bump height
@@ -218,8 +221,50 @@ vec3 waterNormal(vec3 N, vec2 p, float time, float px) {
     const float E = 0.03;
     float h = rippleHeight(p, time);
     vec2 slope = vec2(rippleHeight(p + vec2(E, 0.0), time) - h, rippleHeight(p + vec2(0.0, E), time) - h) / E;
-    slope *= 0.085 * mix(0.25, 1.0, resolved(0.20, px));
+    slope *= 0.060 * mix(0.25, 1.0, resolved(0.20, px));
     return normalize(N - vec3(slope.x, 0.0, slope.y));
+}
+
+// Opacity of moving water and foam (drawn transparent).
+//   waterfall: q = (length along the rim in metres, time since leaving the rim, 0)
+//   drop     : q = (-1..1 across, -1..1 along the streak, opacity)
+//   stream   : q = (-1..1 across, time since leaving the nozzle, opacity)
+//   foam     : q = (length along the ring, distance from the landing point, width)
+//              or  (x, z, -radius) for a round patch
+float waterOpacity(int type, vec3 q, float time) {
+    if (type == SURF_DROPLET) return q.z * (1.0 - q.x * q.x) * (1.0 - q.y * q.y);
+    if (type == SURF_STREAM) {
+        // clear in the middle, brighter near the edges where it bends the light
+        float x = abs(q.x);
+        float edge = smoothstep(0.30, 0.80, x) * (1.0 - smoothstep(0.80, 1.0, x));
+        float glint = smoothstep(0.55, 0.80, valueNoise(vec3(q.x * 1.5, (time - q.y) * 16.0, 3.0)));
+        // further on it is torn into pieces, which travel with the water
+        float pieces = 0.6 * valueNoise(vec3(q.x * 1.2, (time - q.y) * 19.0, 7.0)) + 0.4 * valueNoise(vec3(q.x * 2.5, (time - q.y) * 43.0, 8.0));
+        float torn = smoothstep(0.20, 0.95, q.y);
+        float whole = smoothstep(0.75 * torn - 0.25, 0.75 * torn + 0.10, pieces);
+        return q.z * (0.18 * (1.0 - x * x) + 0.42 * edge + 0.35 * glint * (1.0 - x * x)) * whole;
+    }
+    if (type == SURF_WATERFALL) {
+        // The pattern moves with the water: a drop that left the rim at the moment
+        // (time - q.y) keeps its noise value. The sheet is closed at the rim and tears
+        // into strands on the way down.
+        float born = time - q.y;
+        float strands = valueNoise(vec3(q.x * 13.0, born * 3.5, 2.0));
+        float fine    = valueNoise(vec3(q.x * 42.0, born * 11.0, 9.0));
+        float pulse   = valueNoise(vec3(q.x * 2.2, born * 2.0, 5.0));
+        float n = 0.55 * strands + 0.30 * fine + 0.15 * pulse;
+        float torn = smoothstep(0.02, 0.45, q.y);
+        float cover = smoothstep(0.52 * torn, 0.52 * torn + 0.22, n);
+        return cover * mix(0.50, 0.78, fine) * mix(0.75, 1.0, torn);
+    }
+    // foam: bubbles near the landing point, thin rings running away from it
+    float away = q.z < 0.0 ? length(q.xy) : abs(q.y);
+    float d = away / abs(q.z);
+    float bubbles = 0.6 * valueNoise(vec3(q.xy * 16.0, time * 3.0)) + 0.4 * valueNoise(vec3(q.xy * 41.0, time * 5.0));
+    float boiling = smoothstep(0.25 + 0.55 * d, 0.60 + 0.55 * d, bubbles);
+    float wobble = 0.05 * valueNoise(vec3(q.x * 3.0, time, 1.0));
+    float rings = smoothstep(0.75, 1.0, sin((away + wobble) * 55.0 - time * 14.0)) * 0.16;
+    return clamp(0.80 * boiling + rings, 0.0, 1.0) * (1.0 - smoothstep(0.55, 1.0, d));
 }
 
 // Size of one pixel on the surface (metres).

@@ -456,7 +456,7 @@ frame). Change `SUN_AZIMUTH`/`SUN_ELEVATION` and press F5 to move the shadows.
 
 * `shaders/sky.frag`: the view ray is reconstructed with `inverse(P·V)`. It draws a horizon→zenith gradient, a sun/moon disc (`pow(dot(dir, sunDir), n)`), fbm-noise clouds and twinkling stars at night.
 * Fog: `f = 1 − exp(−(d·density)²)`, mixed toward the horizon colour (`common_frag.glsl`).
-* `DayNightCycle` blends over `DAY_NIGHT_TRANSITION` seconds: sun→moon, ambient, sky, fog, and the emissive glow factor. Night lights fade in with the same factor.
+* `DayNightCycle` runs a progress t from 0 (day) to 1 (night) in `DAY_NIGHT_TRANSITION` seconds: the sun sinks (t < 0.55) and turns orange, because low sunlight loses its blue part on the long way through the air; the lamps fade in (0.30–0.75); the moon rises (t > 0.55). Sun and moon have zero intensity when they are exchanged, so the shadows never jump. Going back to day plays the same movement in reverse.
 
 **Demo:** `N`. The street lights, ride bulbs, entrance spotlights, fountain light and popcorn shop
 light switch on, and the stars appear.
@@ -501,9 +501,31 @@ Directly lit and self-luminous pixels are darkened less, because only ambient li
 * **Ripples** (`surface.glsl::waterNormal`): three noise layers drift in different directions; the slope of their sum tilts the normal.
 * **Reflection** (`phong.frag`): Fresnel after Schlick, `F = F0 + (1 − F0)(1 − N·V)⁵`, mixes the lit colour with the sky colour in the mirror direction. Only the sky is reflected, not other objects. Gouraud shading has no normal per pixel, so its water stays plain, which shows the difference between the modes.
 * **Wind** (`motion.glsl`): the vertex shader moves foliage with slow sway + fast flutter, and flags with a travelling wave whose amplitude grows with the distance from the pole. The shadow pass uses the same functions, so the shadows move too.
-* **Fountain** (`Park::buildFountainWater`): every drop is a tiny octahedron. The vertex shader evaluates `p = p0 + v0 t + ½ g t²` with `t = fract(time / T + phase) · T`, so thousands of drops need one draw call and no CPU work.
+* **Fountain** (`Park::buildFountainWater`): every drop is one small strip of two triangles. The vertex shader evaluates `p = p0 + v0 t + ½ g t²` with `t = fract(time / T + phase) · T`, so thousands of drops need one draw call and no CPU work.
+* **Falling water** (`surface.glsl::waterOpacity`, `Renderer::beginTransparent`): transparent sheets whose shape is the path of a thrown object, `r = r0 + v t, y = y0 - g t^2 / 2`. The noise pattern depends on the moment a drop left the rim (`time - t`), so it accelerates with the water; the sheet is closed at the rim and tears into strands. Foam and ripples mark the landing ring. **Jets and drops** (`motion.glsl::animateObject`, `Park::buildFountainWater`): each of the 16 side jets is a bundle of 420 drops with almost the same start velocity. The small differences add up, so a jet leaves the nozzle as one clear stream and lands as spray. A drop is a thin strip that always faces the camera and is as long as its way during a short exposure (long when fast, round at the top of the arc). Strips thinner than a pixel are widened and made more transparent, which avoids flicker. A small change of pressure over time makes the jets sway. Drawn last with alpha blending and without depth writing.
 
 **Demo:** look along the fountain basin at a flat and at a steep angle; `WIND = 0` or `2` + F5; key `1` / `2` at the water.
+
+---
+
+## 12b. Sound
+No recordings are used. `src/audio/SoundSynth.cpp` computes 44100 samples per second from oscillators, noise,
+filters and envelopes:
+
+| Sound | Construction |
+|---|---|
+| Wind, air on fast rides | noise through a low-pass filter; slow random gusts |
+| Fountain | noise between about 450 and 1700 Hz + short falling drops of sine tones |
+| Birds / crickets | sine gliding between two pitches / 4.2–4.5 kHz tone in groups of three pulses |
+| Coaster | rumble ~ speed, rail joints every 2.4 m, clicking of the chain lift |
+| Train | steam puffs per distance travelled, three-tone whistle at departure |
+| Footsteps | soft filtered noise that swells and fades, brighter on stone than on grass; triggered by the distance walked |
+
+`Application::updateSound()` gives every source a volume `1 / (1 + (d / d_ref)²)` and distributes it to left and
+right by the angle to the view direction. `AudioOutput` plays the result from a second thread, so a slow frame
+does not interrupt the sound; the scene description is copied under a lock.
+
+**Demo:** walk around the fountain with headphones and turn; start the coaster and stand below the lift; `M` mutes.
 
 ---
 
@@ -573,6 +595,9 @@ the player position. Examples for a live demonstration:
 | `SURFACE_DETAIL = 0` | plain colours without patterns (also a little faster) |
 | `BLOOM = 0` / `BLOOM = 3` | no glow (faster) / very strong glow around lights |
 | `AMBIENT_OCCLUSION = 0` | corners as bright as open areas (faster) |
+| `SOUND_VOLUME = 0` | no sound |
+| `CAMERA_BOB = 0` | steady view while walking and riding |
+| `DAY_NIGHT_TRANSITION = 60` | slow sunset |
 | `WIND = 0` / `WIND = 2` | calm / strong wind in trees and flags |
 | `SURFACE_BUMP = 2` | stronger bumps (Phong shading) |
 | `SHININESS_SCALE = 0.2` / `SPECULAR_SCALE = 3` | broad / strong highlights |

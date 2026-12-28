@@ -30,7 +30,7 @@ for /r src %%f in (*.cpp) do set SOURCES=!SOURCES! "%%f"
 echo [build] compiling...
 cl /nologo /std:c++14 /O2 /EHsc /MD /W3 /utf-8 /MP /Isrc /DNOMINMAX /DWIN32_LEAN_AND_MEAN /D_CRT_SECURE_NO_WARNINGS ^
    %SOURCES% /Fo:build\obj\ /Fe:build\AmusementPark.exe ^
-   /link opengl32.lib gdi32.lib user32.lib
+   /link opengl32.lib gdi32.lib user32.lib winmm.lib
 if errorlevel 1 (
     echo [build] FAILED
     exit /b 1

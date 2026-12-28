@@ -3,6 +3,14 @@
 //  Used by sky.frag (background) and by phong.frag (reflections in water and glass).
 // =============================================================================
 
+uniform vec3  uSkyZenith;
+uniform vec3  uSkyHorizon;
+uniform vec3  uHaloColor;        // bright sky around the sun or moon
+uniform vec3  uDuskDirection;    // where the sun sets
+uniform float uDusk;             // 0..1 strength of the evening colours
+uniform float uNight;
+uniform float uTime;
+
 // Hash without sin(): sin() of large values is imprecise on some GPUs, which gave
 // neighbouring noise cells different corner values (visible as broken cloud edges).
 float skyHash(vec2 p) {
@@ -22,18 +30,29 @@ float skyFbm(vec2 p, int octaves) {
     return v;
 }
 
-// Gradient from the horizon to the zenith + wide glow around the sun / moon
-vec3 skyGradient(vec3 dir, vec3 sunDir, vec3 zenith, vec3 horizon, float night) {
-    if (dir.y < 0.0) return horizon * 0.9;               // below the horizon
-    float s = max(dot(dir, sunDir), 0.0);
-    return mix(horizon, zenith, pow(dir.y, 0.45))
-         + mix(vec3(1.0, 0.85, 0.6) * 0.35, vec3(0.3, 0.35, 0.5) * 0.15, night) * pow(s, 12.0);
+// Gradient from the horizon to the zenith, wide halo around the sun or moon, and the
+// red band above the place where the sun sets
+vec3 skyGradient(vec3 dir, vec3 sunDir) {
+    if (dir.y < 0.0) return uSkyHorizon * 0.9;           // below the horizon
+    vec3 color = mix(uSkyHorizon, uSkyZenith, pow(dir.y, 0.45));
+    color += uHaloColor * pow(max(dot(dir, sunDir), 0.0), 12.0);
+    if (uDusk > 0.0) {
+        float toward = 0.5 + 0.5 * dot(normalize(dir.xz + vec2(1e-5)), uDuskDirection.xz);
+        color += uDusk * (vec3(1.05, 0.34, 0.05) * pow(toward, 4.0) * exp(-5.0 * dir.y)
+                        + vec3(0.20, 0.07, 0.07) * toward * exp(-2.5 * dir.y));
+    }
+    return color;
 }
 
 // Drifting clouds: fbm noise projected on a plane above the camera. a = coverage
-vec4 skyClouds(vec3 dir, float night, float time, int octaves) {
+vec4 skyClouds(vec3 dir, int octaves) {
     if (dir.y <= 0.01) return vec4(0.0);
-    vec2 uv = dir.xz / (dir.y + 0.08) * 1.4 + vec2(time * 0.008, time * 0.003);
+    vec2 uv = dir.xz / (dir.y + 0.08) * 1.4 + vec2(uTime * 0.008, uTime * 0.003);
     float coverage = smoothstep(0.50, 0.80, skyFbm(uv, octaves)) * smoothstep(0.01, 0.25, dir.y);
-    return vec4(mix(vec3(1.0, 0.98, 0.95) * 1.1, vec3(0.05, 0.06, 0.09), night), coverage);
+    vec3 color = mix(vec3(1.0, 0.98, 0.95) * 1.1, vec3(0.05, 0.06, 0.09), uNight);
+    if (uDusk > 0.0) {      // lit from below by the setting sun
+        float toward = 0.5 + 0.5 * dot(normalize(dir.xz + vec2(1e-5)), uDuskDirection.xz);
+        color = mix(color, mix(vec3(0.34, 0.22, 0.30), vec3(1.0, 0.42, 0.22), toward * toward), 0.8 * uDusk);
+    }
+    return vec4(color, coverage);
 }

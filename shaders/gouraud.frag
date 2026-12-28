@@ -13,6 +13,7 @@
 #include "surface.glsl"
 
 uniform vec3 uViewPos;
+uniform float uTime;
 
 in vec3 vAmbientLocal;
 in vec3 vSunLight;
@@ -34,5 +35,7 @@ void main() {
     color += uHighlight;
     float fog = fogAmount(vWorldPos, uViewPos);
     color = mix(color, uFogColor, fog);
-    FragColor = vec4(toneMap(color), glowMask(vEmissive.a * uEmissiveScale, fog));
+    float alpha = glowMask(vEmissive.a * uEmissiveScale, fog);
+    if (vSurfaceType >= SURF_DROPLET) alpha = waterOpacity(vSurfaceType, vSurfaceCoords, uTime);
+    FragColor = vec4(toneMap(color), alpha);
 }

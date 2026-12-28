@@ -30,6 +30,7 @@ bool Application::init() {
 
     m_ctx.boardRide = [this](Ride* ride, int seat) { boardRide(ride, seat); };
     createPark();
+    if (cfg.soundVolume > 0.0f) m_audio.start();
 
     m_camera.fovDegrees = cfg.fov;
     m_platform.setMouseCaptured(true);
@@ -61,10 +62,12 @@ void Application::reloadAll() {
     createPark();
     m_feet = feet; m_yaw = yaw; m_pitch = pitch;   // stay where we were
     m_camera.fovDegrees = cfg.fov;
+    if (cfg.soundVolume > 0.0f) m_audio.start(); else m_audio.stop();
     m_ctx.player.notify("config.ini + shaders reloaded, park rebuilt", 3.0f);
 }
 
 void Application::shutdown() {
+    m_audio.stop();
     m_park.reset();
     m_platform.destroy();
 }
@@ -112,6 +115,7 @@ int Application::run() {
             }
             if (m_ctx.player.messageTimer > 0.0f) m_ctx.player.messageTimer -= dt;
         }
+        updateSound(dt);
         render();
         m_platform.swapBuffers();
     }
@@ -142,6 +146,10 @@ void Application::handleGlobalKeys() {
     if (in.keyPressed(Key::F11)) in.toggleFullscreen();
     if (in.keyPressed(Key::F1)) m_showDebug = !m_showDebug;
     if (in.keyPressed('H')) m_showHelp = !m_showHelp;
+    if (in.keyPressed('M')) {
+        m_muted = !m_muted;
+        m_ctx.player.notify(m_muted ? "Sound off" : "Sound on", 1.5f);
+    }
     if (in.keyPressed('R')) {
         m_rayTracing = !m_rayTracing;
         m_ctx.player.notify(m_rayTracing ? "Ray tracing demo" : "Back to the park", 2.0f);
@@ -212,11 +220,24 @@ void Application::updateWalkOrFly(float dt) {
         vec3 move = flatForward * forwardInput + right * strafeInput;
         if (length(move) > 0.0f) move = normalize(move);
         float speed = cfg.cameraSpeed * (sprint ? cfg.sprintMultiplier : 1.0f);
+        vec3 before = m_feet;
         vec3 target = m_park->crowd().resolvePlayer(m_feet + move * speed * dt, cfg.playerRadius);
         m_feet = m_park->collision().resolve(target, cfg.playerRadius, m_feet.y);
         float ground = m_park->collision().groundHeight(m_feet.x, m_feet.z);
         m_feet.y = expApproach(m_feet.y, ground, 14.0f, dt);   // smooth steps onto platforms
-        m_camera.position = m_feet + vec3(0.0f, cfg.playerEyeHeight, 0.0f);
+
+        // Head movement follows the distance really walked: once down and up per step,
+        // once left and right per two steps.
+        float moved = minf(horizontalDistance(before, m_feet), 0.6f);
+        float walkSpeed = dt > 0.0f ? moved / dt : 0.0f;
+        m_walkAmount = expApproach(m_walkAmount, clampf(walkSpeed / 3.0f, 0.0f, 1.0f), 10.0f, dt);
+        float previousStride = m_stride;
+        m_stride += moved / (0.80f + 0.24f * minf(walkSpeed, 9.0f));      // faster = longer steps
+        if (std::floor(m_stride) != std::floor(previousStride) && m_walkAmount > 0.25f) ++m_sound.steps;
+        if (m_stride > 1000.0f) m_stride -= 1000.0f;
+        float bob = 0.026f * cfg.cameraBob * m_walkAmount;
+        m_camera.position = m_feet + vec3(0.0f, cfg.playerEyeHeight - bob * std::cos(TWO_PI * m_stride), 0.0f)
+                          + right * (0.6f * bob * std::sin(PI * m_stride));
     }
     m_camera.forward = look;
     m_camera.up = vec3(0.0f, 1.0f, 0.0f);
@@ -234,7 +255,14 @@ void Application::updateRideCamera() {
     mat4 seat = m_ride->seatMatrix(m_seat);          // world matrix of the passenger's head
     float y = radians(m_rideYaw), p = radians(m_ridePitch);
     vec3 localDir(std::sin(y) * std::cos(p), std::sin(p), -std::cos(y) * std::cos(p));
-    m_camera.position = seat.translation();
+    // vibration of the wheels on the rails
+    float shake = 0.0f;
+    if (m_ride == m_park->rollerCoaster()) shake = minf(m_ride->speedValue() / 70.0f, 1.3f);
+    else if (m_ride == m_park->train()) shake = 0.35f * minf(m_ride->speedValue() / 20.0f, 1.0f);
+    shake *= shake * cfg.cameraBob;
+    float t = m_time;
+    localDir += vec3(std::sin(t * 61.0f) + std::sin(t * 37.0f + 1.0f), std::sin(t * 53.0f + 2.0f) + std::sin(t * 71.0f), 0.0f) * (0.0022f * shake);
+    m_camera.position = seat.translation() + vec3(0.0f, 0.005f * shake * std::sin(t * 83.0f), 0.0f);
     m_camera.forward = normalize(transformVector(seat, localDir));
     m_camera.up = normalize(transformVector(seat, vec3(0.0f, 1.0f, 0.0f)));
 }
@@ -299,6 +327,64 @@ void Application::handleInteractionKeys() {
     if (in.keyPressed('F')) interactions.secondary();
     if (in.keyPressed(Key::Left)) interactions.cycle(-1);
     if (in.keyPressed(Key::Right)) interactions.cycle(1);
+}
+
+// ================================================================== sound ===
+
+// Describes for the synthesiser what the player hears at the current position.
+void Application::updateSound(float dt) {
+    SoundScene& s = m_sound;
+    const vec3 ear = m_camera.position;
+    const vec3 right = normalize(cross(m_camera.forward, m_camera.up));
+    bool silent = m_paused || m_muted || m_rayTracing;
+    s.master = silent ? 0.0f : clampf(cfg.soundVolume, 0.0f, 2.0f);
+
+    // Volume falls with the square of the distance beyond 'reference' metres and
+    // reaches zero at 'range'; the direction decides between left and right.
+    auto hear = [&](const vec3& source, float reference, float range, float volume) {
+        vec3 d = source - ear;
+        float distance = length(d);
+        float x = distance / reference, fade = clampf(1.0f - distance / range, 0.0f, 1.0f);
+        volume *= fade / (1.0f + x * x);
+        float side = distance > 0.01f ? dot(d, right) / distance * minf(distance / 3.0f, 1.0f) : 0.0f;
+        Ears e;
+        e.left = volume * std::sqrt(0.5f * (1.0f - 0.8f * side));
+        e.right = volume * std::sqrt(0.5f * (1.0f + 0.8f * side));
+        return e;
+    };
+
+    float night = m_dayNight.nightFactor();
+    s.birds = 1.0f - night;
+    s.crickets = night;
+    s.wind = minf(cfg.wind, 2.0f) * clampf(0.55f + 0.04f * ear.y, 0.0f, 1.6f);
+    s.fountain = hear(m_park->fountainPosition() + vec3(0.0f, 1.0f, 0.0f), 4.0f, 35.0f, 1.0f);
+
+    // rides (speedValue of coaster and train is in km/h)
+    const RollerCoaster* coaster = m_park->rollerCoaster();
+    s.coasterSpeed = coaster->speedValue() / 3.6f;
+    s.coasterClimbs = coaster->isClimbing();
+    s.coaster = hear(coaster->seatMatrix(0).translation(), 14.0f, 140.0f, coaster->state() == RideState::Stopped ? 0.0f : 1.0f);
+
+    const TrainRide* train = m_park->train();
+    s.trainSpeed = train->speedValue() / 3.6f;
+    s.train = hear(train->seatMatrix(0).translation(), 10.0f, 110.0f, 1.0f);
+    bool stopped = train->state() == RideState::Stopped;
+    if (m_trainWasStopped && !stopped) ++s.whistles;
+    m_trainWasStopped = stopped;
+
+    const PirateShip* ship = m_park->pirateShip();
+    float swing = std::fabs(ship->angularSpeed());
+    s.pirate = hear(ship->seatMatrix(0).translation(), 9.0f, 60.0f, minf(swing * swing, 1.5f));
+
+    // air rushing past the ears on a ride
+    float speed = dt > 0.0f ? length(ear - m_lastEar) / dt : 0.0f;
+    m_lastEar = ear;
+    float rush = m_mode == CameraMode::Ride ? clampf(speed / 20.0f, 0.0f, 1.3f) : 0.0f;
+    s.rush = rush * rush;
+
+    s.stepOnStone = m_park->isPaved(m_feet.x, m_feet.z);
+    s.chimes = m_ctx.player.chimes;
+    m_audio.setScene(s);
 }
 
 // ============================================================== rendering ===

@@ -65,7 +65,8 @@ void HUD::draw(TextRenderer& t, const HudInfo& in) const {
               "N      day / night   C      walk / fly camera\n"
               "R      ray tracing   F1     debug / demo info\n"
               "F5     reload config F11    fullscreen\n"
-              "H      hide help     ESC    pause / menu",
+              "M      sound on/off  H      hide help\n"
+              "ESC    pause / menu",
               small, GOLD);
     } else {
         t.textShadowed(margin, margin, "H - show controls", DIM, small);

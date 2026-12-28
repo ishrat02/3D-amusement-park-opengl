@@ -12,7 +12,8 @@ uniform mat4 uLightSpace;   // orthographic projection * light view
 
 void main() {
     vec3 position = aPosition, normal = aNormal;
-    animateObject(position, normal, aSurface, 1.0);
+    vec4 surface = aSurface;
+    animateObject(position, normal, surface, 1.0, vec3(0.0));
     vec4 worldPos = uModel * vec4(position, 1.0);
     worldPos.xyz += windOffset(worldPos.xyz, int(aSurface.w + 0.5));
     gl_Position = uLightSpace * worldPos;

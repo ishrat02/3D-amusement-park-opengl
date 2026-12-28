@@ -15,6 +15,7 @@ struct PlayerState {
     std::map<std::string, int> tickets;
     std::string message;
     float messageTimer = 0.0f;
+    unsigned int chimes = 0;      // counts purchases; every one plays a chime
 
     void notify(const std::string& text, float seconds = 3.0f) { message = text; messageTimer = seconds; }
 
@@ -31,6 +32,7 @@ struct PlayerState {
         if (balance < price) { notify("Not enough credits! Top up at the park entrance.", 3.5f); return false; }
         balance -= price;
         tickets[ride] += 1;
+        ++chimes;
         notify("Ticket Purchased!  (" + ride + ")", 3.0f);
         return true;
     }

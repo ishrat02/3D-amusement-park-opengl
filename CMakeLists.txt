@@ -25,7 +25,7 @@ target_include_directories(AmusementPark PRIVATE "${CMAKE_SOURCE_DIR}/src")
 target_compile_definitions(AmusementPark PRIVATE
     ASSET_ROOT="${CMAKE_SOURCE_DIR}"
     NOMINMAX WIN32_LEAN_AND_MEAN _CRT_SECURE_NO_WARNINGS)
-target_link_libraries(AmusementPark PRIVATE opengl32 gdi32 user32)
+target_link_libraries(AmusementPark PRIVATE opengl32 gdi32 user32 winmm)
 
 if(MSVC)
     target_compile_options(AmusementPark PRIVATE /W3 /utf-8 /MP)

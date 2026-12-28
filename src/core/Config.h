@@ -24,6 +24,7 @@ struct Config {
     float sprintMultiplier   = 2.2f;   // SHIFT speed multiplier
     float flySpeed           = 18.0f;  // free-fly camera speed (m/s)
     float mouseSensitivity   = 0.10f;  // degrees per mouse pixel
+    float cameraBob          = 1.0f;   // movement of the view while walking and shaking on rides (0 = off)
     float playerEyeHeight    = 1.70f;  // eye height above ground (m)
     float playerRadius       = 0.35f;  // collision radius (m)
     float interactDistance   = 3.5f;   // default interaction radius (m)
@@ -46,7 +47,7 @@ struct Config {
     float bloom              = 1.4f;   // strength of the glow around lights (0 = off)
     float ambientOcclusion   = 1.0f;   // darkening of corners and contact areas (0 = off)
     float wind               = 1.0f;   // movement of trees and flags (0 = calm)
-    float dayNightTransition = 2.5f;   // seconds for the day <-> night blend
+    float dayNightTransition = 14.0f;  // seconds from day to night (sunset, moonrise)
 
     // --------------------------------------------------------- shadows -------
     float shadowMapSize      = 4096;   // depth texture resolution
@@ -64,6 +65,9 @@ struct Config {
     float grassShininess     = 4.0f;
     float surfaceDetail      = 1.0f;   // procedural patterns: 0 = plain colours, 1 = full
     float surfaceBump        = 1.0f;   // bump height of the patterns (Phong shading only)
+
+    // ----------------------------------------------------------- sound -------
+    float soundVolume        = 0.6f;   // 0 = silent
 
     // --------------------------------------------------------- physics -------
     float gravity            = 9.81f;

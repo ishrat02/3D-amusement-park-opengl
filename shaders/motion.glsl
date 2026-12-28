@@ -9,14 +9,36 @@
 #define MOVE_FOLIAGE 9
 #define MOVE_FLAG    16
 #define MOVE_DROPLET 17
+#define MOVE_STREAM  20
 
 uniform float uTime;
 uniform float uWind;      // 0 = calm, 1 = light breeze
 
-const float DROP_RADIUS = 0.012;
+const vec3 GRAVITY = vec3(0.0, -9.81, 0.0);
 
-// Flags and drops, in object space.
-void animateObject(inout vec3 p, inout vec3 n, vec4 surface, float flightTime) {
+// The pressure in the pipes is never quite steady: water that leaves a nozzle at the
+// moment 'born' gets a slightly different velocity, so the whole jet sways.
+vec3 pressureChange(vec3 nozzle, float born) {
+    float id = dot(nozzle.xz, vec2(1.7, 2.3));
+    return vec3(0.045, 0.090, 0.045) * sin(born * vec3(6.3, 4.7, 7.1) + id * vec3(1.0, 2.0, 3.0));
+}
+
+// Corner of a thin strip that always turns its flat side to the camera. Strips
+// thinner than a pixel are widened and made more transparent instead (no flicker).
+void waterStrip(inout vec3 p, out vec3 n, vec3 dir, vec3 eye, float side, float halfWidth, inout float opacity) {
+    vec3 toEye = eye - p;
+    float d = max(length(toEye), 0.01);
+    vec3 right = cross(dir, toEye / d);
+    right /= max(length(right), 0.05);
+    float shown = max(halfWidth, 0.0007 * d);
+    opacity *= halfWidth / shown;
+    p += right * side * shown;
+    n = normalize(toEye / d * 0.4 + vec3(0.0, 0.8, 0.0) + right * side * 0.5);
+}
+
+// Flags and water, in object space. For water, surface.xyz returns
+// (-1..1 across, -1..1 along the streak or time since the nozzle, opacity).
+void animateObject(inout vec3 p, inout vec3 n, inout vec4 surface, float flightTime, vec3 eye) {
     int type = int(surface.w + 0.5);
     if (type == MOVE_FLAG) {
         // surface = (distance from the pole, height, +1 front / -1 back side)
@@ -32,15 +54,31 @@ void animateObject(inout vec3 p, inout vec3 n, vec4 surface, float flightTime) {
         n = normalize(front - along * slope) * surface.z;
     } else if (type == MOVE_DROPLET) {
         // Projectile motion  p = p0 + v0 t + 1/2 g t^2, started again and again.
-        // surface = initial velocity v0; n = corner of the small drop mesh
+        // surface = initial velocity v0; n.xy = corner of the strip (-1 or +1)
+        // The strip is as long as the way of the drop during a short exposure, like
+        // in a photograph: long streaks where it is fast, round drops at the top.
         vec3 v0 = surface.xyz;
-        float start = fract(sin(dot(v0, vec3(127.1, 311.7, 74.7))) * 4375.85);
-        float t = fract(uTime / flightTime + start) * flightTime;
-        const vec3 G = vec3(0.0, -9.81, 0.0);
-        vec3 v = v0 + G * t;
-        vec3 dir = normalize(v + vec3(0.0, 0.001, 0.0));
-        p += v0 * t + 0.5 * G * t * t;
-        p += DROP_RADIUS * (n + dir * dot(n, dir) * (0.6 + 0.5 * length(v)));   // stretched by speed
+        vec2 corner = n.xy;
+        float random = fract(sin(dot(v0, vec3(127.1, 311.7, 74.7))) * 4375.85);
+        float t = fract(uTime / flightTime + random) * flightTime;
+        v0 += pressureChange(p, uTime - t);
+        vec3 v = v0 + GRAVITY * t;
+        float speed = max(length(v), 0.001);
+        float size = 0.0030 + 0.0050 * fract(random * 57.31);                    // small and large drops
+        p += v0 * t + 0.5 * GRAVITY * t * t + v / speed * corner.y * (2.0 * size + 0.0085 * speed);
+        float opacity = mix(0.10, 0.70, smoothstep(0.0, 0.40, t)) * (1.0 - smoothstep(0.96, 1.0, t / flightTime));
+        waterStrip(p, n, v / speed, eye, corner.x, size, opacity);
+        surface.xyz = vec3(corner, opacity);
+    } else if (type == MOVE_STREAM) {
+        // The clear, unbroken water just above a nozzle: a strip along the same path.
+        // n = (corner across, time since the nozzle, 0)
+        vec3 v0 = surface.xyz;
+        float side = n.x, t = n.y;
+        v0 += pressureChange(p, uTime - t);
+        p += v0 * t + 0.5 * GRAVITY * t * t;
+        float opacity = 1.0;
+        waterStrip(p, n, normalize(v0 + GRAVITY * t), eye, side, 0.013 + 0.022 * t, opacity);
+        surface.xyz = vec3(side, t, opacity);
     }
 }
 

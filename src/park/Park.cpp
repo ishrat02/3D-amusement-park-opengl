@@ -100,8 +100,13 @@ void Park::draw(Renderer& r) const {
     // Ground last: pixels already covered by objects are skipped by the depth test.
     // Leaving it out of the shadow map saves filling the whole map every frame.
     if (!r.isShadowPass()) {
-        if (r.isVisible(m_fountainPos + vec3(-5, 0, -5), m_fountainPos + vec3(5, 6, 5))) r.draw(m_fountainMesh, mat4());
+        bool fountain = r.isVisible(m_fountainPos + vec3(-5, 0, -5), m_fountainPos + vec3(5, 6, 5));
         m_flat.draw(r);
+        if (fountain) {
+            r.beginTransparent();
+            r.draw(m_waterfallMesh, mat4());
+            r.endTransparent();
+        }
     }
 }
 
@@ -243,6 +248,7 @@ void Park::registerInteractions() {
         };
         it.onPrimary = [ctx]() {
             ctx->player.balance += (int)cfg.topUpAmount;
+            ++ctx->player.chimes;
             ctx->player.notify(format("Credits added! Balance: %d", ctx->player.balance), 2.5f);
         };
         m_interactions.add(it);
@@ -261,6 +267,7 @@ void Park::registerInteractions() {
             int price = (int)cfg.pricePopcorn;
             if (ctx->player.balance < price) { ctx->player.notify("Not enough credits!", 2.5f); return; }
             ctx->player.balance -= price;
+            ++ctx->player.chimes;
             ctx->player.notify("Enjoy your popcorn!", 2.5f);
         };
         m_interactions.add(it);

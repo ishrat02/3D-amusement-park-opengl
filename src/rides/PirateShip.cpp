@@ -80,6 +80,8 @@ float PirateShip::buildStatic(StaticBatch& batch, CollisionWorld& col) {
         col.addPlatform(pc.x - 1.5f, stairsEnd - STEP_DEPTH, pc.x + 1.5f, stairsEnd, h);
         stairsEnd -= STEP_DEPTH;
     }
+    // the player cannot walk into the space where the ship swings
+    col.addBox(m_base.x - 7.5f, m_base.z - 3.6f, m_base.x + 7.5f, m_base.z + 2.3f);
     // safety fence between platform and ship
     b.addTube(pc + vec3(-4.0f, ph + 1.0f, 1.05f), pc + vec3(4.0f, ph + 1.0f, 1.05f), 0.04f, metal(steel()), 6, true);
     for (int i = 0; i <= 5; ++i)
@@ -232,7 +234,9 @@ void PirateShip::update(float dt) {
     } else {
         m_phase += omega0 * dt;                               // phi(t)
     }
+    float before = m_theta;
     m_theta = m_amplitude * std::sin(m_phase);                // theta(t) = A(t) sin(phi)
+    if (dt > 0.0f) m_angularSpeed = (m_theta - before) / dt;
 }
 
 mat4 PirateShip::shipMatrix() const {

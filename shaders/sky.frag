@@ -9,10 +9,8 @@ out vec4 FragColor;
 uniform mat4  uInvViewProj;
 uniform vec3  uCameraPos;
 uniform vec3  uSunDirection;
-uniform vec3  uSkyZenith;
-uniform vec3  uSkyHorizon;
-uniform float uNight;
-uniform float uTime;
+uniform vec3  uDiscColor;        // sun or moon
+uniform float uMoon;             // 1 = the disc is the moon
 uniform float uExposure;
 
 #include "sky_common.glsl"
@@ -28,15 +26,13 @@ void main() {
     vec3 dir = normalize(farPoint.xyz / farPoint.w - uCameraPos);
 
     vec3 sunDir = normalize(uSunDirection);
-    vec3 color = skyGradient(dir, sunDir, uSkyZenith, uSkyHorizon, uNight);
+    vec3 color = skyGradient(dir, sunDir);
 
     // sun (day) or moon (night) disc
     float s = max(dot(dir, sunDir), 0.0);
-    vec3 sunColor = mix(vec3(1.0, 0.92, 0.75) * 12.0, vec3(0.8, 0.85, 1.0) * 3.0, uNight);
-    float discSize = mix(2500.0, 4000.0, uNight);
-    float disc = pow(s, discSize);
-    color += sunColor * disc;
-    float glow = disc * mix(1.0, 0.12, uNight);            // alpha: the sun and moon discs shine (bloom)
+    float disc = pow(s, mix(2500.0, 4000.0, uMoon)) * smoothstep(-0.004, 0.004, dir.y);
+    color += uDiscColor * disc;
+    float glow = disc * mix(1.0, 0.12, uMoon);             // alpha: the discs shine (bloom)
 
     // stars: one possible star per cell of a 3D grid on the unit sphere, with its
     // own position, brightness and twinkling; clouds are drawn over them
@@ -57,7 +53,7 @@ void main() {
         }
     }
 
-    vec4 clouds = skyClouds(dir, uNight, uTime, 5);
+    vec4 clouds = skyClouds(dir, 5);
     color = mix(color, clouds.rgb, clouds.a * 0.85);
     glow *= 1.0 - clouds.a;
 

@@ -34,6 +34,7 @@ public:
     mat4 seatMatrix(int seat) const override;
     std::vector<mat4> companionSeats(int seat) const override;
     float speedValue() const override { return degrees(m_theta); }
+    float angularSpeed() const { return m_angularSpeed; }      // rad/s
     const char* speedUnit() const override { return "deg (angle)"; }
     void collectLights(std::vector<PointLight>& out, float night) const override;
     float amplitudeDegrees() const { return degrees(m_amplitude); }
@@ -49,6 +50,7 @@ private:
     float m_phase = 0.0f;       // phi(t)
     float m_amplitude = 0.0f;   // A(t) in radians
     float m_theta = 0.0f;       // current swing angle
+    float m_angularSpeed = 0.0f;   // rad/s
     float m_time = 0.0f;
     Mesh  m_shipMesh;
 };

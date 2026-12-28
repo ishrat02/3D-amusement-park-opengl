@@ -40,6 +40,9 @@ public:
     // ---- drawing ----
     // highlight is added as an emissive colour (used to mark the selected cabin)
     void draw(const Mesh& mesh, const mat4& model, const vec3& highlight = vec3(0.0f));
+    // Transparent surfaces: drawn after everything else, blended, no depth writing
+    void beginTransparent();
+    void endTransparent();
     bool isShadowPass() const { return m_inShadowPass; }
     // Frustum culling test for the current scene pass (always true in shadow pass)
     bool isVisible(const vec3& boundsMin, const vec3& boundsMax) const;
@@ -54,6 +57,7 @@ public:
     GLuint emptyVAO() const { return m_emptyVAO; }
 
 private:
+    void uploadSky(Shader& s, const FrameLighting& L);
     void uploadLighting(Shader& s, const FrameLighting& L, const vec3& cameraPos);
 
     Shader m_phong, m_gouraud, m_shadow, m_sky, m_rayTrace;

@@ -42,6 +42,7 @@ public:
 
     const char* phaseName() const;   // station / lift / free run / brakes
     float distance() const { return m_s; }
+    bool isClimbing() const { return m_velocity > 0.1f && inLift(m_s); }   // pulled up by the chain
 
 private:
     void buildTrack(StaticBatch& batch, CollisionWorld& collision);

@@ -35,7 +35,8 @@ flat out int vSurfaceType;
 void main() {
     // wind and fountain drops move the vertex before it is transformed
     vec3 position = aPosition, normal = aNormal;
-    animateObject(position, normal, aSurface, aMaterial.w * 0.01);
+    vec4 surface = aSurface;
+    animateObject(position, normal, surface, aMaterial.w * 0.01, uViewPos);
     vec4 worldPos = uModel * vec4(position, 1.0);
     worldPos.xyz += windOffset(worldPos.xyz, int(aSurface.w + 0.5));
     vec3 N = normalize(uNormalMatrix * normal);
@@ -48,7 +49,7 @@ void main() {
     vSunLight     = light.sun;
     vEmissive     = vec4(albedo * aColor.a, aColor.a);
     vWorldPos     = worldPos.xyz;
-    vSurfaceCoords = aSurface.xyz;
+    vSurfaceCoords = surface.xyz;
     vSurfaceType   = int(aSurface.w + 0.5);
     vLightSpacePos = uLightSpace * vec4(worldPos.xyz + N * uShadowNormalOffset, 1.0);
 

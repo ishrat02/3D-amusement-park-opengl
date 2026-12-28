@@ -51,6 +51,10 @@ public:
     Ride* nearestRide(const vec3& p, float maxDistance) const;
     FerrisWheel* ferrisWheel() const { return m_ferris.get(); }
     RollerCoaster* rollerCoaster() const { return m_coaster.get(); }
+    PirateShip* pirateShip() const { return m_pirate.get(); }
+    TrainRide* train() const { return m_train.get(); }
+    const vec3& fountainPosition() const { return m_fountainPos; }
+    bool isPaved(float x, float z) const { return pathHeight(x, z) > 0.0f || m_collision.groundHeight(x, z) > 0.0f; }
 
     vec3  playerStart() const { return vec3(0.0f, 0.0f, 62.0f); }
     float playerStartYaw() const { return -90.0f; }
@@ -99,7 +103,7 @@ private:
     Door m_gateLeft, m_gateRight;
     Crowd m_crowd;
 
-    Mesh  m_fountainMesh;     // water drops, animated in the vertex shader
+    Mesh  m_waterfallMesh;    // transparent: sheets of water, jets, drops, foam
     vec3  m_fountainPos;
 
     // shading demo (low-poly spheres lit by an orbiting light)

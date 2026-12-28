@@ -47,6 +47,10 @@ struct FrameLighting {
     std::vector<PointLight> pointLights;   // at most MAX_POINT_LIGHTS (selected)
     std::vector<SpotLight>  spotLights;    // at most MAX_SPOT_LIGHTS
     vec3 skyZenith, skyHorizon; // sky gradient colours (linear)
+    vec3 discColor, haloColor;  // sun or moon disc and the bright sky around it
+    float moon;                 // 0 = the disc is the sun, 1 = the moon
+    float dusk;                 // 0..1 strength of the red evening sky
+    vec3 duskDirection;         // horizontal direction in which the sun sets
     vec3 fogColor;
     float fogDensity;
     float emissiveScale;        // bulbs/neon glow stronger at night
@@ -55,11 +59,13 @@ struct FrameLighting {
     int  totalPointLights;      // before selection (for the debug panel)
 };
 
-// Smoothly blends between day and night lighting setups.
+// Moves from day to night (sunset, dusk, moonrise) and back. The progress t runs from
+// 0 to 1:  sun goes down 0 - 0.55 | lamps switch on 0.30 - 0.75 | moon rises 0.55 - 1
 class DayNightCycle {
 public:
     bool isNight() const { return m_targetNight; }
-    float nightFactor() const { return m_blend; }   // 0..1, eased
+    float nightFactor() const { return m_night; }   // 0..1: darkness, brightness of the lamps
+    float progress() const { return m_progress; }
     void toggle() { m_targetNight = !m_targetNight; }
     void setNight(bool night) { m_targetNight = night; }
     void update(float dt);
@@ -68,8 +74,8 @@ public:
 
 private:
     bool  m_targetNight = false;
-    float m_linear = 0.0f;   // 0..1 linear progress
-    float m_blend = 0.0f;    // eased
+    float m_progress = 0.0f;
+    float m_night = 0.0f;
 };
 
 // Picks the MAX_POINT_LIGHTS lights that matter most for the camera position.

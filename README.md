@@ -43,6 +43,8 @@ and Phong shading, day and night, and a separate ray-tracing demo.
 * **Glow (bloom)**: lamps, bulbs and lit signs have a soft halo at night (multi-pass post-processing, `BLOOM` in `config.ini`)
 * **Ambient occlusion**: corners and contact areas are darker (screen-space, `AMBIENT_OCCLUSION`)
 * **Water, wind and sky light**: rippling water and glass that reflect the sky (Phong mode), a fountain with thousands of drops, swaying trees and waving flags (`WIND`), all animated in the shaders
+* **Sunset and moonrise**: `N` lets the sun sink with long shadows and a red sky, the lamps come on and the moon rises
+* **Sound**: fountain, wind, birds, crickets, footsteps and ride noises, all synthesised in code (no audio files), with left/right and distance
 * Also: shadow mapping with PCF, day/night cycle, fog, tone mapping, a free-fly camera, ride cameras, a debug/demo panel, frustum culling, static batching, and a hot-reloadable config file
 
 ## 3. Controls
@@ -57,7 +59,8 @@ and Phong shading, day and night, and a separate ray-tracing demo.
 | `Q` | Leave the ride |
 | `LEFT` / `RIGHT` | Select a Ferris-wheel cabin (at the platform), or switch cabin while riding |
 | `1` / `2` | **Gouraud** / **Phong** shading |
-| `N` | Toggle day / night (`D` is already used to move right) |
+| `N` | Sunset / sunrise: switch between day and night (`D` is already used to move right) |
+| `M` | Sound on / off |
 | `C` | Toggle walking ↔ free-fly camera (`SPACE` up, `CTRL` down) |
 | Mouse wheel | Change field of view (perspective projection) |
 | `R` | Ray-tracing demo on/off (inside it: mouse = orbit, wheel = zoom, `B` = bounces, `T` = shadows) |
@@ -127,6 +130,8 @@ src/
   gfx/PostProcess.*           ambient occlusion + glow: off-screen framebuffers, blur passes, final image
   gfx/Renderer.*              shadow pass, sky pass, scene pass (Gouraud OR Phong program)
   gfx/Font5x7.*               pixel font (HUD and 3D letters)
+  audio/SoundSynth.*          all sounds, computed from oscillators, noise and filters
+  audio/AudioOutput.*         sound card output on its own thread (Win32 waveOut)
   scene/Camera.h              view & projection matrices
   scene/Collision.*           player collision + walkable platforms
   scene/Interaction.*         proximity interaction system
@@ -263,7 +268,7 @@ See section 7 (lighting), section 11 (animation) and the formula sheet in `docs/
 All parameters live in **`src/core/Config.h`** (defaults) and **`config.ini`** (overrides). Edit
 `config.ini` while the program runs and press **F5**: values such as `FERRIS_WHEEL_SPEED`,
 `PIRATE_MAX_AMPLITUDE`, `SWING_MAX_RPM`, `COASTER_LIFT_SPEED`, `SUN_INTENSITY`, `SHININESS_SCALE`,
-`SPECULAR_SCALE`, `SURFACE_DETAIL`, `SURFACE_BUMP`, `BLOOM`, `AMBIENT_OCCLUSION`, `WIND`, `CAMERA_SPEED`, `FOV`, `VISITORS`, `RIDER_FILL`, `FERRIS_WHEEL_RADIUS` and `FERRIS_WHEEL_CABINS` take effect
+`SPECULAR_SCALE`, `SURFACE_DETAIL`, `SURFACE_BUMP`, `BLOOM`, `AMBIENT_OCCLUSION`, `WIND`, `SOUND_VOLUME`, `CAMERA_BOB`, `CAMERA_SPEED`, `FOV`, `VISITORS`, `RIDER_FILL`, `FERRIS_WHEEL_RADIUS` and `FERRIS_WHEEL_CABINS` take effect
 immediately (the park is rebuilt; your position is kept).
 
 ## Assets

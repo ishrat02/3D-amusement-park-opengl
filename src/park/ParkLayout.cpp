@@ -233,21 +233,27 @@ void Park::buildPlaza() {
     vec3 c(0.0f, 0.0f, 18.0f);
     MeshBuilder& b = m_static.at(c);
     Material stone = concrete(rgb(215, 205, 190));
-    Material water = Materials::water(rgb(60, 140, 200));
+    Material water = Materials::water(rgb(52, 112, 138));
     // decorative brick ring
     b.addTorus(translate(c + vec3(0, 0.12f, 0)) * scale(1.0f, 0.1f, 1.0f), concrete(rgb(170, 80, 60)), 8.5f, 0.6f, 64, 6);
     // fountain basin
-    b.addCylinder(translate(c + vec3(0, 0.35f, 0)) * scale(9.0f, 0.7f, 9.0f), stone, 40, false);
-    b.addTorus(translate(c + vec3(0, 0.7f, 0)), stone, 4.5f, 0.3f, 48, 8);
-    b.addDisc(translate(c + vec3(0, 0.55f, 0)) * scale(8.6f, 1.0f, 8.6f), water, 40);
+    b.addCylinder(translate(c + vec3(0, 0.35f, 0)) * scale(9.0f, 0.7f, 9.0f), stone, 96, false);
+    b.addTorus(translate(c + vec3(0, 0.7f, 0)), stone, 4.5f, 0.3f, 96, 14);
+    b.addDisc(translate(c + vec3(0, 0.55f, 0)) * scale(8.6f, 1.0f, 8.6f), water, 96);
     // tiers
-    b.addCylinder(translate(c + vec3(0, 1.3f, 0)) * scale(0.9f, 2.0f, 0.9f), stone, 16, true);
-    b.addCone(translate(c + vec3(0, 2.5f, 0)) * rotateX(PI) * scale(3.6f, 0.8f, 3.6f), stone, 24);
-    b.addDisc(translate(c + vec3(0, 2.86f, 0)) * scale(3.3f, 1.0f, 3.3f), water, 24);
-    b.addCylinder(translate(c + vec3(0, 3.4f, 0)) * scale(0.5f, 1.2f, 0.5f), stone, 12, true);
-    b.addCone(translate(c + vec3(0, 4.1f, 0)) * rotateX(PI) * scale(1.6f, 0.5f, 1.6f), stone, 20);
-    b.addDisc(translate(c + vec3(0, 4.36f, 0)) * scale(1.45f, 1.0f, 1.45f), water, 20);
+    b.addCylinder(translate(c + vec3(0, 1.3f, 0)) * scale(0.9f, 2.0f, 0.9f), stone, 32, true);
+    b.addCone(translate(c + vec3(0, 2.5f, 0)) * rotateX(PI) * scale(3.6f, 0.8f, 3.6f), stone, 72);
+    b.addDisc(translate(c + vec3(0, 2.86f, 0)) * scale(3.3f, 1.0f, 3.3f), water, 72);
+    b.addCylinder(translate(c + vec3(0, 3.4f, 0)) * scale(0.5f, 1.2f, 0.5f), stone, 24, true);
+    b.addCone(translate(c + vec3(0, 4.1f, 0)) * rotateX(PI) * scale(1.6f, 0.5f, 1.6f), stone, 48);
+    b.addDisc(translate(c + vec3(0, 4.36f, 0)) * scale(1.45f, 1.0f, 1.45f), water, 48);
     b.addCylinder(translate(c + vec3(0, 4.42f, 0)) * scale(0.16f, 0.2f, 0.16f), metal(rgb(190, 160, 90)), 10, true);
+    for (int j = 0; j < 16; ++j) {             // nozzles of the side jets
+        float a = TWO_PI * j / 16.0f;
+        vec3 p = c + vec3(std::cos(a), 0.0f, std::sin(a)) * 3.96f;
+        b.addTube(p + vec3(0, 0.45f, 0), p + vec3(0, 0.60f, 0), 0.050f, metal(rgb(190, 160, 90)), 10, true);
+        b.addTube(p + vec3(0, 0.60f, 0), c + (p - c) * (3.93f / 3.96f) + vec3(0, 0.69f, 0), 0.024f, metal(rgb(190, 160, 90)), 10, true);
+    }
     buildFountainWater(c);
     m_collision.addCircle(c, 4.8f, 1.0f);
     m_nightLights.push_back(PointLight(c + vec3(0, 1.4f, 0), vec3(0.3f, 0.6f, 1.0f), 5.0f, 10.0f));
@@ -288,48 +294,138 @@ void Park::buildPlaza() {
     m_collision.addCircle(sp, 0.3f);
 }
 
-// Water drops: tiny octahedra whose flight is computed in shaders/motion.glsl from
-// the start point (position), the initial velocity (surface coordinates) and the
-// flight time (stored as shininess = 100 s). Every drop flies again and again.
+// Moving water. Every drop is a thin strip whose flight is computed in
+// shaders/motion.glsl from the start point (position), the initial velocity (surface
+// coordinates) and the flight time (stored as shininess = 100 s), again and again.
 void Park::buildFountainWater(const vec3& c) {
-    MeshBuilder b;
+    MeshBuilder sheet;                         // everything here is drawn transparent
     Random rng(7);
     auto drop = [&](const vec3& start, const vec3& velocity, float flightTime) {
-        const vec3 corners[6] = {vec3(1, 0, 0), vec3(-1, 0, 0), vec3(0, 1, 0), vec3(0, -1, 0), vec3(0, 0, 1), vec3(0, 0, -1)};
-        const int faces[8][3] = {{0, 2, 4}, {4, 2, 1}, {1, 2, 5}, {5, 2, 0}, {4, 3, 0}, {1, 3, 4}, {5, 3, 1}, {0, 3, 5}};
-        Material m(rgb(215, 232, 245), 0.75f, 0.75f, 0.9f, flightTime * 100.0f, 0.0f, SurfaceType::Droplet);
-        unsigned int base = (unsigned int)b.vertices.size();
-        for (int i = 0; i < 6; ++i) b.addVertex(start, corners[i], m, velocity);
-        for (int i = 0; i < 8; ++i) b.addTriangle(base + faces[i][0], base + faces[i][1], base + faces[i][2]);
+        Material m(rgb(222, 236, 246), 0.80f, 0.80f, 0.50f, flightTime * 100.0f, 0.0f, SurfaceType::Droplet);
+        unsigned int v = (unsigned int)sheet.vertices.size();
+        for (int i = 0; i < 4; ++i) sheet.addVertex(start, vec3(i % 2 ? 1.0f : -1.0f, i / 2 ? 1.0f : -1.0f, 0.0f), m, velocity);
+        sheet.addTriangle(v, v + 1, v + 3);
+        sheet.addTriangle(v, v + 3, v + 2);
     };
-    auto jitter = [&](float r) { return vec3(rng.range(-r, r), rng.range(-r, r), rng.range(-r, r)); };
-
     const float G = 9.81f;
-    // jets from the edge of the basin towards the middle
-    for (int j = 0; j < 16; ++j) {
-        float a = TWO_PI * j / 16.0f;
+    auto splash = [&](const vec3& where, const vec3& drift) {
+        vec3 v = drift + vec3(rng.range(-0.45f, 0.45f), rng.range(0.6f, 1.7f), rng.range(-0.45f, 0.45f));
+        drop(where, v, 2.0f * v.y / G);
+    };
+    // Jets that rise from the edge of the basin and land in front of the curtain. A jet
+    // is a bundle of many drops with almost the same velocity: the small differences
+    // add up, so it starts as one clear stream and ends as loose spray.
+    const int JETS = 16, DROPS_PER_JET = 420;
+    const float JET_RADIUS = 3.93f, JET_Y = 0.69f, JET_IN = 1.30f, JET_UP = 4.5f;   // start point and speed
+    const float jetTime = (JET_UP + std::sqrt(JET_UP * JET_UP + 2.0f * G * (JET_Y - 0.55f))) / G;
+    const float jetLanding = JET_RADIUS - JET_IN * jetTime;
+    for (int j = 0; j < JETS; ++j) {
+        float a = TWO_PI * j / JETS;
         vec3 out(std::cos(a), 0.0f, std::sin(a));
-        for (int i = 0; i < 130; ++i) {
-            vec3 v = out * -1.75f + vec3(0, 5.0f, 0) + jitter(0.08f);
-            drop(c + out * 3.95f + vec3(0, 0.56f, 0), v, 2.0f * v.y / G);
+        vec3 nozzle = c + out * JET_RADIUS + vec3(0, JET_Y, 0), velocity = out * -JET_IN + vec3(0, JET_UP, 0);
+        for (int i = 0; i < DROPS_PER_JET; ++i) {
+            float b = rng.range(0.0f, TWO_PI), r = rng.range(0.0f, 1.0f);
+            r = (i % 6 == 0 ? 0.17f : 0.060f) * r * std::sqrt(r);     // most stay near the middle
+            vec3 v = velocity * rng.range(0.985f, 1.010f) + vec3(std::cos(b) * r, rng.range(-0.03f, 0.03f), std::sin(b) * r);
+            drop(nozzle, v, (v.y + std::sqrt(v.y * v.y + 2.0f * G * (JET_Y - 0.55f))) / G);
         }
+        for (int i = 0; i < 26; ++i)
+            splash(c + out * jetLanding + vec3(rng.range(-0.08f, 0.08f), 0.55f, rng.range(-0.08f, 0.08f)), out * -0.25f);
     }
     // spray from the top nozzle, falls into the upper bowl
-    for (int i = 0; i < 700; ++i) {
+    for (int i = 0; i < 1100; ++i) {
         float a = rng.range(0.0f, TWO_PI), r = rng.range(0.15f, 1.15f);
         vec3 v(std::cos(a) * r, rng.range(3.4f, 4.3f), std::sin(a) * r);
         drop(c + vec3(0, 4.52f, 0), v, (v.y + std::sqrt(v.y * v.y + 2.0f * G * 1.66f)) / G);
     }
-    // the bowl overflows: thin curtains fall into the basin
-    for (int j = 0; j < 20; ++j) {
-        float a = TWO_PI * (j + 0.5f) / 20.0f;
-        for (int i = 0; i < 60; ++i) {
-            float b1 = a + rng.range(-0.05f, 0.05f);
-            vec3 out(std::cos(b1), 0.0f, std::sin(b1));
-            drop(c + out * 1.74f + vec3(0, 2.88f, 0), out * rng.range(0.40f, 0.55f) + vec3(0, 0.05f, 0), std::sqrt(2.0f * 2.33f / G));
+    // drops that separate from the falling water, and splashes where it lands
+    for (int i = 0; i < 900; ++i) {
+        float a = rng.range(0.0f, TWO_PI);
+        vec3 out(std::cos(a), 0.0f, std::sin(a));
+        if (i < 400) {
+            drop(c + out * 1.80f + vec3(0, 2.88f, 0), out * rng.range(0.42f, 0.62f) + vec3(0, 0.05f, 0), std::sqrt(2.0f * 2.33f / G));
+        } else {
+            splash(c + out * rng.range(2.0f, 2.2f) + vec3(0, 0.55f, 0), out * 0.1f);
         }
     }
-    m_fountainMesh.upload(b);
+
+    // Sheets of water that flow over the edges of the two bowls. The profile is the path
+    // of a thrown object: r = r0 + v t,  y = y0 - g t^2 / 2.
+    Material falling(rgb(214, 232, 246), 0.80f, 0.75f, 0.60f, 60.0f, 0.0f, SurfaceType::Waterfall);
+    Material foam(rgb(240, 247, 252), 0.85f, 0.80f, 0.10f, 10.0f, 0.0f, SurfaceType::Foam);
+    const int AROUND = 72, DOWN = 14;
+    auto ring = [&](int rows, const std::function<void(int, float&, float&, vec3&, vec3&)>& profile, const Material& mat) {
+        unsigned int base = (unsigned int)sheet.vertices.size();
+        for (int j = 0; j <= rows; ++j)
+            for (int i = 0; i <= AROUND; ++i) {
+                float a = TWO_PI * i / AROUND, r = 0.0f, y = 0.0f;
+                vec3 n, q;                     // n.x = outward part of the normal
+                profile(j, r, y, n, q);
+                q.x *= a;
+                vec3 out(std::cos(a), 0.0f, std::sin(a));
+                sheet.addVertex(c + out * r + vec3(0, y, 0), out * n.x + vec3(0, n.y, 0), mat, q);
+            }
+        for (int j = 0; j < rows; ++j)
+            for (int i = 0; i < AROUND; ++i) {
+                unsigned int a = base + j * (AROUND + 1) + i, d = a + AROUND + 1;
+                sheet.addTriangle(a, a + 1, d + 1);
+                sheet.addTriangle(a, d + 1, d);
+            }
+    };
+    auto fall = [&](float r0, float y0, float y1, float v) {
+        float duration = std::sqrt(2.0f * (y0 - y1) / G);
+        ring(DOWN, [=](int j, float& r, float& y, vec3& n, vec3& q) {
+            float t = duration * j / DOWN;
+            r = r0 + v * t;
+            y = y0 - 0.5f * G * t * t;
+            n = vec3(G * t + 0.3f, v, 0.0f);   // at right angles to the direction of flight
+            q = vec3(r0, t, 0.0f);
+        }, falling);
+        float landing = r0 + v * duration, width = 0.45f;
+        ring(4, [=](int j, float& r, float& y, vec3& n, vec3& q) {
+            float d = width * (j - 2) / 2.0f;
+            r = landing + d;
+            y = y1 + 0.012f;
+            n = vec3(0.0f, 1.0f, 0.0f);
+            q = vec3(landing, d, width);
+        }, foam);
+    };
+    fall(1.79f, 2.91f, 0.55f, 0.46f);          // large bowl -> basin
+    fall(0.79f, 4.37f, 2.86f, 0.30f);          // small bowl -> large bowl
+
+    // The clear water just above each nozzle (a strip, bent into shape by the vertex
+    // shader) and a patch of foam where the jet lands.
+    Material stream(rgb(222, 236, 246), 0.80f, 0.80f, 0.60f, 60.0f, 0.0f, SurfaceType::Stream);
+    const int ROWS = 40, PATCH = 20;
+    const float PATCH_RADIUS = 0.30f;
+    for (int j = 0; j < JETS; ++j) {
+        float a = TWO_PI * j / JETS;
+        vec3 out(std::cos(a), 0.0f, std::sin(a));
+        vec3 nozzle = c + out * JET_RADIUS + vec3(0, JET_Y, 0), velocity = out * -JET_IN + vec3(0, JET_UP, 0);
+        unsigned int base = (unsigned int)sheet.vertices.size();
+        for (int i = 0; i <= ROWS; ++i)
+            for (int side = -1; side <= 1; side += 2)
+                sheet.addVertex(nozzle, vec3((float)side, jetTime * i / ROWS, 0.0f), stream, velocity);
+        for (unsigned int i = 0; i < (unsigned int)ROWS; ++i) {
+            sheet.addTriangle(base + 2 * i, base + 2 * i + 1, base + 2 * i + 3);
+            sheet.addTriangle(base + 2 * i, base + 2 * i + 3, base + 2 * i + 2);
+        }
+        base = (unsigned int)sheet.vertices.size();
+        vec3 landing = c + out * jetLanding + vec3(0, 0.562f, 0);
+        for (int ring = 0; ring <= 3; ++ring)
+            for (int i = 0; i <= PATCH; ++i) {
+                float b = TWO_PI * i / PATCH, r = PATCH_RADIUS * ring / 3.0f;
+                sheet.addVertex(landing + vec3(std::cos(b) * r, 0, std::sin(b) * r), vec3(0, 1, 0), foam,
+                                vec3(std::cos(b) * r, std::sin(b) * r, -PATCH_RADIUS));
+            }
+        for (int ring = 0; ring < 3; ++ring)
+            for (int i = 0; i < PATCH; ++i) {
+                unsigned int v0 = base + ring * (PATCH + 1) + i, v1 = v0 + PATCH + 1;
+                sheet.addTriangle(v0, v0 + 1, v1 + 1);
+                sheet.addTriangle(v0, v1 + 1, v1);
+            }
+    }
+    m_waterfallMesh.upload(sheet);
     m_fountainPos = c;
 }
 

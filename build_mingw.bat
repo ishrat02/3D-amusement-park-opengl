@@ -11,7 +11,7 @@ for /r src %%f in (*.cpp) do set SOURCES=!SOURCES! "%%f"
 
 echo [build] compiling with g++ ...
 g++ -std=gnu++14 -O2 -Wall -Isrc -DNOMINMAX -DWIN32_LEAN_AND_MEAN %SOURCES% -o build\AmusementPark.exe ^
-    -lopengl32 -lgdi32 -luser32 -static-libgcc -static-libstdc++
+    -lopengl32 -lgdi32 -luser32 -lwinmm -static-libgcc -static-libstdc++
 if errorlevel 1 (
     echo [build] FAILED
     exit /b 1

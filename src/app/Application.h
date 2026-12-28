@@ -13,6 +13,7 @@
 #include <vector>
 #include "app/GameContext.h"
 #include "core/Platform.h"
+#include "audio/AudioOutput.h"
 #include "gfx/Lighting.h"
 #include "gfx/PostProcess.h"
 #include "gfx/Renderer.h"
@@ -38,6 +39,7 @@ private:
     void updateWalkOrFly(float dt);
     void updateRideCamera();
     void handleInteractionKeys();
+    void updateSound(float dt);
     void render();
     void fillHud(HudInfo& info) const;
 
@@ -48,6 +50,7 @@ private:
     Platform      m_platform;
     Renderer      m_renderer;
     PostProcess   m_post;
+    AudioOutput   m_audio;
     TextRenderer  m_text;
     HUD           m_hud;
     RayTracer     m_rayTracer;
@@ -66,6 +69,12 @@ private:
     Ride* m_ride = nullptr;
     int   m_seat = 0;
     float m_rideYaw = 0.0f, m_ridePitch = 0.0f;
+
+    // walking: progress in steps (1 = one step), how much the view moves, footsteps so far
+    float m_stride = 0.0f, m_walkAmount = 0.0f;
+    SoundScene m_sound;
+    bool  m_muted = false, m_trainWasStopped = true;
+    vec3  m_lastEar;
 
     bool  m_paused = false, m_showHelp = true, m_showDebug = false, m_rayTracing = false;
     bool  m_hadFocus = true;

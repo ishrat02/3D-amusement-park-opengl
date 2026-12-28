@@ -41,6 +41,7 @@ int buildTable(ConfigEntry* t) {
     ENTRY("GLASS_SHININESS", glassShininess)      ENTRY("CONCRETE_SHININESS", concreteShininess)
     ENTRY("GRASS_SHININESS", grassShininess)
     ENTRY("SURFACE_DETAIL", surfaceDetail)        ENTRY("SURFACE_BUMP", surfaceBump)
+    ENTRY("SOUND_VOLUME", soundVolume)            ENTRY("CAMERA_BOB", cameraBob)
     ENTRY("GRAVITY", gravity)                     ENTRY("RIDE_RUN_TIME", rideRunTime)
     ENTRY("FERRIS_WHEEL_RADIUS", ferrisRadius)    ENTRY("FERRIS_WHEEL_CABINS", ferrisCabins)
     ENTRY("FERRIS_WHEEL_SPEED", ferrisMaxSpeed)   ENTRY("FERRIS_START_TIME", ferrisStartTime)

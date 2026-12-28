@@ -89,10 +89,9 @@ void Renderer::drawSky(const mat4& view, const mat4& proj, const vec3& camPos, c
     m_sky.setMat4("uInvViewProj", inverse(proj * view));
     m_sky.setVec3("uCameraPos", camPos);
     m_sky.setVec3("uSunDirection", L.sunDirection);
-    m_sky.setVec3("uSkyZenith", L.skyZenith);
-    m_sky.setVec3("uSkyHorizon", L.skyHorizon);
-    m_sky.setFloat("uNight", L.night);
-    m_sky.setFloat("uTime", time);
+    m_sky.setVec3("uDiscColor", L.discColor);
+    m_sky.setFloat("uMoon", L.moon);
+    uploadSky(m_sky, L);
     m_sky.setFloat("uExposure", cfg.exposure);
     glBindVertexArray(m_emptyVAO);
     glDrawArrays(GL_TRIANGLES, 0, 3);     // one full-screen triangle
@@ -120,6 +119,17 @@ void Renderer::beginScenePass(const mat4& view, const mat4& proj, const vec3& ca
 
 void Renderer::endScenePass() {
     glBindVertexArray(0);
+}
+
+// Uniforms of sky_common.glsl
+void Renderer::uploadSky(Shader& s, const FrameLighting& L) {
+    s.setVec3("uSkyZenith", L.skyZenith);
+    s.setVec3("uSkyHorizon", L.skyHorizon);
+    s.setVec3("uHaloColor", L.haloColor);
+    s.setVec3("uDuskDirection", L.duskDirection);
+    s.setFloat("uDusk", L.dusk);
+    s.setFloat("uNight", L.night);
+    s.setFloat("uTime", time);
 }
 
 void Renderer::uploadLighting(Shader& s, const FrameLighting& L, const vec3& camPos) {
@@ -155,11 +165,8 @@ void Renderer::uploadLighting(Shader& s, const FrameLighting& L, const vec3& cam
     s.setFloat("uShininessScale", cfg.shininessScale);
     s.setFloat("uSurfaceDetail", cfg.surfaceDetail);
     s.setFloat("uSurfaceBump", cfg.surfaceBump);
-    s.setFloat("uTime", time);
     s.setFloat("uWind", cfg.wind);
-    s.setVec3("uSkyZenith", L.skyZenith);      // reflections in water and glass
-    s.setVec3("uSkyHorizon", L.skyHorizon);
-    s.setFloat("uNight", L.night);
+    uploadSky(s, L);                           // reflections in water and glass
     s.setVec3("uFogColor", L.fogColor);
     s.setFloat("uFogDensity", L.fogDensity);
     s.setFloat("uEmissiveScale", L.emissiveScale);
@@ -180,6 +187,19 @@ void Renderer::draw(const Mesh& mesh, const mat4& model, const vec3& highlight) 
     mesh.draw();
     ++drawCalls;
     trianglesDrawn += mesh.indexCount() / 3;
+}
+
+void Renderer::beginTransparent() {
+    glEnable(GL_BLEND);
+    // Colour: normal blending. Alpha of the image holds the glow mask (bloom), which
+    // the water in front of a lamp only weakens.
+    glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ZERO, GL_ONE_MINUS_SRC_ALPHA);
+    glDepthMask(GL_FALSE);
+}
+
+void Renderer::endTransparent() {
+    glDepthMask(GL_TRUE);
+    glDisable(GL_BLEND);
 }
 
 bool Renderer::isVisible(const vec3& mn, const vec3& mx) const {

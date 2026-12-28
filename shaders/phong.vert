@@ -20,6 +20,7 @@ uniform mat4 uProjection;     // P : camera -> clip (perspective)
 uniform mat3 uNormalMatrix;   // (M^-1)^T for normals
 uniform mat4 uLightSpace;     // sun projection * sun view (shadow mapping)
 uniform float uShadowNormalOffset;
+uniform vec3 uViewPos;         // camera position
 
 out vec3 vWorldPos;
 out vec3 vNormal;
@@ -32,14 +33,15 @@ flat out int vSurfaceType;
 void main() {
     // wind and fountain drops move the vertex before it is transformed
     vec3 position = aPosition, normal = aNormal;
-    animateObject(position, normal, aSurface, aMaterial.w * 0.01);
+    vec4 surface = aSurface;
+    animateObject(position, normal, surface, aMaterial.w * 0.01, uViewPos);
     vec4 worldPos = uModel * vec4(position, 1.0);
     worldPos.xyz += windOffset(worldPos.xyz, int(aSurface.w + 0.5));
     vWorldPos = worldPos.xyz;
     vNormal   = normalize(uNormalMatrix * normal);
     vColor    = aColor;
     vMaterial = aMaterial;
-    vSurfaceCoords = aSurface.xyz;
+    vSurfaceCoords = surface.xyz;
     vSurfaceType   = int(aSurface.w + 0.5);
     // small offset along the normal reduces shadow acne
     vLightSpacePos = uLightSpace * vec4(worldPos.xyz + vNormal * uShadowNormalOffset, 1.0);
