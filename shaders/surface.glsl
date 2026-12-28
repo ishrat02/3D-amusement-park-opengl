@@ -225,7 +225,7 @@ void surfaceDetail(int type, vec3 q, float px, out vec3 tint, out float height, 
     } else if (type == SURF_SKIN) {
         float blotches = 0.6 * layer(q, vec3(28.0), px) + 0.4 * layer(ROTATE * q, vec3(75.0), px);
         float pores    = layer(q, vec3(900.0), px);
-        tint = 1.0 + blotches * vec3(0.03, 0.07, 0.07) + 0.04 * pores;
+        tint = 1.0 + blotches * vec3(0.015, 0.035, 0.035) + 0.02 * pores;
         height = 0.00005 * pores;
         gloss = 1.0 + 0.3 * blotches;
     } else if (type == SURF_CLOTH) {
@@ -244,8 +244,8 @@ void surfaceDetail(int type, vec3 q, float px, out vec3 tint, out float height, 
             tint *= 1.0 + 0.16 * twill + 0.15 * slub + pale * vec3(0.42, 0.36, 0.28);
             height += 0.00010 * twill + 0.00010 * slub;
         } else if (kind == CLOTH_KNIT) {
-            float ribs = sin(around * 1250.0) * resolved(0.0025, px);
-            float row  = sin(q.y * 1100.0) * resolved(0.0028, px);
+            float ribs = sin(around * 1000.0) * resolved(0.0016, px);
+            float row  = sin(q.y * 1100.0) * resolved(0.0014, px);
             tint *= 1.0 + 0.06 * ribs + 0.03 * row;
             height += 0.00022 * ribs + 0.00008 * row;
         } else {

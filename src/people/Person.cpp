@@ -30,22 +30,29 @@ Pose walkPose(float phase, float amount) {
     Pose p;
     float u = phase / TWO_PI;
     for (int side = 0; side < 2; ++side) {
-        float leg = u + 0.5f * side, other = leg + 0.5f;    // the legs move in opposite phase
+        float leg = u + 0.5f * side;                         // the legs move in opposite phase
         p.hip[side] = amount * 1.05f * gait(HIP_CURVE, leg);
         p.knee[side] = amount * gait(KNEE_CURVE, leg);
         p.ankle[side] = amount * gait(ANKLE_CURVE, leg);
-        float swing = gait(HIP_CURVE, other);                // an arm goes with the opposite leg
-        p.shoulder[side] = 0.03f + amount * (0.62f * swing - 0.12f);
-        p.elbow[side] = 0.16f + amount * (0.16f + 0.35f * maxf(0.0f, swing));
+        // An arm swings with the opposite leg like a pendulum: as far to the back as to the
+        // front. The elbow follows a moment later and bends only on the way forward.
+        float swing = -std::cos(TWO_PI * (leg - 0.03f)), late = -std::cos(TWO_PI * (leg - 0.11f));
+        p.shoulder[side] = 0.03f + amount * (0.40f * swing - 0.01f);
+        p.elbow[side] = 0.20f + amount * (0.12f + 0.24f * maxf(0.0f, late) + 0.08f * late);
+        p.armSpread[side] = 0.10f + 0.02f * amount;
+        p.armTurn[side] = 0.15f + 0.12f * amount * maxf(0.0f, swing);
+        p.palm[side] = 0.55f;
     }
     float s = std::sin(TWO_PI * u), c = std::cos(TWO_PI * u);
-    p.sway = -0.018f * amount * s;                           // the weight moves over the standing leg
-    p.pelvisRoll = 0.035f * amount * s;                      // and the other hip drops a little
-    p.chestRoll = -0.030f * amount * s;
-    p.pelvisYaw = -0.080f * amount * c;                      // hips and shoulders turn against each other
-    p.chestYaw = 0.100f * amount * c;
-    p.lean = 0.035f * amount;
-    p.armTurn = 0.25f;                                       // palms face the thighs, slightly backwards
+    p.sway = -0.022f * amount * s;                           // the weight moves over the standing leg
+    p.pelvisRoll = 0.050f * amount * s;                      // and the other hip drops a little
+    p.chestRoll = -0.055f * amount * s;
+    p.pelvisYaw = -0.100f * amount * c;                      // hips and shoulders turn against each other
+    p.chestYaw = 0.190f * amount * c;
+    p.lean = 0.045f * amount + 0.012f * amount * std::cos(2.0f * TWO_PI * u);
+    p.headYaw = -0.09f * amount * c;                         // the head keeps looking ahead
+    p.headPitch = -0.02f * amount * std::cos(2.0f * TWO_PI * (u - 0.08f));
+    p.headRoll = 0.012f * amount * s;
     p.legSpread = 0.03f - 0.025f * amount;
     return p;
 }
@@ -63,17 +70,25 @@ Pose idlePose(float time, float habit) {
     p.knee[loose] = 0.34f * std::fabs(shift);
     p.ankle[loose] = 0.14f * std::fabs(shift);
     p.legSpread = 0.065f;
-    p.lean = 0.012f + 0.010f * breath;
-    p.shoulder[0] = 0.05f + 0.015f * breath;
-    p.shoulder[1] = 0.02f + 0.015f * breath;
-    if (std::sin(habit * 3.1f) > 0.35f) {                    // some hold something in front (bag, phone)
-        int arm = side > 0.0f ? 1 : 0;
-        p.shoulder[arm] = 0.38f + 0.03f * std::sin(0.8f * time + habit);
-        p.elbow[arm] = 1.55f;
-        p.armTurn = 0.55f;
-        p.headPitch = -0.16f;
+    p.lean = 0.012f + 0.012f * breath;
+    p.chestYaw = 0.05f * std::sin(0.33f * time + habit);
+    p.shoulder[0] = 0.05f + 0.020f * breath;
+    p.shoulder[1] = 0.02f + 0.020f * breath;
+    if (std::sin(habit * 3.1f) > 0.1f) {
+        // tells something and moves the hands, with pauses
+        float talk = smoothstep(-0.2f, 0.3f, std::sin(0.37f * time + habit));
+        for (int arm = 0; arm < 2; ++arm) {
+            float beat = std::sin(2.3f * time + 1.9f * arm + habit) + 0.6f * std::sin(3.7f * time + 2.0f * habit + arm);
+            p.shoulder[arm] += talk * (0.24f + 0.07f * beat);
+            p.elbow[arm] += talk * (1.10f + 0.20f * beat);
+            p.armTurn[arm] = 0.25f + talk * (0.10f - 0.12f * beat);
+            p.palm[arm] = 0.55f - talk * 0.75f;              // open hands
+        }
+        p.headPitch = 0.05f * talk * std::sin(2.1f * time + habit);
+        p.brows = 0.0025f * talk * maxf(0.0f, std::sin(1.3f * time + habit));
     }
-    p.headYaw = 0.5f * std::sin(0.45f * time + habit) * std::sin(0.17f * time + 2.0f * habit);
+    p.headYaw = 0.45f * std::sin(0.45f * time + habit) * std::sin(0.17f * time + 2.0f * habit);
+    p.headRoll = 0.05f * std::sin(0.23f * time + 1.7f * habit);
     return p;
 }
 
@@ -84,20 +99,42 @@ Pose sittingPose() {
         p.knee[side] = 1.42f;
         p.shoulder[side] = 0.50f;
         p.elbow[side] = 0.92f;
+        p.armSpread[side] = 0.07f;
+        p.armTurn[side] = 0.45f;
+        p.palm[side] = 0.75f;
     }
-    p.armSpread = 0.07f;
-    p.armTurn = 0.45f;
     p.legSpread = 0.05f;
     return p;
 }
 
-Pose armsUpPose() {
+Pose armsUpPose(float time) {
     Pose p = sittingPose();
-    p.shoulder[0] = 2.60f; p.shoulder[1] = 2.75f;
-    p.elbow[0] = 0.35f;    p.elbow[1] = 0.22f;
-    p.armSpread = -0.16f;                                    // raised arms open to a V
-    p.armTurn = 0.0f;
+    for (int side = 0; side < 2; ++side) {
+        float wave = std::sin(7.0f * time + 2.0f * side);
+        p.shoulder[side] = 2.65f + 0.10f * wave;
+        p.elbow[side] = 0.30f + 0.14f * std::sin(7.0f * time + 2.0f * side - 0.8f);
+        p.armSpread[side] = -0.18f - 0.05f * wave;           // raised arms open to a V
+        p.armTurn[side] = 0.0f;
+        p.palm[side] = 0.0f;
+    }
+    p.brows = 0.003f;
+    p.headPitch = 0.08f;
     return p;
+}
+
+void waveHand(Pose& p, float t) {
+    if (t < 0.0f || t > WAVE_TIME) return;
+    float up = smoothstep(0.0f, 0.45f, t) * (1.0f - smoothstep(WAVE_TIME - 0.55f, WAVE_TIME, t));
+    float swing = std::sin(9.0f * (t - 0.35f)) * smoothstep(0.35f, 0.6f, t);
+    // The upper arm goes out to the side, the forearm points up and swings.
+    p.shoulder[1] = lerpf(p.shoulder[1], 0.25f, up);
+    p.armSpread[1] = lerpf(p.armSpread[1], 0.95f, up);
+    p.armTurn[1] = lerpf(p.armTurn[1], -1.25f, up);
+    p.elbow[1] = lerpf(p.elbow[1], 1.95f + 0.28f * swing, up);
+    p.palm[1] = lerpf(p.palm[1], 1.35f, up);                 // the palm shows to the front
+    p.chestRoll += 0.04f * up;
+    p.headRoll -= 0.07f * up;
+    p.brows += 0.0035f * up;
 }
 
 // A pose consists of floats only, so two poses can be blended angle by angle.
@@ -113,34 +150,39 @@ Pose mix(const Pose& a, const Pose& b, float t) {
 
 // --------------------------------------------------------------- hierarchy --
 namespace skeleton {
-void boneMatrices(const Pose& p, mat4 out[BONE_COUNT]) {
+void boneMatrices(const Pose& p, float headSize, mat4 out[BONE_COUNT]) {
     mat4 pelvis = translate(p.sway, 0.0f, 0.0f) * rotateY(p.pelvisYaw) * rotateZ(p.pelvisRoll);
     mat4 chest = pelvis * translate(0.0f, WAIST_Y, 0.0f) * rotateY(p.chestYaw) * rotateZ(p.chestRoll) * rotateX(-p.lean)
                * translate(0.0f, -WAIST_Y, 0.0f);
     out[PELVIS] = pelvis;
     out[CHEST] = chest;
-    out[HEAD] = chest * translate(0.0f, NECK_Y, 0.0f) * rotateY(p.headYaw) * rotateX(p.headPitch + 0.7f * p.lean);
+    out[HEAD] = chest * translate(0.0f, NECK_Y, 0.0f) * rotateY(p.headYaw) * rotateX(p.headPitch + 0.7f * p.lean) * rotateZ(p.headRoll);
+    mat4 face = out[HEAD] * scale(headSize) * translate(0.0f, EYE_Y, EYE_Z) * scale(1.0f / headSize);
     // turns the legs back so that the feet stay on the ground when the hips move sideways
     float upright = -p.pelvisRoll - p.sway / (THIGH + SHIN + ANKLE);
     for (int side = 0; side < 2; ++side) {
         float s = side == 0 ? -1.0f : 1.0f;
-        mat4 shoulder = chest * translate(s * SHOULDER_X, SHOULDER_Y, 0.0f) * rotateZ(s * p.armSpread) * rotateX(p.shoulder[side]);
+        mat4 shoulder = chest * translate(s * SHOULDER_X, SHOULDER_Y, 0.0f) * rotateZ(s * p.armSpread[side]) * rotateX(p.shoulder[side]);
         out[UPPER_ARM_L + side] = shoulder;
-        out[FOREARM_L + side] = shoulder * translate(0.0f, -UPPER_ARM, 0.0f) * rotateY(s * p.armTurn) * rotateX(p.elbow[side]);
+        out[FOREARM_L + side] = shoulder * translate(0.0f, -UPPER_ARM, 0.0f) * rotateY(s * p.armTurn[side]) * rotateX(p.elbow[side]) * rotateY(s * p.palm[side]);
+        out[EYE_L + side] = face * translate(s * EYE_X * headSize, 0.0f, 0.0f) * rotateY(p.eyeYaw) * rotateX(p.eyePitch);
         mat4 hip = pelvis * translate(s * HIP_X, 0.0f, 0.0f) * rotateY(-p.pelvisYaw) * rotateZ(upright + s * p.legSpread) * rotateX(p.hip[side]);
         mat4 knee = hip * translate(0.0f, -THIGH, 0.0f) * rotateX(-p.knee[side]);
         out[THIGH_L + side] = hip;
         out[SHIN_L + side] = knee;
         out[FOOT_L + side] = knee * translate(0.0f, -SHIN, 0.0f) * rotateX(p.ankle[side]);
     }
+    out[EYELIDS] = face * rotateX(-1.08f * p.blink);         // both upper lids turn around the line through the eyes
+    out[EYEBROWS] = out[HEAD] * translate(0.0f, p.brows, 0.0f);
     out[SKIRT] = pelvis * rotateX(0.5f * (p.hip[0] + p.hip[1]));
 }
 
-void restMatrices(mat4 out[BONE_COUNT]) {
+void restMatrices(float headSize, mat4 out[BONE_COUNT]) {
     Pose rest;
-    rest.armSpread = REST_ARM;
+    rest.armSpread[0] = rest.armSpread[1] = REST_ARM;
+    rest.palm[0] = rest.palm[1] = 0.0f;
     rest.legSpread = REST_LEG;
-    boneMatrices(rest, out);
+    boneMatrices(rest, headSize, out);
 }
 }
 
@@ -169,18 +211,20 @@ vec4 quaternionOf(const mat4& M) {
 
 // Bone transformations "modelled pose -> current pose" as dual quaternions:
 //   real = rotation q,   dual = 1/2 (translation, 0) * q
-void PosedBones::set(const Pose& pose) {
-    static mat4 inverseRest[BONE_COUNT];
+void PosedBones::set(const Pose& pose, bool child) {
+    static mat4 inverseRest[2][BONE_COUNT];                 // adults, children
     static bool ready = false;
     if (!ready) {
-        restMatrices(inverseRest);
-        for (int i = 0; i < BONE_COUNT; ++i) inverseRest[i] = inverse(inverseRest[i]);
+        for (int k = 0; k < 2; ++k) {
+            restMatrices(k ? CHILD_HEAD_SIZE : HEAD_SIZE, inverseRest[k]);
+            for (int i = 0; i < BONE_COUNT; ++i) inverseRest[k][i] = inverse(inverseRest[k][i]);
+        }
         ready = true;
     }
     mat4 now[BONE_COUNT];
-    boneMatrices(pose, now);
+    boneMatrices(pose, child ? CHILD_HEAD_SIZE : HEAD_SIZE, now);
     for (int i = 0; i < BONE_COUNT; ++i) {
-        mat4 M = now[i] * inverseRest[i];
+        mat4 M = now[i] * inverseRest[child ? 1 : 0][i];
         vec4 q = quaternionOf(M);
         vec3 t = M.translation(), v = q.xyz();
         bone[2 * i] = q;

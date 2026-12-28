@@ -22,28 +22,28 @@ void Crowd::buildModels() {
     const vec3 skin[5] = {rgb(222, 180, 156), rgb(204, 158, 128), rgb(172, 125, 96), rgb(130, 90, 68), rgb(92, 64, 50)};
     const vec3 black = rgb(30, 25, 23), brown = rgb(74, 48, 32), chestnut = rgb(104, 62, 38), blond = rgb(188, 150, 92), gray = rgb(158, 156, 152);
     const vec3 jeans = rgb(58, 76, 108), darkJeans = rgb(38, 46, 66), charcoal = rgb(52, 53, 58), khaki = rgb(150, 132, 102), olive = rgb(86, 90, 64);
-    const vec3 white = rgb(222, 221, 216), tan = rgb(128, 88, 58), dark = rgb(40, 38, 40);
+    const vec3 tan = rgb(128, 88, 58), dark = rgb(40, 38, 40);
     const float TEE = 0.17f, HALF = 0.24f, LONG = 0.505f;
     const PersonStyle styles[] = {
         // skin    hair      shirt               trousers/skirt      shoes  hair style   bottom      sleeve female build  cap    glasses backpack beard child  shirt cloth, bottom cloth
-        {skin[0], brown,    rgb(150, 54, 50),   jeans,              white, P::Short,    P::Trousers, TEE,  false, 0.30f, false, false, false, false, false, P::Plain, P::Denim},
+        {skin[0], brown,    rgb(150, 54, 50),   jeans,              rgb(186, 48, 44), P::Short,    P::Trousers, TEE,  false, 0.30f, false, false, false, false, false, P::Plain, P::Denim},
         {skin[1], black,    rgb(228, 224, 214), rgb(136, 58, 78),   tan,   P::Long,     P::Skirt,    TEE,  true,  0.15f, false, false, false, false, false, P::Stripes, P::Plain},
         {skin[2], black,    rgb(66, 108, 88),   khaki,              tan,   P::Short,    P::Trousers, LONG, false, 0.45f, false, false, false, true,  false, P::Checks, P::Plain},
-        {skin[0], blond,    rgb(122, 156, 184), darkJeans,          white, P::Ponytail, P::Trousers, TEE,  true,  0.10f, false, false, true,  false, false, P::Plain, P::Denim},
-        {skin[4], black,    rgb(206, 162, 74),  charcoal,           white, P::Curly,    P::Trousers, TEE,  false, 0.25f, false, false, false, false, false, P::Plain, P::Plain},
-        {skin[1], black,    rgb(70, 74, 88),    olive,              white, P::Short,    P::Shorts,   HALF, false, 0.55f, true,  false, true,  false, false, P::Plain, P::Plain},
+        {skin[0], blond,    rgb(122, 156, 184), darkJeans,          rgb(60, 92, 146), P::Ponytail, P::Trousers, TEE,  true,  0.10f, false, false, true,  false, false, P::Plain, P::Denim},
+        {skin[4], black,    rgb(206, 162, 74),  charcoal,           rgb(200, 84, 48), P::Curly,    P::Trousers, TEE,  false, 0.25f, false, false, false, false, false, P::Plain, P::Plain},
+        {skin[1], black,    rgb(70, 74, 88),    olive,              rgb(74, 82, 92), P::Short,    P::Shorts,   HALF, false, 0.55f, true,  false, true,  false, false, P::Plain, P::Plain},
         {skin[3], black,    rgb(184, 104, 72),  darkJeans,          tan,   P::Bun,      P::Trousers, LONG, true,  0.35f, false, false, false, false, false, P::Knit, P::Denim},
         {skin[0], gray,     rgb(134, 146, 134), khaki,              tan,   P::Thin,     P::Trousers, LONG, false, 0.95f, false, true,  false, false, false, P::Knit, P::Plain},
-        {skin[4], black,    rgb(116, 78, 128),  jeans,              white, P::Curly,    P::Trousers, TEE,  true,  0.30f, false, false, false, false, false, P::Stripes, P::Denim},
+        {skin[4], black,    rgb(116, 78, 128),  jeans,              rgb(150, 60, 110), P::Curly,    P::Trousers, TEE,  true,  0.30f, false, false, false, false, false, P::Stripes, P::Denim},
         {skin[2], black,    rgb(58, 88, 132),   charcoal,           dark,  P::Short,    P::Trousers, TEE,  false, 0.10f, false, true,  false, false, false, P::Plain, P::Plain},
-        {skin[0], chestnut, rgb(202, 140, 144), rgb(78, 92, 88),    white, P::Long,     P::Skirt,    LONG, true,  0.25f, false, false, false, false, false, P::Knit, P::Plain},
+        {skin[0], chestnut, rgb(202, 140, 144), rgb(78, 92, 88),    rgb(120, 70, 74), P::Long,     P::Skirt,    LONG, true,  0.25f, false, false, false, false, false, P::Knit, P::Plain},
         {skin[1], brown,    rgb(216, 214, 206), jeans,              dark,  P::Short,    P::Trousers, LONG, false, 0.20f, false, false, true,  true,  false, P::Checks, P::Denim},
-        {skin[2], black,    rgb(48, 116, 118),  khaki,              white, P::Ponytail, P::Shorts,   TEE,  true,  0.20f, false, true,  false, false, false, P::Plain, P::Plain},
+        {skin[2], black,    rgb(48, 116, 118),  khaki,              rgb(226, 120, 104), P::Ponytail, P::Shorts,   TEE,  true,  0.20f, false, true,  false, false, false, P::Plain, P::Plain},
         // children
-        {skin[0], blond,    rgb(196, 78, 62),   jeans,              white, P::Short,    P::Shorts,   HALF, false, 0.10f, false, false, false, false, true, P::Stripes, P::Denim},
-        {skin[1], black,    rgb(224, 184, 82),  rgb(92, 74, 126),   white, P::Ponytail, P::Skirt,    TEE,  true,  0.10f, false, false, false, false, true, P::Plain, P::Plain},
-        {skin[3], black,    rgb(84, 142, 186),  olive,              white, P::Curly,    P::Trousers, TEE,  false, 0.10f, false, false, false, false, true, P::Plain, P::Plain},
-        {skin[2], brown,    rgb(110, 162, 104), darkJeans,          white, P::Long,     P::Trousers, LONG, true,  0.10f, false, false, false, false, true, P::Knit, P::Denim},
+        {skin[0], blond,    rgb(196, 78, 62),   jeans,              rgb(52, 96, 170), P::Short,    P::Shorts,   HALF, false, 0.10f, false, false, false, false, true, P::Stripes, P::Denim},
+        {skin[1], black,    rgb(224, 184, 82),  rgb(92, 74, 126),   rgb(214, 92, 128), P::Ponytail, P::Skirt,    TEE,  true,  0.10f, false, false, false, false, true, P::Plain, P::Plain},
+        {skin[3], black,    rgb(84, 142, 186),  olive,              rgb(204, 74, 44), P::Curly,    P::Trousers, TEE,  false, 0.10f, false, false, false, false, true, P::Plain, P::Plain},
+        {skin[2], brown,    rgb(110, 162, 104), darkJeans,          rgb(92, 150, 128), P::Long,     P::Trousers, LONG, true,  0.10f, false, false, false, false, true, P::Knit, P::Denim},
     };
     const int count = (int)(sizeof(styles) / sizeof(styles[0]));
     // Sculpting takes time, so the figures are computed on all processor cores.
@@ -92,13 +92,14 @@ void Crowd::addObstacle(const vec3& center, float radius) {
 
 void Crowd::addSitting(const mat4& eye) {
     if (m_models.empty()) buildModels();
-    Fixed f = {eye * translate(0.0f, -PersonModel::HIP_TO_EYE, 0.05f), eye.translation(), nextModel(), true, m_rng.range(0.0f, 10.0f), PosedBones()};
+    Fixed f = {eye * translate(0.0f, -PersonModel::HIP_TO_EYE, 0.05f), eye.translation(), nextModel(), true, m_rng.range(0.0f, 10.0f), PosedBones(), Attention(), 0.0f};
+    f.yaw = yawOf(transformVector(eye, vec3(0.0f, 0.0f, -1.0f)));
     m_fixed.push_back(f);
 }
 
 void Crowd::addStanding(const vec3& pos, float yaw) {
     if (m_models.empty()) buildModels();
-    Fixed f = {translate(pos) * rotateY(yaw), pos, nextModel(), false, m_rng.range(0.0f, 10.0f), PosedBones()};
+    Fixed f = {translate(pos) * rotateY(yaw), pos, nextModel(), false, m_rng.range(0.0f, 10.0f), PosedBones(), Attention(), yaw};
     m_fixed.push_back(f);
 }
 
@@ -236,29 +237,74 @@ void Crowd::update(float dt, const vec3& playerPos) {
         w.amount = expApproach(w.amount, smoothstep01(clampf(v / 0.7f, 0.0f, 1.0f)), 8.0f, dt);
         w.phase = wrapf(w.phase + TWO_PI * v * dt / (PersonModel::STRIDE * w.size), TWO_PI);
     }
-    updatePoses();
+    updatePoses(dt);
 }
 
-void Crowd::updatePoses() {
+// Adds blinking and eye movements to a pose. Somebody who comes close to the player looks
+// at them - first the eyes, then the head follows - and may raise a hand to say hello.
+void Crowd::bringToLife(Pose& p, Attention& a, const vec3& eye, float bodyYaw, float habit, bool canWave, float dt) const {
+    vec3 d = m_viewer - eye;
+    float dist = length(d), flat = std::sqrt(d.x * d.x + d.z * d.z);
+    float yaw = wrapAngle(yawOf(d) - bodyYaw), pitch = std::atan2(d.y, maxf(flat, 0.3f));
+    bool sees = !m_ctx.playerIsRiding && dist < (a.interest > 0.5f ? 6.0f : 4.8f) && std::fabs(yaw) < 1.35f;
+    // nobody stares: the glance goes away from time to time
+    float glance = std::sin(0.55f * m_time + 5.0f * habit) > -0.45f ? 1.0f : 0.0f;
+    a.interest = expApproach(a.interest, sees ? glance : 0.0f, 4.0f, dt);
+
+    // eyes jump from one point to the next and rest there
+    float step = std::floor(0.8f * m_time + habit), seed = step * 12.9898f + habit * 78.233f;
+    float jumpX = 0.26f * std::sin(seed * 3.1f), jumpY = 0.09f * std::sin(seed * 5.7f);
+    float goalYaw = lerpf(p.headYaw + jumpX, clampf(yaw, -1.2f, 1.2f), a.interest);
+    float goalPitch = lerpf(p.headPitch + jumpY, clampf(pitch, -0.5f, 0.5f), a.interest);
+    a.yaw = expApproach(a.yaw, lerpf(p.headYaw, 0.75f * goalYaw, a.interest), 4.5f, dt);
+    a.pitch = expApproach(a.pitch, lerpf(p.headPitch, 0.65f * goalPitch, a.interest), 4.5f, dt);
+    a.eyeYaw = expApproach(a.eyeYaw, clampf(goalYaw - a.yaw, -0.50f, 0.50f), 22.0f, dt);
+    a.eyePitch = expApproach(a.eyePitch, clampf(goalPitch - a.pitch, -0.30f, 0.30f), 22.0f, dt);
+    p.headYaw = a.yaw;
+    p.headPitch = a.pitch;
+    p.eyeYaw = a.eyeYaw;
+    p.eyePitch = a.eyePitch;
+    p.brows += 0.0020f * a.interest;
+
+    // one blink every three to five seconds, lids follow the eyes when they look down
+    float period = 3.0f + 2.0f * std::fabs(std::sin(habit * 4.7f)), t = wrapf(m_time + habit * 7.0f, period);
+    p.blink = clampf((t < 0.20f ? std::sin(PI * t / 0.20f) : 0.0f) + 0.10f - 0.55f * minf(0.0f, a.eyePitch), 0.0f, 1.0f);
+
+    a.pause -= dt;
+    if (canWave && a.wave < 0.0f && a.pause <= 0.0f && a.interest > 0.8f && dist < 4.2f) {
+        a.wave = 0.0f;
+        a.pause = 25.0f + 6.0f * std::sin(m_time);
+    }
+    if (a.wave >= 0.0f) {
+        waveHand(p, a.wave);
+        a.wave = a.wave > WAVE_TIME ? -1.0f : a.wave + dt;
+    }
+}
+
+void Crowd::updatePoses(float dt) {
     for (size_t i = 0; i < m_walkers.size(); ++i) {
         Walker& w = m_walkers[i];
         if (distance(w.pos, m_viewer) > DRAW_DISTANCE) continue;
         Pose p = walkPose(w.phase, w.amount);
         if (w.amount < 0.98f) p = mix(idlePose(m_time, w.gaze), p, w.amount);
-        else p.headYaw = 0.45f * std::sin(0.45f * m_time + w.gaze) * std::sin(0.17f * m_time + 2.0f * w.gaze);
-        w.bones.set(p);
+        else p.headYaw += 0.40f * std::sin(0.45f * m_time + w.gaze) * std::sin(0.17f * m_time + 2.0f * w.gaze);
+        // about every third person waves
+        bringToLife(p, w.mind, w.pos + vec3(0.0f, 1.55f * w.size, 0.0f), w.yaw, w.gaze, i % 3 == 0, dt);
+        w.bones.set(p, w.model >= m_adults);
     }
     for (size_t i = 0; i < m_fixed.size(); ++i) {
         Fixed& f = m_fixed[i];
         if (distance(f.pos, m_viewer) > DRAW_DISTANCE) continue;
         Pose p = f.sitting ? sittingPose() : idlePose(m_time, f.gaze);
-        if (f.sitting) p.headYaw = 0.6f * std::sin(0.31f * m_time + f.gaze) * std::sin(0.13f * m_time + 2.0f * f.gaze);
-        f.bones.set(p);
+        if (f.sitting) {
+            p.headYaw = 0.6f * std::sin(0.31f * m_time + f.gaze) * std::sin(0.13f * m_time + 2.0f * f.gaze);
+            p.lean = 0.02f * std::sin(1.4f * m_time + f.gaze);
+        }
+        bringToLife(p, f.mind, f.pos + vec3(0.0f, f.sitting ? 0.0f : 1.55f, 0.0f), f.yaw, f.gaze, i % 2 == 0, dt);
+        f.bones.set(p, f.model >= m_adults);
     }
-    if (m_riderBones[0].hipHeight == 0.0f) {         // these never change
-        m_riderBones[0].set(sittingPose());
-        m_riderBones[1].set(armsUpPose());
-    }
+    m_riderBones[0].set(sittingPose());
+    m_riderBones[1].set(armsUpPose(m_time));
 }
 
 vec3 Crowd::resolvePlayer(const vec3& p, float radius) const {

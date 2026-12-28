@@ -381,7 +381,10 @@ one quad per grid edge with a change of sign; the normal is the gradient of d. T
 eyes, the mouth and the fingers. The 17 figures (13 adults, 4 children) are computed on all processor cores when the
 program starts (`core/Parallel.h`).
 
-**Joint hierarchy** (`src/people/Person.cpp::boneMatrices`): 14 bones, every bone hangs on its parent, e.g.
+**Proportions** follow animated films instead of anatomy: a larger head, large eyes, a small round nose and soft
+cheeks. A face that is almost but not quite real looks lifeless ("uncanny valley"), a stylised one looks friendly.
+
+**Joint hierarchy** (`src/people/Person.cpp::boneMatrices`): 18 bones (4 of them for eyes, eyelids and eyebrows), every bone hangs on its parent, e.g.
 `M_forearm = M_root · M_pelvis · M_chest · T(shoulder) · R(swing) · T(elbow) · R(bend)`.
 
 **Skinning** (`shaders/motion.glsl::skin`): every vertex follows up to four bones with weights that add up to 1,
@@ -400,6 +403,10 @@ the other and breathe (`idlePose`).
 **Steering** (`src/people/Crowd.cpp`): velocity = (towards the next way point) + (separation from close
 people and from the player, slightly to one side, so that people pass each other).
 **Passengers** use `M = M_seat(t) · M_local` and inherit the whole motion of their ride.
+**Attention** (`Crowd::bringToLife`): eyes jump from point to point and rest there, lids blink every 3 to 5 seconds.
+Somebody within about 5 m looks at the player: first the eyes, then the head follows more slowly; some raise a hand
+and wave. All angles are smoothed exponentially, `x += (goal - x)(1 - e^(-k dt))`.
+
 **Hair** is a stack of 6 to 11 thin shells above the scalp. The fragment shader keeps only those points of a shell that
 belong to a strand (`hairGap` in `surface.glsl`), and the shine follows Kajiya and Kay: a strand T reflects like a
 thin cylinder, `spec = (1 - (T·H)²)^(n/2)`. Strands exist only in the closest level of detail and use a shader variant
@@ -409,7 +416,7 @@ pattern: stripes, checks, denim or knitwear.
 
 **Level of detail:** four meshes per figure (about 58 000, 13 000, 3 400 and 1 500 triangles) for distances up to 4.5, 13,
 35 and 120 m; shadows use the last two. One draw call per person; the bones are computed once per frame.
-**Demo:** look at a visitor's face, hands and knees from close by; walk towards somebody and they step aside;
+**Demo:** walk up to a visitor: they look at you, blink and may wave; walk towards somebody and they step aside;
 start the coaster and some passengers raise their arms. `VISITORS`, `RIDER_FILL` in `config.ini`.
 
 ---

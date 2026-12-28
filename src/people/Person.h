@@ -21,18 +21,22 @@
 
 class Renderer;
 
-// Joint angles in radians. Index 0 = left, 1 = right.
+// Joint angles in radians. Index 0 = left, 1 = right. Nothing but floats, see mix().
 struct Pose {
     float hip[2] = {0, 0};        // + = leg swings forward
     float knee[2] = {0, 0};       // + = shin bends backward
     float ankle[2] = {0, 0};      // + = toes up
     float shoulder[2] = {0, 0};   // + = arm swings forward
     float elbow[2] = {0, 0};      // + = forearm bends forward
-    float armSpread = 0.13f;      // arms away from the body
-    float armTurn = 0.0f;         // + = forearms turn inwards (hands meet in front)
+    float armSpread[2] = {0.13f, 0.13f};   // arms away from the body
+    float armTurn[2] = {0, 0};    // + = forearms turn inwards (hands meet in front)
+    float palm[2] = {0.55f, 0.55f};        // 0 = palms face the thighs, + = backs of the hands to the front
     float legSpread = 0.03f;      // feet apart
     float lean = 0.0f;            // + = torso leans forward
-    float headYaw = 0.0f, headPitch = 0.0f;
+    float headYaw = 0.0f, headPitch = 0.0f, headRoll = 0.0f;
+    float eyeYaw = 0.0f, eyePitch = 0.0f;  // relative to the head
+    float blink = 0.0f;           // 0 = eyes open, 1 = closed
+    float brows = 0.0f;           // + = raised (m)
     float sway = 0.0f;            // hips to the right (m); the feet stay where they are
     float pelvisYaw = 0.0f, pelvisRoll = 0.0f, chestYaw = 0.0f, chestRoll = 0.0f;
 };
@@ -43,24 +47,29 @@ Pose walkPose(float phase, float amount);
 Pose idlePose(float time, float habit);
 Pose sittingPose();
 Pose mix(const Pose& a, const Pose& b, float t);
-Pose armsUpPose();                // sitting with raised arms (coaster, pirate ship)
+Pose armsUpPose(float time);      // sitting with raised, waving arms (coaster, pirate ship)
+void waveHand(Pose& p, float t);  // raises the right arm and waves for WAVE_TIME seconds; t = time since the start
+const float WAVE_TIME = 2.6f;
 
 // ---------------------------------------------------------------- skeleton --
 namespace skeleton {
 enum Bone { PELVIS, CHEST, HEAD, UPPER_ARM_L, UPPER_ARM_R, FOREARM_L, FOREARM_R, THIGH_L, THIGH_R,
-            SHIN_L, SHIN_R, FOOT_L, FOOT_R, SKIRT, BONE_COUNT };
+            SHIN_L, SHIN_R, FOOT_L, FOOT_R, SKIRT, EYE_L, EYE_R, EYELIDS, EYEBROWS, BONE_COUNT };
 
 // Joint positions in metres (standing height about 1.72 m); origin = between the hip joints
 const float THIGH = 0.44f, SHIN = 0.36f, ANKLE = 0.08f;       // hip-knee, knee-ankle, ankle-ground
 const float HIP_X = 0.09f, WAIST_Y = 0.12f, NECK_Y = 0.560f;
 const float SHOULDER_X = 0.153f, SHOULDER_Y = 0.462f;
 const float UPPER_ARM = 0.27f, FOREARM = 0.25f;
+// Friendly film proportions: the head is a little larger than in reality, children's even more.
+const float HEAD_SIZE = 1.17f, CHILD_HEAD_SIZE = 1.46f;
+const float EYE_X = 0.0335f, EYE_Y = 0.1130f, EYE_Z = -0.0625f, EYE_RADIUS = 0.0215f;   // in head units
 // The mesh is modelled with the arms and legs a little apart, so that they do not melt together.
 const float REST_ARM = 0.62f, REST_LEG = 0.07f;
 
 // Matrices of all bones relative to the origin
-void boneMatrices(const Pose& pose, mat4 out[BONE_COUNT]);
-void restMatrices(mat4 out[BONE_COUNT]);
+void boneMatrices(const Pose& pose, float headSize, mat4 out[BONE_COUNT]);
+void restMatrices(float headSize, mat4 out[BONE_COUNT]);
 }
 
 // A pose prepared for the graphics card. It is computed once per frame and used for the
@@ -68,7 +77,7 @@ void restMatrices(mat4 out[BONE_COUNT]);
 struct PosedBones {
     vec4  bone[2 * skeleton::BONE_COUNT];          // dual quaternions, see Renderer::drawSkinned
     float hipHeight = 0.0f;                        // puts the lower shoe exactly on the ground
-    void set(const Pose& pose);
+    void set(const Pose& pose, bool child = false);
 };
 
 struct PersonStyle {

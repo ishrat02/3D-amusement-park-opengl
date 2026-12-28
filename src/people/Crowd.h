@@ -48,6 +48,13 @@ public:
     vec3 walkerPosition(int i) const { return m_walkers[i].pos; }
 
 private:
+    // What makes a figure look alive: blinking, glances, looking at the player, waving
+    struct Attention {
+        float yaw = 0.0f, pitch = 0.0f;                 // direction of the head, relative to the body
+        float eyeYaw = 0.0f, eyePitch = 0.0f;
+        float interest = 0.0f;                          // 0 = looks around, 1 = looks at the player
+        float wave = -1.0f, pause = 0.0f;               // time since the start of the wave, time until the next one
+    };
     struct Node { vec3 pos; float spread; std::vector<int> next; };
     struct Walker {
         vec3  pos, vel, target;
@@ -58,9 +65,10 @@ private:
         float side = 0.0f;                              // place beside the leader (m)
         int   model = 0;
         float gaze = 0.0f;                              // random phase for looking around
+        Attention mind;
         PosedBones bones;
     };
-    struct Fixed { mat4 root; vec3 pos; int model; bool sitting; float gaze; PosedBones bones; };
+    struct Fixed { mat4 root; vec3 pos; int model; bool sitting; float gaze; PosedBones bones; Attention mind; float yaw; };
     struct Rider { const Ride* ride; int seat; bool mainSeat; mat4 local; int model; bool shins, raiseArms; };
 
     void buildModels();
@@ -68,7 +76,8 @@ private:
     int  nextModel(bool child = false);
     static int detailFor(const Renderer& r, float dist);
     mat4 walkerMatrix(const Walker& w) const;
-    void updatePoses();                                 // bones of all people close enough to be seen
+    void bringToLife(Pose& p, Attention& a, const vec3& eye, float bodyYaw, float habit, bool canWave, float dt) const;
+    void updatePoses(float dt);                         // bones of all people close enough to be seen
 
     const GameContext& m_ctx;
     std::vector<std::unique_ptr<PersonModel> > m_models;

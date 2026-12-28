@@ -52,15 +52,15 @@ public:
         fem = style.female ? 1.0f : 0.0f;
         fat = style.build;
         kid = style.child ? 1.0f : 0.0f;
-        thick = (1.0f - 0.10f * fem) * (0.94f + 0.16f * fat);      // thickness of the limbs
-        skin = Material(style.skin, 0.40f, 0.72f, 0.07f, 12.0f, 0.0f, SurfaceType::Skin);
+        thick = (1.0f - 0.10f * fem) * (0.86f + 0.20f * fat);      // thickness of the limbs
+        skin = Material(style.skin, 0.47f, 0.68f, 0.06f, 10.0f, 0.0f, SurfaceType::Skin);
         // emissive channel of hair: 0 = scalp, up to 1 = tips; negative = closed surface seen from afar
         hair = Material(style.hairColor, 0.42f, 0.80f, 0.02f, 10.0f, lod == 0 ? 0.0f : -0.55f, SurfaceType::Hair);
         shirt = cloth(style.shirt, (float)style.shirtCloth);
         bottom = cloth(style.bottomColor, (float)style.bottomCloth);
         shoe = Material(style.shoes, 0.36f, 0.85f, 0.18f, 14.0f);
         sole = Material(rgb(214, 210, 202), 0.36f, 0.85f, 0.10f, 10.0f);
-        restMatrices(rest);
+        restMatrices(st.child ? CHILD_HEAD_SIZE : HEAD_SIZE, rest);
     }
 
     void buildAll() {
@@ -201,16 +201,16 @@ private:
         d = smoothUnion(d, sphere(q, vec3(0.070f, -0.040f, 0.045f), 0.080f + 0.006f * fem), 0.05f);
         d = smoothUnion(d, ellipsoid(p, vec3(0, 0.17f, -0.022f * fat), vec3(0.134f - 0.016f * fem + 0.030f * fat, 0.150f, 0.090f + 0.040f * fat)), 0.07f);
         d = smoothUnion(d, ellipsoid(p, vec3(0, 0.335f, 0.008f), vec3(0.138f - 0.014f * fem + 0.016f * fat, 0.170f, 0.094f + 0.014f * fat)), 0.06f);
-        float shoulder = SHOULDER_X - 0.014f * fem - 0.022f * kid;
-        d = smoothUnion(d, limb(q, vec3(0.0f, 0.455f, 0.012f), vec3(shoulder - 0.03f, 0.448f, 0.004f), 0.066f, 0.042f), 0.05f);
-        d = smoothUnion(d, limb(q, vec3(0.0f, 0.560f, 0.022f), vec3(shoulder - 0.02f, 0.472f, 0.010f), 0.036f, 0.032f), 0.045f);
+        float shoulder = SHOULDER_X - 0.016f * fem - 0.024f * kid;
+        d = smoothUnion(d, limb(q, vec3(0.0f, 0.455f, 0.012f), vec3(shoulder - 0.034f, 0.440f, 0.004f), 0.064f, 0.040f), 0.05f);
+        d = smoothUnion(d, limb(q, vec3(0.0f, 0.552f, 0.020f), vec3(shoulder - 0.02f, 0.460f, 0.010f), 0.034f, 0.031f), 0.05f);
         if (st.female && !st.child) d = smoothUnion(d, sphere(q, vec3(0.060f, 0.330f, -0.062f), 0.043f), 0.055f);
-        else if (!st.child) d = smoothUnion(d, ellipsoid(q, vec3(0.060f, 0.385f, -0.058f), vec3(0.080f, 0.060f, 0.032f)), 0.06f);
+        else if (!st.child) d = smoothUnion(d, ellipsoid(q, vec3(0.050f, 0.390f, -0.046f), vec3(0.085f, 0.075f, 0.030f)), 0.07f);
         return d;
     }
 
     float armBody(const vec3& a) const {                            // a in arm space
-        float d = sphere(a, vec3(-0.010f - 0.010f * fem, -0.014f, 0.0f), 0.045f * thick);                                    // deltoid
+        float d = sphere(a, vec3(-0.010f - 0.010f * fem, -0.014f, 0.0f), 0.042f * thick);                                    // deltoid
         d = smoothUnion(d, limb(a, vec3(0), vec3(0, -UPPER_ARM, 0), 0.039f * thick, 0.033f * thick), 0.03f);
         d = smoothUnion(d, ellipsoid(a, vec3(0, -0.13f, -0.012f), vec3(0.034f, 0.080f, 0.036f) * thick), 0.02f);
         d = smoothUnion(d, limb(a, vec3(0, -UPPER_ARM, 0), vec3(0, -UPPER_ARM - FOREARM, 0), 0.036f * thick, 0.0225f), 0.02f);
@@ -252,7 +252,7 @@ private:
 
     // ---- clothes ----
     float shirtBody(const vec3& p) const {
-        const float loose = 0.012f + 0.004f * kid;
+        const float loose = 0.014f + 0.004f * kid;
         float body = torso(p) - loose;
         // below the chest the cloth hangs down and does not follow the waist
         float drop = st.bottom == PersonStyle::Skirt ? 0.0f : saturate((0.25f - p.y) / 0.30f);   // tucked into a skirt
@@ -260,7 +260,7 @@ private:
         float tube = (std::sqrt((p.x * p.x) / (w * w) + (p.z * p.z) / (depth * depth)) - 1.0f) * depth;
         body = smoothUnion(body, tube + 0.45f * maxf(0.0f, p.y - 0.17f), 0.06f);
         vec3 a = armSpace(p);
-        float arm = armBody(a) - loose - 0.011f * smoothstep(0.02f, 0.20f, -a.y) * (st.sleeve < 0.3f ? 1.0f : 0.35f);
+        float arm = armBody(a) - loose - 0.019f * smoothstep(0.02f, 0.20f, -a.y) * (st.sleeve < 0.3f ? 1.0f : 0.35f);
         arm = smoothBoth(arm, -a.y - st.sleeve, 0.010f);
         return smoothUnion(body, arm, 0.035f);
     }
@@ -269,7 +269,7 @@ private:
         const float sleeve = st.sleeve, hem = st.bottom == PersonStyle::Skirt ? 0.03f : -0.055f;
         auto d = [&](const vec3& p) {
             float all = shirtBody(p);
-            if (std::fabs(all) > 0.05f) return all;
+            if (all > 0.05f) return all;
             vec3 a = armSpace(p);
             // folds: at the armpits, across the belly and above the hem
             float folds = noise3(vec3(p.x * 17.0f + 2.0f, p.y * 24.0f + p.x * 11.0f, p.z * 19.0f)) * (0.4f + 0.7f * side01(0.30f, 0.02f, p.y))
@@ -295,7 +295,7 @@ private:
             if (p.y < 0.42f || r > COLLAR + 0.005f || r < 0.02f) continue;
             p.x *= (COLLAR - 0.004f) / r;
             p.z = 0.010f + (p.z - 0.010f) * (COLLAR - 0.004f) / r;
-            p.y = clothHeight(p.x, p.z);
+            p.y = clothHeight(p.x, p.z) - 0.005f;                    // hidden by the collar
         }
         for (size_t i = first; i < o.mesh.vertices.size(); ++i) {     // stripes run around the sleeves
             vec3 p = o.mesh.vertices[i].position;
@@ -353,7 +353,7 @@ private:
 
     void trousersPart() {
         const bool shorts = st.bottom == PersonStyle::Shorts;
-        const float length = shorts ? 0.47f : THIGH + SHIN + 0.030f;
+        const float length = shorts ? 0.41f : THIGH + SHIN + 0.030f;
         auto d = [&](const vec3& p) {
             vec3 l = legSpace(p);
             float hips = p.y > -0.20f ? maxf(smoothUnion(torso(p) - 0.005f, ellipsoid(p, vec3(0, -0.035f, -0.004f), vec3(0.095f, 0.085f, 0.098f)), 0.03f), p.y - 0.085f) : 1.0f;
@@ -389,6 +389,7 @@ private:
         };
         float xz = pick(0.018f, 0.032f, 0.050f);
         unsigned int first = (unsigned int)o.mesh.indices.size();
+        const size_t firstVertex = o.mesh.vertices.size();
         part(Axis(-0.31f).to(0.31f, xz), Axis(-0.50f).to(0.13f, pick(0.026f, 0.05f, 0.08f)), Axis(-0.29f).to(0.29f, xz), d,
              [&](const vec3&) { return bottom; },
              [&](const vec3& p) {
@@ -408,6 +409,7 @@ private:
             if (flat < 3) for (int k = 0; k < 3; ++k) keep.push_back(o.mesh.indices[i + k]);
         }
         o.mesh.indices.swap(keep);
+        straightenHem(firstVertex, 0.018f, [](const vec3& p) { return vec3(0.0f, -0.46f - p.y, 0.0f); });
     }
 
     void backpackPart() {
@@ -432,8 +434,8 @@ private:
         strap.color = bag.color * 0.80f;
         for (int side = -1; side <= 1; side += 2)
             sheet((int)pick(30, 18, 10), 6, [&](float u, float v) {
-                float angle = radians(lerpf(-62.0f, 215.0f, u)), across = (2.0f * v - 1.0f) * (float)side;
-                float x = 0.094f + 0.018f * smoothstep(0.38f, 0.18f, 0.40f + 0.25f * std::sin(angle)) + across * width;
+                float angle = radians(lerpf(-34.0f, 215.0f, u)), across = (2.0f * v - 1.0f) * (float)side;
+                float x = 0.094f + 0.036f * smoothstep(0.42f, 0.26f, 0.40f + 0.25f * std::sin(angle)) + across * width;
                 auto at = [&](float r) { return vec3(side * x, 0.40f + r * std::sin(angle), 0.010f - r * std::cos(angle)); };
                 float outside = 0.34f, inside;                       // from outside onto the cloth
                 while (outside > 0.02f && shirtBody(at(outside)) > 0.0f) outside -= 0.012f;
@@ -450,13 +452,13 @@ private:
     // ---- skin ----
     void neckPart() {
         auto d = [&](const vec3& p) {
-            float neck = limb(p, vec3(0, 0.47f, 0.020f), vec3(0, 0.65f, 0.008f), 0.053f - 0.007f * fem - 0.006f * kid + 0.006f * fat, 0.050f - 0.007f * fem - 0.006f * kid + 0.006f * fat);
+            float neck = limb(p, vec3(0, 0.47f, 0.020f), vec3(0, 0.65f, 0.019f), 0.049f - 0.006f * fem - 0.006f * kid + 0.007f * fat, 0.047f - 0.006f * fem - 0.006f * kid + 0.007f * fat);
             float all = smoothUnion(torso(p), neck, 0.035f);
             // tendons and collar bones
             vec3 q(std::fabs(p.x), p.y, p.z);
             all = smoothUnion(all, limb(q, vec3(0.012f, 0.512f, -0.050f), vec3(0.055f, 0.516f, -0.036f), 0.004f, 0.003f), 0.014f);
             // under the collar the skin stays below the cloth
-            if (neckDistance(p) > COLLAR + 0.006f) all = maxf(all, shirtBody(p) + 0.006f);
+            if (neckDistance(p) > COLLAR + 0.013f) all = maxf(all, shirtBody(p) + 0.006f);
             return maxf(all, maxf(std::sqrt(p.x * p.x + p.z * p.z) - 0.085f, maxf(0.46f - p.y, p.y - 0.655f)));
         };
         float s = pick(0.0105f, 0.021f, 0.035f);
@@ -470,13 +472,13 @@ private:
             vec3 h(a.x, a.y + wrist, a.z);                           // origin = wrist, palm faces the body (-x)
             float d = roundBox(h, vec3(0.0f, -0.052f, 0.0f), vec3(0.0135f, 0.044f, 0.040f), 0.013f);
             d = smoothUnion(d, limb(h, vec3(0, 0.02f, 0), vec3(0, -0.02f, 0), 0.022f, 0.021f), 0.025f);
-            static const float base[4] = {-0.0300f, -0.0105f, 0.0090f, 0.0275f}, length[4] = {0.068f, 0.076f, 0.071f, 0.055f};
+            static const float base[4] = {-0.0275f, -0.0095f, 0.0085f, 0.0255f}, length[4] = {0.066f, 0.072f, 0.068f, 0.054f};
             for (int i = 0; i < 4; ++i) {                            // relaxed fingers, slightly bent
                 vec3 k(0.001f, -0.088f + 0.004f * std::fabs(i - 1.0f), base[i]);
-                vec3 m = k + vec3(-0.010f - 0.002f * i, -0.52f * length[i], 0.0f), t = m + vec3(-0.021f - 0.002f * i, -0.40f * length[i], 0.0f);
-                d = smoothUnion(d, minf(limb(h, k, m, 0.0092f, 0.0083f), limb(h, m, t, 0.0083f, 0.0070f)), 0.005f);
+                vec3 m = k + vec3(-0.017f - 0.003f * i, -0.46f * length[i], -0.05f * base[i]), t = m + vec3(-0.030f - 0.002f * i, -0.24f * length[i], -0.05f * base[i]);
+                d = smoothUnion(d, minf(limb(h, k, m, 0.0102f, 0.0092f), limb(h, m, t, 0.0092f, 0.0080f)), 0.005f);
             }
-            vec3 b(-0.004f, -0.022f, -0.030f), m(-0.016f, -0.055f, -0.055f), t(-0.022f, -0.086f, -0.060f);
+            vec3 b(-0.005f, -0.022f, -0.026f), m(-0.020f, -0.054f, -0.043f), t(-0.030f, -0.082f, -0.041f);
             d = smoothUnion(d, limb(h, b, m, 0.0150f, 0.0105f), 0.014f);
             return smoothUnion(d, limb(h, m, t, 0.0105f, 0.0080f), 0.004f);
         };
@@ -492,7 +494,7 @@ private:
     }
 
     void legSkinPart() {
-        float top = st.bottom == PersonStyle::Skirt ? 0.26f : 0.42f;
+        float top = st.bottom == PersonStyle::Skirt ? 0.26f : 0.33f;
         auto d = [&](const vec3& l) { return maxf(legBody(l), maxf(l.y + top, -THIGH - SHIN - 0.05f - l.y)); };
         float s = pick(0.013f, 0.024f, 0.036f);
         pairOfParts(Axis(-0.10f).to(0.10f, s), Axis(-0.88f).to(-top + 0.03f, pick(0.024f, 0.045f, 0.08f)), Axis(-0.09f).to(0.10f, s), d,
@@ -525,142 +527,152 @@ private:
                     [&](const vec3& p) {
                         if (p.y < -0.056f && footprint(p) > -0.004f) return sole;
                         bool laces = lod == 0 && std::fabs(p.x) < 0.017f && p.z < -0.045f && p.z > -0.105f && p.y > -0.040f && std::sin(p.z * 420.0f) > 0.1f;
+                        if (lod < 2 && p.z < -0.132f && p.y < -0.034f) return sole;      // toe cap
                         return laces ? lace : shoe;
                     },
                     [&](const vec3&) { return weights(FOOT_L, 1.0f); }, FOOT_L, vec3(0.0f));
     }
 
     // ---- head: origin = top of the neck, eyes 0.12 m above it ----
+    // The proportions follow animated films instead of anatomy: large eyes, a small round nose
+    // and soft cheeks look friendly, while an almost-real face looks lifeless.
     float eyeOpening(const vec3& q) const {                          // almond shape between the eyelids, q.x >= 0
-        const float w = 0.0148f, h = st.female || st.child ? 0.0055f : 0.0045f, R = (w * w + h * h) / (2.0f * h);
-        float x = q.x - EYE_X, y = q.y - EYE_Y + 0.0008f - 0.06f * x;
-        float upper = std::sqrt(x * x + (y + R - h) * (y + R - h)) - R, lower = std::sqrt(x * x + (y - R + h) * (y - R + h)) - R;
+        const float w = 0.0180f, up = st.female || st.child ? 0.0135f : 0.0118f, low = 0.0098f;
+        const float R = (w * w + up * up) / (2.0f * up), S = (w * w + low * low) / (2.0f * low);
+        float x = q.x - EYE_X, y = q.y - EYE_Y - 0.05f * x;
+        float upper = std::sqrt(x * x + (y + R - up) * (y + R - up)) - R, lower = std::sqrt(x * x + (y - S + low) * (y - S + low)) - S;
         return maxf(upper, lower);
     }
 
-    static constexpr float EYE_X = 0.0315f, EYE_Y = 0.118f, EYE_Z = -0.0720f, EYE_R = 0.0135f;
+    float smile(float x) const { return 0.0505f + 11.0f * x * x; }   // height of the line between the lips
 
     float face(const vec3& p) const {
         vec3 q(std::fabs(p.x), p.y, p.z);
-        float d = ellipsoid(p, vec3(0, 0.152f, 0.012f), vec3(0.0745f, 0.082f, 0.094f));                                       // skull
-        float jaw = 0.0430f - 0.0045f * fem + 0.008f * fat + 0.004f * kid;
-        d = smoothUnion(d, ellipsoid(p, vec3(0, 0.085f, -0.024f), vec3(jaw + 0.006f, 0.076f, 0.064f)), 0.040f);
-        if (d > 0.06f) return smoothUnion(d, limb(p, vec3(0, -0.02f, 0.016f), vec3(0, 0.07f, 0.020f), 0.048f, 0.046f), 0.022f);
-        d = smoothUnion(d, limb(q, vec3(0.0f, 0.026f, -0.064f), vec3(jaw - 0.004f, 0.054f, -0.006f), 0.0175f - 0.002f * fem, 0.0165f + 0.005f * fat), 0.035f);   // jaw line
-        d = smoothUnion(d, sphere(p, vec3(0, 0.0235f, -0.070f), 0.0155f - 0.002f * fem), 0.024f);                               // chin
-        d = smoothUnion(d, sphere(q, vec3(0.043f, 0.090f, -0.054f), 0.022f), 0.030f);                                           // cheek bones
-        d = smoothUnion(d, limb(q, vec3(0.010f, 0.137f, -0.081f), vec3(0.047f, 0.138f, -0.062f), 0.0110f - 0.003f * fem - 0.003f * kid, 0.010f), 0.020f);   // brows
-        d = smoothCut(d, sphere(q, vec3(EYE_X, EYE_Y - 0.001f, -0.100f), 0.0165f), 0.020f);                                     // eye sockets
+        float d = ellipsoid(p, vec3(0, 0.152f, 0.010f), vec3(0.0780f, 0.084f, 0.092f));                                       // skull
+        float jaw = 0.0565f - 0.0055f * fem + 0.007f * fat + 0.003f * kid;
+        d = smoothUnion(d, ellipsoid(p, vec3(0, 0.084f, -0.016f), vec3(jaw, 0.072f, 0.066f)), 0.045f);
+        const float neck = (0.047f - 0.006f * fem - 0.006f * kid + 0.007f * fat) / (st.child ? CHILD_HEAD_SIZE : HEAD_SIZE);      // as neckPart()
+        if (d > 0.06f) return smoothUnion(d, limb(p, vec3(0, -0.02f, 0.016f), vec3(0, 0.07f, 0.020f), neck - 0.0030f, neck), 0.022f);
+        if (!st.child) d = smoothUnion(d, limb(q, vec3(0.0f, 0.030f, -0.052f), vec3(0.040f - 0.006f * fem, 0.052f, -0.010f), 0.0185f - 0.003f * fem, 0.0170f), 0.040f);   // jaw line
+        d = smoothUnion(d, sphere(p, vec3(0, 0.0280f, -0.0630f), 0.0165f - 0.003f * fem - 0.002f * kid), 0.030f);               // chin
+        d = smoothUnion(d, sphere(q, vec3(0.0400f, 0.0760f, -0.0520f), 0.0235f + 0.002f * kid + 0.003f * fat), 0.035f);         // cheeks
+        d = smoothCut(d, sphere(q, vec3(EYE_X + 0.001f, EYE_Y, -0.1080f), 0.0270f), 0.022f);                                    // eye sockets
         // nose
-        float bridge = -0.0905f, tip = -0.1075f + 0.004f * kid + 0.002f * fem;
-        d = smoothUnion(d, limb(p, vec3(0, 0.124f, bridge + 0.006f), vec3(0, 0.0885f, tip + 0.008f), 0.0062f, 0.0088f), 0.014f);
-        d = smoothUnion(d, sphere(p, vec3(0, 0.0845f, tip + 0.0075f), 0.0092f - 0.001f * fem), 0.006f);
-        d = smoothUnion(d, sphere(q, vec3(0.0105f, 0.0815f, -0.0900f), 0.0066f), 0.007f);
-        d = smoothCut(d, sphere(q, vec3(0.0058f, 0.0735f, -0.0965f), 0.0030f), 0.004f);
-        // mouth
-        d = smoothUnion(d, ellipsoid(p, vec3(0, 0.054f, -0.066f), vec3(0.031f, 0.024f, 0.0175f)), 0.026f);
-        float smile = 5.0f * p.x * p.x;                              // corners a little higher
-        vec3 m(p.x, p.y - smile, p.z + 11.0f * p.x * p.x * -1.0f);
-        d = smoothUnion(d, limb(vec3(q.x, m.y, m.z), vec3(0.004f, 0.0582f, -0.0838f), vec3(0.021f, 0.0558f, -0.0812f), 0.0036f, 0.0012f), 0.007f);
-        d = smoothUnion(d, limb(vec3(q.x, m.y, m.z), vec3(0.0f, 0.0503f, -0.0824f), vec3(0.019f, 0.0535f, -0.0802f), 0.0044f, 0.0013f), 0.007f);
+        float size = 1.0f - 0.14f * fem - 0.22f * kid;
+        d = smoothUnion(d, limb(p, vec3(0, 0.1160f, -0.0770f), vec3(0, 0.0880f, -0.0930f), 0.0050f, 0.0085f * size), 0.018f);
+        d = smoothUnion(d, sphere(p, vec3(0, 0.0845f, -0.0955f), 0.0115f * size), 0.010f);
+        d = smoothUnion(d, sphere(q, vec3(0.0100f * size, 0.0805f, -0.0855f), 0.0072f * size), 0.009f);
+        // lips: two soft rolls above and below the line of the smile
+        vec3 m(p.x, p.y - smile(p.x) + 0.0505f, p.z - 7.0f * p.x * p.x);
+        float full = st.female ? 1.0f : 0.75f;
+        d = smoothUnion(d, ellipsoid(m, vec3(0, 0.0550f, -0.0745f), vec3(0.0190f, 0.0042f * full, 0.0068f)), 0.010f);
+        d = smoothUnion(d, ellipsoid(m, vec3(0, 0.0452f, -0.0735f), vec3(0.0160f, 0.0050f * full, 0.0070f)), 0.010f);
         // ears
-        float ear = ellipsoid(q, vec3(0.0770f, 0.108f, 0.012f), vec3(0.0085f, 0.031f, 0.0185f));
-        ear = smoothCut(ear, ellipsoid(q, vec3(0.0850f, 0.111f, 0.009f), vec3(0.0070f, 0.021f, 0.0105f)), 0.006f);
+        float ear = ellipsoid(q, vec3(0.0790f, 0.106f, 0.010f), vec3(0.0085f, 0.029f, 0.0185f));
+        ear = smoothCut(ear, ellipsoid(q, vec3(0.0870f, 0.109f, 0.006f), vec3(0.0070f, 0.019f, 0.0105f)), 0.007f);
         d = smoothUnion(d, ear, 0.008f);
-        // neck and the underside of the jaw
-        return smoothUnion(d, limb(p, vec3(0, -0.02f, 0.016f), vec3(0, 0.07f, 0.020f), 0.048f - 0.006f * fem - 0.006f * kid + 0.006f * fat, 0.046f), 0.022f);
+        return smoothUnion(d, limb(p, vec3(0, -0.02f, 0.016f), vec3(0, 0.07f, 0.020f), neck - 0.0030f, neck), 0.022f);
     }
 
     Material facePaint(const vec3& p) const {
         Material m = skin;
         vec3 q(std::fabs(p.x), p.y, p.z);
         bool front = p.z < -0.045f;
-        const vec3 rose = st.skin * vec3(1.00f, 0.80f, 0.78f);
+        const vec3 rose = st.skin * vec3(1.00f, 0.76f, 0.74f);
+        const float line = p.y - smile(p.x), dark = saturate((0.80f - st.skin.x) * 2.0f);      // dark skin needs other lips
         if (front) {
             // cheeks and nose are a little redder
-            m.color = mix(m.color, rose, 0.35f * side01(0.028f, 0.006f, length(q - vec3(0.044f, 0.080f, -0.070f))) + 0.22f * side01(0.018f, 0.004f, length(p - vec3(0, 0.084f, -0.105f))));
+            m.color = mix(m.color, rose, 0.42f * side01(0.034f, 0.006f, length(q - vec3(0.047f, 0.080f, -0.066f))) + 0.25f * side01(0.020f, 0.004f, length(p - vec3(0, 0.084f, -0.105f))));
             // lips
-            float y = p.y - 5.0f * p.x * p.x, mouth = std::sqrt((p.x * p.x) / (0.0235f * 0.0235f) + (y - 0.0545f) * (y - 0.0545f) / (0.0082f * 0.0082f));
-            float lip = side01(1.12f, 0.88f, mouth);
-            vec3 lipColor = st.female ? st.skin * vec3(0.90f, 0.71f, 0.72f) : st.skin * vec3(0.90f, 0.79f, 0.79f);
-            m.color = mix(m.color, lipColor, lip);
-            m.ks += 0.05f * lip;
-            m.color = mix(m.color, st.skin * vec3(0.35f, 0.16f, 0.15f), 0.85f * side01(0.0022f, 0.0008f, std::fabs(y - 0.0547f)) * side01(0.0245f, 0.0215f, q.x));
+            float width = 0.0215f, taper = saturate(1.0f - sqr(p.x / width));
+            float upper = line > 0.0f ? line / (0.0068f * taper + 0.0003f) : -line / (0.0084f * taper + 0.0003f);
+            float lip = side01(1.10f, 0.85f, upper) * (q.x < width ? 1.0f : 0.0f);
+            vec3 lipColor = st.female ? mix(rgb(206, 104, 104), st.skin * vec3(0.96f, 0.62f, 0.66f), dark) : st.skin * vec3(0.92f, 0.74f, 0.74f);
+            m.color = mix(m.color, lipColor, lip * (st.female ? 0.85f : 0.65f));
+            m.ks += 0.06f * lip;
+            // the smile itself, with small dimples at the ends
+            float mouth = side01(0.0019f, 0.0007f, std::fabs(line)) * side01(0.0265f, 0.0235f, q.x);
+            float dimple = side01(0.0045f, 0.0020f, length(vec3(q.x - 0.0262f, p.y - smile(0.0262f), 0.0f)));
+            m.color = mix(m.color, st.skin * vec3(0.42f, 0.22f, 0.21f), maxf(lod == 0 ? 0.0f : 0.95f * mouth, 0.18f * dimple));
             // nostrils
-            m.color = mix(m.color, st.skin * 0.30f, side01(0.0050f, 0.0025f, length(q - vec3(0.0058f, 0.0745f, -0.0965f))));
-            // eyebrows: an arc above the eye that gets thinner towards the temple
-            float t = saturate((q.x - 0.0145f) / 0.0365f);
-            float arc = 0.1370f + 0.0075f * std::sin(t * 2.4f) - 0.0035f * t;
-            float half = (st.female ? 0.0024f : 0.0036f) * (1.0f - 0.55f * t);
-            float brow = side01(half + 0.0014f, half - 0.0008f, std::fabs(p.y - arc)) * side01(0.0135f, 0.0165f, q.x) * side01(0.0535f, 0.0495f, q.x);
-            m.color = mix(m.color, st.hairColor * 0.75f, 0.85f * brow);
-            // eyelashes / rim of the lids
-            float lid = eyeOpening(q);
-            m.color = mix(m.color, rgb(38, 26, 22), side01(0.0021f, 0.0007f, lid) * (p.y > EYE_Y ? (st.female ? 1.0f : 0.75f) : 0.35f));
-            if (lod > 0 && lid < 0.0f) {                             // from afar the eyes are only painted
+            m.color = mix(m.color, st.skin * 0.50f, 0.8f * side01(0.0046f, 0.0022f, length(q - vec3(0.0068f, 0.0762f, -0.0930f))));
+            // lashes: dark rim of the lids, thicker at the outer end
+            float lid = eyeOpening(q), outer = saturate((q.x - EYE_X) / 0.018f);
+            float rim = p.y > EYE_Y ? (st.female ? 0.0026f + 0.0016f * outer : 0.0019f) : 0.0009f;
+            m.color = mix(m.color, rgb(40, 27, 23), side01(rim + 0.0009f, rim - 0.0006f, lid) * (p.y > EYE_Y ? 1.0f : 0.45f));
+            if (lod == 3 && lid < 0.002f) {                          // from afar the eyes are only painted
                 float iris = length(vec3(q.x - EYE_X, p.y - EYE_Y, 0.0f));
-                m.color = iris < 0.0068f ? rgb(48, 34, 26) : rgb(225, 220, 214);
+                m.color = iris < 0.0105f ? rgb(52, 38, 30) : rgb(228, 224, 219);
             }
         }
         if (st.beard && p.z < 0.004f) {
-            float low = side01(0.074f, 0.060f, p.y + 0.35f * maxf(0.0f, 0.045f - q.x) - 0.30f * maxf(0.0f, q.x - 0.045f)) * side01(-0.012f, 0.004f, p.y);
-            float y = p.y - 5.0f * p.x * p.x, mouth = std::sqrt((p.x * p.x) / (0.027f * 0.027f) + (y - 0.0545f) * (y - 0.0545f) / (0.0115f * 0.0115f));
-            float moustache = side01(0.0735f, 0.069f, p.y) * side01(0.031f, 0.026f, q.x);
+            float low = side01(0.070f, 0.058f, p.y + 0.35f * maxf(0.0f, 0.045f - q.x) - 0.30f * maxf(0.0f, q.x - 0.045f)) * side01(-0.012f, 0.004f, p.y);
+            float mouth = std::sqrt(sqr(p.x / 0.0245f) + sqr(line / 0.0090f));
+            float moustache = side01(0.0705f, 0.066f, p.y) * side01(0.033f, 0.027f, q.x);
             float dense = maxf(low, moustache) * side01(0.95f, 1.15f, mouth);
-            m.color = mix(m.color, st.hairColor, 0.72f * dense);
+            m.color = mix(m.color, st.hairColor, 0.80f * dense);
         }
         return m;
     }
 
     float hairShape(const vec3& p) const {
         vec3 q(std::fabs(p.x), p.y, p.z);
-        float volume = st.hair == PersonStyle::Short ? 0.005f : (st.hair == PersonStyle::Curly ? 0.017f : (st.hair == PersonStyle::Thin ? 0.0015f : 0.006f));
+        const bool tidy = st.hair == PersonStyle::Ponytail || st.hair == PersonStyle::Bun;
+        float volume = st.hair == PersonStyle::Curly ? 0.020f : (st.hair == PersonStyle::Thin ? 0.0015f : (tidy ? 0.005f : 0.008f));
+        if (st.hair == PersonStyle::Short) volume = lerpf(0.0015f, 0.008f, smoothstep(0.11f, 0.19f, p.y));      // sides are cut shorter
         if (st.cap) volume = 0.002f;
         if (lod > 0) volume += 0.45f * strandLength();             // the strands are drawn only from close by
-        float d = ellipsoid(p, vec3(0, 0.150f, 0.014f), vec3(0.0745f, 0.083f, 0.094f) + vec3(volume));
+        float d = ellipsoid(p, vec3(0, 0.152f, 0.012f), vec3(0.0780f, 0.084f, 0.093f) + vec3(volume));
         // the hair line leaves the face, the ears and the neck free
-        float faceHole = ellipsoid(p, vec3(0, 0.085f, -0.105f), vec3(0.066f + 0.004f * fem, 0.093f, 0.078f));
+        float faceHole = ellipsoid(p, vec3(0, 0.088f, -0.105f), vec3(0.069f + 0.003f * fem, 0.096f, 0.078f));
         float lowest = 0.052f + 0.55f * maxf(0.0f, 0.035f - p.z);
         if (st.hair == PersonStyle::Short) {
-            float part = 0.0055f * noise3(vec3(p.x * 60.0f + 25.0f * p.z, p.y * 45.0f, p.z * 60.0f));
-            d += part * smoothstep(0.13f, 0.20f, p.y);
-            d = smoothUnion(d, ellipsoid(p, vec3(0.012f, 0.214f, -0.050f), vec3(0.050f, 0.024f, 0.042f)), 0.03f);              // tuft above the forehead
-            d = maxf(d, lowest - p.y);
+            // swept up at the front, combed to one side
+            float sweep = 0.0030f * std::sin(95.0f * (p.x + 0.35f * p.z) + 2.0f * std::sin(30.0f * p.z)) * smoothstep(0.17f, 0.21f, p.y);
+            if (!st.cap) {
+                d = smoothUnion(d, limb(p, vec3(0.034f, 0.202f, -0.066f), vec3(-0.036f, 0.212f, -0.064f), 0.017f, 0.021f), 0.030f);
+                d = smoothUnion(d, ellipsoid(p, vec3(-0.006f, 0.222f, -0.016f), vec3(0.054f, 0.026f, 0.062f)), 0.035f);
+            }
+            d = maxf(d + sweep, lowest - p.y);
         } else if (st.hair == PersonStyle::Curly) {
-            d += 0.010f * noise3(p * 95.0f) + 0.006f * noise3(p * 170.0f + vec3(2.0f));
+            d += 0.008f * noise3(p * 80.0f) + 0.004f * noise3(p * 150.0f + vec3(2.0f));
             d = maxf(d, lowest - 0.005f - p.y);
         } else if (st.hair == PersonStyle::Thin) {
             d = maxf(d, lowest - p.y);
             faceHole = minf(faceHole, ellipsoid(p, vec3(0, 0.225f, -0.050f), vec3(0.052f, 0.060f, 0.080f)));                    // receding
         } else {
-            float strands = 0.0016f * std::sin(std::atan2(p.z, p.x) * 46.0f + 6.0f * p.y);
-            d += strands;
+            d += 0.0014f * std::sin(std::atan2(p.z, p.x) * 34.0f + 6.0f * p.y);
             d = maxf(d, lowest - 0.012f - p.y);
+            // side parting: two locks frame the forehead
+            float part = 0.022f;
+            float bang = limb(p, vec3(part - 0.004f, 0.222f, -0.056f), vec3(-0.066f, 0.150f, -0.050f), 0.013f, 0.010f);
+            bang = minf(bang, limb(p, vec3(part + 0.004f, 0.222f, -0.056f), vec3(0.074f, 0.158f, -0.036f), 0.012f, 0.009f));
+            if (!st.cap) d = smoothUnion(d, bang, 0.020f);
             if (st.hair == PersonStyle::Long) {
-                // falls behind the ears down to the shoulder blades
-                float wave = 0.006f * std::sin(p.y * 42.0f + 3.0f * p.x);
-                float fall = roundBox(vec3(p.x, p.y, p.z + wave), vec3(0, 0.020f, 0.068f - 0.10f * minf(0.0f, p.y - 0.02f) * 0.6f),
-                                      vec3(0.080f + 0.10f * maxf(0.0f, -p.y) * 0.4f, 0.165f, 0.030f), 0.028f);
-                fall += 0.0025f * std::sin(p.x * 210.0f + 5.0f * std::sin(p.y * 20.0f));
-                fall = smoothUnion(fall, limb(q, vec3(0.070f, 0.150f, 0.012f), vec3(0.079f, -0.040f, 0.040f), 0.018f, 0.014f), 0.02f);
+                // falls over the ears down to the shoulder blades, ends curl inwards
+                float wave = 0.007f * std::sin(p.y * 34.0f + 3.0f * p.x);
+                float fall = roundBox(vec3(p.x, p.y, p.z + wave), vec3(0, 0.030f, 0.066f - 0.06f * minf(0.0f, p.y - 0.02f)),
+                                      vec3(0.078f + 0.05f * saturate(0.10f - p.y), 0.150f, 0.032f), 0.031f);
+                fall += 0.0022f * std::sin(p.x * 190.0f + 5.0f * std::sin(p.y * 20.0f));
+                fall = smoothUnion(fall, limb(q, vec3(0.071f, 0.165f, -0.006f), vec3(0.077f, -0.030f, 0.036f), 0.016f, 0.012f), 0.025f);
                 d = smoothUnion(d, fall, 0.030f);
             } else if (st.hair == PersonStyle::Ponytail) {
-                float tail = limb(p, vec3(0, 0.165f, 0.118f), vec3(0, 0.085f, 0.158f), 0.018f, 0.027f);
-                tail = smoothUnion(tail, limb(p, vec3(0, 0.085f, 0.158f), vec3(0, -0.075f, 0.130f), 0.027f, 0.007f), 0.02f);
-                tail += 0.0025f * std::sin(p.x * 240.0f + 9.0f * p.y);
+                float tail = limb(p, vec3(0, 0.180f, 0.112f), vec3(0, 0.110f, 0.158f), 0.019f, 0.030f);
+                tail = smoothUnion(tail, limb(p, vec3(0, 0.110f, 0.158f), vec3(0, -0.055f, 0.138f), 0.030f, 0.008f), 0.02f);
+                tail += 0.0025f * std::sin(p.x * 220.0f + 9.0f * p.y);
                 d = smoothUnion(d, tail, 0.010f);
             } else {
-                d = smoothUnion(d, sphere(p, vec3(0, 0.205f, 0.098f), 0.035f) + 0.0022f * std::sin(p.y * 230.0f + 160.0f * p.x), 0.008f);   // bun
+                d = smoothUnion(d, sphere(p, vec3(0, 0.226f, 0.080f), 0.040f) + 0.0022f * std::sin(p.y * 200.0f + 140.0f * p.x), 0.008f);   // bun
             }
         }
         d = smoothCut(d, faceHole, 0.010f);
-        return smoothCut(d, ellipsoid(q, vec3(0.086f, 0.103f, 0.004f), vec3(0.016f, 0.036f, 0.022f)), 0.008f);
+        return smoothCut(d, st.hair == PersonStyle::Long ? 1.0f : ellipsoid(q, vec3(0.088f, 0.101f, 0.002f), vec3(0.016f, 0.036f, 0.022f)), 0.008f);
     }
 
     float strandLength() const {
         if (st.cap) return 0.005f;
         switch (st.hair) {
-            case PersonStyle::Short: return 0.013f;
+            case PersonStyle::Short: return 0.010f;
             case PersonStyle::Curly: return 0.018f;
             case PersonStyle::Thin:  return 0.006f;
             default:                 return 0.007f;
@@ -672,7 +684,7 @@ private:
     // gets depth, a soft outline and a soft hair line. All shells share the pattern
     // coordinates of the scalp: x, z = across the strands, y = distance from the crown.
     void strands(size_t firstVertex, size_t firstIndex) {
-        const vec3 middle(0.0f, 0.150f, 0.014f);
+        const vec3 middle(0.0f, 0.152f, 0.012f);
         const bool curly = st.hair == PersonStyle::Curly;
         const size_t endVertex = o.mesh.vertices.size(), endIndex = o.mesh.indices.size();
         std::vector<vec3> flow(endVertex - firstVertex);
@@ -711,7 +723,7 @@ private:
 
     void headPart() {
         // children have a larger head in relation to the body
-        const mat4 place = translate(0.0f, NECK_Y, 0.0f) * scale(1.0f + 0.27f * kid);
+        const mat4 place = translate(0.0f, NECK_Y, 0.0f) * scale(st.child ? CHILD_HEAD_SIZE : HEAD_SIZE);
         const size_t firstVertex = o.mesh.vertices.size();
         auto headWeights = [&](const vec3& p) {
             float chest = p.z > 0.0f ? smoothstep(0.02f, -0.12f, p.y) : 0.0f;       // long hair rests on the back
@@ -722,16 +734,16 @@ private:
             vec3 q(std::fabs(p.x), p.y, p.z);
             if (lod == 0 && p.z < -0.05f) {
                 // eyelids lie on the eyeball and leave the almond-shaped opening free
-                f = smoothUnion(f, sphere(q, vec3(EYE_X, EYE_Y, EYE_Z), EYE_R + 0.0016f), 0.006f);
-                f = maxf(f, -maxf(eyeOpening(q), p.z + 0.066f));
+                f = smoothUnion(f, sphere(q, vec3(EYE_X, EYE_Y, EYE_Z), EYE_RADIUS + 0.0022f), 0.008f);
+                f = maxf(f, -maxf(eyeOpening(q), p.z + 0.060f));
             }
             return maxf(f, 0.004f - p.y - 0.5f * maxf(0.0f, -p.z));
         };
         if (lod == 0) {
             Axis X(-0.095f), Y(-0.015f), Z(-0.125f);
-            X.to(-0.050f, 0.0080f).to(-0.014f, 0.0023f).to(0.014f, 0.0028f).to(0.050f, 0.0023f).to(0.095f, 0.0080f);
-            Y.to(0.040f, 0.0085f).to(0.066f, 0.0023f).to(0.105f, 0.0048f).to(0.130f, 0.0018f).to(0.148f, 0.0026f).to(0.245f, 0.0120f);
-            Z.to(-0.074f, 0.0026f).to(-0.050f, 0.0045f).to(0.0f, 0.0095f).to(0.115f, 0.0140f);
+            X.to(-0.056f, 0.0075f).to(-0.012f, 0.0022f).to(0.012f, 0.0024f).to(0.056f, 0.0022f).to(0.095f, 0.0075f);
+            Y.to(0.038f, 0.0080f).to(0.066f, 0.0020f).to(0.096f, 0.0040f).to(0.132f, 0.0019f).to(0.160f, 0.0060f).to(0.245f, 0.0110f);
+            Z.to(-0.060f, 0.0026f).to(-0.040f, 0.0045f).to(0.0f, 0.0095f).to(0.115f, 0.0140f);
             part(X, Y, Z, d, [&](const vec3& p) { return facePaint(p); }, headWeights);
         } else {
             float s = pick(0, 0.0140f, 0.028f), fine = pick(0, 0.0088f, 0.024f);
@@ -746,7 +758,9 @@ private:
              [&](const vec3&) { return hair; }, headWeights);
         strands(hairVertex, hairIndex);
         if (st.cap) capPart(headWeights, s);
-        if (lod == 0) eyes();
+        if (lod < 3) eyes();
+        if (lod < 3) eyebrows();
+        if (lod == 0) mouthLine();
         if (st.glasses && lod < 2) glasses();
 
         for (size_t i = firstVertex; i < o.mesh.vertices.size(); ++i) o.mesh.vertices[i].position = transformPoint(place, o.mesh.vertices[i].position);
@@ -756,7 +770,7 @@ private:
     void capPart(const Weigh& weigh, float s) {
         Material fabric = cloth(mix(st.shirt, st.bottomColor, 0.65f));
         auto d = [&](const vec3& p) {
-            float dome = ellipsoid(p, vec3(0, 0.158f, 0.010f), vec3(0.0850f, 0.088f, 0.1060f));
+            float dome = ellipsoid(p, vec3(0, 0.158f, 0.010f), vec3(0.0880f, 0.089f, 0.1060f));
             dome = maxf(dome, 0.158f - 0.10f * p.z - p.y);
             float seam = 0.0010f * std::sin(6.0f * std::atan2(p.z - 0.01f, p.x));
             return smoothUnion(dome + seam, sphere(p, vec3(0, 0.2465f, 0.010f), 0.0055f), 0.003f);     // button on top
@@ -776,7 +790,7 @@ private:
         for (int k = 0; k < 2; ++k)
             sheet((int)pick(22, 12, 6), (int)pick(6, 3, 2), [&](float u, float v) {
                 float a = radians(72.0f) * (2.0f * (k ? 1.0f - u : u) - 1.0f), out = 0.074f * std::pow(maxf(0.0f, std::cos(1.25f * a)), 0.7f) * v;
-                vec3 p(0.0835f * std::sin(a), 0.0f, 0.010f - 0.1045f * std::cos(a));
+                vec3 p(0.0865f * std::sin(a), 0.0f, 0.010f - 0.1045f * std::cos(a));
                 p += vec3(0.20f * std::sin(a), 0.0f, -1.0f) * out;
                 p.y = 0.1720f - 0.26f * out - 2.6f * p.x * p.x - (k ? 0.0030f * (1.0f - v) + 0.0004f : 0.0f);
                 return p;
@@ -784,19 +798,22 @@ private:
     }
 
     void eyes() {
-        static const vec3 IRIS[4] = {rgb(74, 48, 30), rgb(52, 34, 24), rgb(84, 116, 142), rgb(92, 104, 66)};
-        const vec3 iris = IRIS[st.skin.x > 0.85f ? (int)(st.hairColor.x * 97.0f) % 4 : (int)(st.hairColor.y * 97.0f) % 2];
+        static const vec3 IRIS[5] = {rgb(98, 62, 36), rgb(82, 50, 32), rgb(72, 120, 158), rgb(96, 122, 70), rgb(112, 76, 40)};
+        const vec3 iris = IRIS[st.skin.x > 0.85f ? 2 + (int)(st.hairColor.x * 97.0f) % 3 : (int)(st.shirt.y * 97.0f) % 2];
         // rings around the line of sight; colours change at double rings, so the borders are sharp
-        const float ring[] = {0.0f, 0.17f, 0.17f, 0.39f, 0.39f, 0.45f, 0.45f, 0.95f, 1.6f};
-        const vec3 color[] = {vec3(0.02f), vec3(0.02f), iris * 1.25f, iris, iris * 0.45f, iris * 0.45f, rgb(216, 209, 203), rgb(206, 192, 185), rgb(190, 158, 150)};
-        for (int side = -1; side <= 1; side += 2) {
+        const float ring[] = {0.0f, 0.20f, 0.20f, 0.42f, 0.42f, 0.49f, 0.49f, 0.95f, 1.75f};
+        const vec3 color[] = {vec3(0.02f), vec3(0.02f), iris * 1.35f, iris, iris * 0.40f, iris * 0.40f, rgb(238, 235, 231), rgb(228, 221, 216), rgb(205, 180, 172)};
+        const int N = lod == 0 ? 24 : (lod == 1 ? 12 : 7);
+        for (int side = 0; side < 2; ++side) {
+            const float s = side == 0 ? -1.0f : 1.0f;
+            const vec3 center(s * EYE_X, EYE_Y, EYE_Z);
             MeshBuilder b;
-            const int N = 18;
             for (int i = 0; i < 9; ++i)
                 for (int k = 0; k <= N; ++k) {
                     float a = TWO_PI * k / N;
                     vec3 n(std::sin(ring[i]) * std::cos(a), std::sin(ring[i]) * std::sin(a), -std::cos(ring[i]));
-                    b.addVertex(vec3(side * EYE_X, EYE_Y, EYE_Z) + n * EYE_R, n, Material(color[i] * (1.0f - 0.40f * smoothstep(0.1f, 1.0f, std::sin(a) * ring[i] * 2.2f)), 0.38f, 0.72f, 0.8f, 160.0f));      // the lid throws a shadow
+                    float shade = 1.0f - 0.30f * smoothstep(0.15f, 0.55f, n.y);       // the lid throws a shadow
+                    b.addVertex(center + n * EYE_RADIUS, n, Material(color[i] * shade, 0.50f, 0.62f, 0.25f, 120.0f));
                 }
             for (int i = 0; i + 1 < 9; ++i)
                 for (int k = 0; k < N; ++k) {
@@ -804,27 +821,86 @@ private:
                     b.addTriangle(v0, v0 + 1, v1 + 1);
                     b.addTriangle(v0, v1 + 1, v1);
                 }
-            attach(b, mat4(), HEAD);
+            attach(b, mat4(), EYE_L + side);
+
+            // reflection of the sky: always at the same place, whatever the eye looks at
+            if (lod < 2) {
+                MeshBuilder spot;
+                const vec3 n = normalize(vec3(-0.24f, 0.30f, -1.0f)), u = normalize(cross(n, vec3(0, 1, 0))), v = cross(u, n);
+                Material white(vec3(1.0f), 0.8f, 0.4f, 0.0f, 1.0f, 0.35f);
+                spot.addVertex(center + n * (EYE_RADIUS + 0.0005f), n, white);
+                for (int k = 0; k <= 10; ++k) {
+                    float a = TWO_PI * k / 10;
+                    spot.addVertex(center + normalize(n + (u * std::cos(a) + v * std::sin(a)) * 0.115f) * (EYE_RADIUS + 0.0005f), n, white);
+                    if (k > 0) spot.addTriangle(0, k, k + 1);
+                }
+                attach(spot, mat4(), HEAD);
+            }
+
+            // movable upper lid: a piece of a sphere just above the eyeball, dark at the lashes
+            MeshBuilder lid;
+            const int NU = lod == 0 ? 14 : 8, NV = lod == 0 ? 10 : 4;
+            const float open = st.female || st.child ? 0.62f : 0.52f;
+            for (int i = 0; i <= NV; ++i)
+                for (int k = 0; k <= NU; ++k) {
+                    float e = i == 0 ? open : (i == 1 ? open + 0.10f : lerpf(open + 0.10f, 2.35f, (float)(i - 1) / (NV - 1))), a = lerpf(-1.35f, 1.35f, (float)k / NU);
+                    vec3 n(std::sin(a), std::cos(a) * std::sin(e), -std::cos(a) * std::cos(e));
+                    Material m = skin;
+                    m.color = i == 0 ? rgb(40, 27, 23) : st.skin * vec3(0.95f, 0.88f, 0.86f);
+                    lid.addVertex(center + n * (EYE_RADIUS + (lod == 0 ? 0.0011f : 0.0016f)), n, m);
+                }
+            for (int i = 0; i < NV; ++i)
+                for (int k = 0; k < NU; ++k) {
+                    unsigned int v0 = i * (NU + 1) + k, v1 = v0 + NU + 1;
+                    lid.addTriangle(v0, v0 + 1, v1 + 1);
+                    lid.addTriangle(v0, v1 + 1, v1);
+                }
+            attach(lid, mat4(), EYELIDS);
         }
+    }
+
+    // Line between the lips: a narrow strip on the skin, thinner towards the corners
+    void mouthLine() {
+        Material dark = skin;
+        dark.color = st.skin * vec3(0.42f, 0.22f, 0.21f);
+        dark.ks = 0.0f;
+        sheet(28, 2, [&](float u, float v) {
+            float x = (2.0f * u - 1.0f) * 0.0262f, half = 0.0013f * (1.0f - 0.75f * sqr(sqr(2.0f * u - 1.0f)));
+            vec3 p(x, smile(x) + (2.0f * v - 1.0f) * half, -0.125f);
+            for (int step = 0; step < 24; ++step) p.z += 0.9f * maxf(0.0f, face(p));
+            p.z -= 0.0005f;
+            return p;
+        }, dark, [&](const vec3&) { return weights(HEAD, 1.0f); });
+    }
+
+    // Raised strips of hair on the face; they can move up
+    void eyebrows() {
+        Material brow = hair;
+        brow.emissive = -0.5f;
+        brow.color = mix(st.hairColor, rgb(60, 42, 32), st.hairColor.x > 0.5f ? 0.45f : 0.0f);
+        for (int side = -1; side <= 1; side += 2)
+            sheet(lod == 0 ? 14 : 6, 4, [&](float u, float v) {
+                float across = 2.0f * v - 1.0f, thick = (st.female ? 0.0027f : 0.0043f) * (st.child ? 0.8f : 1.0f) * (1.0f - 0.65f * u * u) * (0.55f + 0.45f * saturate(u * 6.0f));
+                vec3 p(side * lerpf(0.0130f, 0.0560f, u), 0.1385f + 0.0100f * std::sin(u * 2.3f) - 0.0060f * u + across * thick, -0.125f);
+                for (int step = 0; step < 24; ++step) p.z += 0.9f * maxf(0.0f, face(p));      // forward onto the skin
+                p.z -= 0.0030f * (1.0f - across * across) - 0.0006f;
+                return p;
+            }, brow, [&](const vec3&) { return weights(EYEBROWS, 1.0f); });
     }
 
     void glasses() {
         MeshBuilder b;
         Material frame = Materials::plastic(rgb(38, 34, 36));
         for (int side = -1; side <= 1; side += 2) {
-            b.addTorus(translate(side * 0.0325f, 0.1155f, -0.0985f) * rotateY(side * -0.12f) * rotateX(PI * 0.5f) * scale(1.0f, 1.0f, 0.82f), frame, 0.0215f, 0.0017f, 20, 5);
-            b.addTube(vec3(side * 0.053f, 0.121f, -0.0955f), vec3(side * 0.0800f, 0.121f, -0.062f), 0.0016f, frame, 5, false);
-            b.addTube(vec3(side * 0.0800f, 0.121f, -0.062f), vec3(side * 0.0815f, 0.119f, 0.018f), 0.0016f, frame, 5, false);
+            b.addTorus(translate(side * 0.0350f, 0.1115f, -0.0960f) * rotateY(side * -0.16f) * rotateX(PI * 0.5f) * scale(1.0f, 1.0f, 0.86f), frame, 0.0285f, 0.0024f, 28, 6);
+            b.addTube(vec3(side * 0.0625f, 0.118f, -0.0905f), vec3(side * 0.0815f, 0.119f, -0.060f), 0.0022f, frame, 5, false);
+            b.addTube(vec3(side * 0.0815f, 0.119f, -0.060f), vec3(side * 0.0830f, 0.118f, 0.016f), 0.0022f, frame, 5, false);
         }
-        b.addTube(vec3(-0.0115f, 0.119f, -0.1005f), vec3(0.0115f, 0.119f, -0.1005f), 0.0016f, frame, 5, false);
+        b.addTube(vec3(-0.0075f, 0.1165f, -0.1005f), vec3(0.0075f, 0.1165f, -0.1005f), 0.0022f, frame, 5, false);
         attach(b, mat4(), HEAD);
     }
 };
 constexpr float Sculptor::COLLAR;
-constexpr float Sculptor::EYE_X;
-constexpr float Sculptor::EYE_Y;
-constexpr float Sculptor::EYE_Z;
-constexpr float Sculptor::EYE_R;
 
 } // namespace
 
