@@ -3,6 +3,7 @@
 #include "core/Config.h"
 #include "core/FileUtil.h"
 #include "gfx/GL.h"
+#include "park/Teddy.h"
 #include "rides/BumperCars.h"
 #include "rides/ChairSwing.h"
 #include "rides/DropTower.h"
@@ -430,6 +431,7 @@ void Application::playCanToss() {
 void Application::leaveCanToss() {
     m_park->canToss().reset();
     m_mode = CameraMode::Walk;
+    if (m_ctx.player.teddies > 0 && m_ctx.player.teddyInHand) m_ctx.player.notify("V: put the teddy bear into your bag", 3.5f);
 }
 
 void Application::updateCanToss(float dt) {
@@ -458,7 +460,8 @@ void Application::updateCanToss(float dt) {
             ++p.teddies;
             p.balance += 100;
             ++p.chimes;
-            m_gameResult = "ALL CANS OFF! You win a teddy bear and 100 credits!";
+            p.teddyInHand = true;
+            m_gameResult = std::string("ALL CANS OFF! You win a ") + Teddy::colorName(p.teddies - 1) + " teddy bear and 100 credits!";
         } else if (down >= 7) {
             p.balance += 30;
             ++p.chimes;
@@ -532,7 +535,15 @@ void Application::updatePopcorn(float dt) {
         }
     }
     m_clickUsed = false;
-    if (m_hands.update(dt, fill, free)) m_ctx.player.notify("All gone! Click next to a litter bin to throw the box away.", 4.5f);
+    // the bear: in the right hand, V puts it into the bag and takes it out again
+    PlayerState& p = m_ctx.player;
+    if (free && p.teddies > 0 && !m_talk.active() && m_platform.keyPressed('V')) {
+        p.teddyInHand = !p.teddyInHand;
+        p.notify(p.teddyInHand ? "Here is your teddy bear again" : "The teddy bear is in your bag.  V: take it out", 2.5f);
+    }
+    const bool won = m_mode == CameraMode::Play && m_park->canToss().phase() == CanToss::Phase::Finished;
+    const int bear = p.teddies > 0 ? (p.teddies - 1) % Teddy::COLORS : -1;
+    if (m_hands.update(dt, fill, free, bear, p.teddyInHand && (free || won))) m_ctx.player.notify("All gone! Click next to a litter bin to throw the box away.", 4.5f);
 }
 
 void Application::travelTo(int place) {

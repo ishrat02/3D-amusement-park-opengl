@@ -74,7 +74,7 @@ public:
         if (lod < 3) neckPart();
         armSkinPart();
         headPart();
-        if (st.backpack) backpackPart();
+        if (st.backpack && !seated) backpackPart();          // it would stick in the backrest
         if (st.bottom != PersonStyle::Trousers) legSkinPart();
         shoePart();
         sortShinsLast();
@@ -315,7 +315,7 @@ private:
         return armBody(a) - 0.014f - 0.004f * kid - 0.019f * smoothstep(0.02f, 0.20f, -a.y) * (st.sleeve < 0.3f ? 1.0f : 0.35f);
     }
 
-    float shirtBody(const vec3& p) const {
+    float shirtTrunk(const vec3& p) const {                         // without the sleeves
         const float loose = 0.014f + 0.004f * kid;
         float body = torso(p) - loose;
         // below the chest the cloth hangs down and does not follow the waist
@@ -331,9 +331,13 @@ private:
             body = smoothUnion(body, limb(q, vec3(0.080f, 0.006f, 0.0f), vec3(0.090f, -0.012f, -0.30f), R, R - 0.004f), 0.050f);
             body = smoothUnion(body, limb(p, vec3(0, 0.0f, 0.0f), vec3(0, -0.012f, -0.30f), 0.078f, 0.066f), 0.060f);   // cloth between them
         }
+        return body;
+    }
+
+    float shirtBody(const vec3& p) const {
         vec3 a = armSpace(p);
         float arm = smoothBoth(sleeveShape(a), -a.y - st.sleeve, 0.010f);
-        return smoothUnion(body, arm, 0.035f);
+        return smoothUnion(shirtTrunk(p), arm, 0.035f);
     }
 
     // The shirt of a sitting person is modelled for bent hips: its hem touches the seat at the
@@ -570,40 +574,71 @@ private:
     }
 
     void backpackPart() {
-        Material bag = cloth(mix(st.bottomColor, rgb(150, 60, 40), 0.55f));
+        const Material bag = cloth(mix(st.bottomColor, rgb(150, 60, 40), 0.55f));
+        Material dark = bag, webbing = cloth(rgb(48, 44, 46));
+        dark.color = bag.color * 0.72f;
         auto d = [&](const vec3& p) {
-            vec3 q(std::fabs(p.x), p.y, p.z);
-            float pack = roundBox(p, vec3(0, 0.29f, 0.175f), vec3(0.125f, 0.175f, 0.065f), 0.05f);
-            pack = smoothUnion(pack, roundBox(p, vec3(0, 0.21f, 0.235f), vec3(0.095f, 0.080f, 0.035f), 0.025f), 0.012f);
-            pack += 0.003f * noise3(p * 30.0f);
-            float back = torso(p) - 0.014f;
-            // seams along the edges and across the front pocket
-            pack += 0.0035f * std::exp(-sqr((q.x - 0.108f) / 0.006f)) + 0.0030f * std::exp(-sqr((p.y - 0.375f) / 0.005f));
-            return maxf(pack, -back);
+            const vec3 q(std::fabs(p.x), p.y, p.z);
+            const float belly = 0.010f * (1.0f - sqr(p.x / 0.128f));     // it is full, so the front bulges
+            float pack = roundBox(p, vec3(0, 0.275f, 0.176f), vec3(0.126f, 0.170f, 0.060f + belly), 0.040f);
+            pack = smoothUnion(pack, roundBox(p, vec3(0, 0.195f, 0.246f), vec3(0.094f, 0.074f, 0.022f + belly), 0.020f), 0.005f);      // front pocket
+            pack = smoothUnion(pack, roundBox(q, vec3(0.128f, 0.170f, 0.176f), vec3(0.018f, 0.060f, 0.040f), 0.015f), 0.005f);        // side pockets
+            pack = smoothUnion(pack, roundBox(p, vec3(0, 0.425f, 0.178f), vec3(0.133f, 0.048f, 0.070f + belly), 0.032f), 0.003f);     // lid
+            return maxf(pack, 0.014f - torso(p));
         };
-        float s = pick(0.0145f, 0.026f, 0.045f);
-        part(Axis(-0.19f).to(0.19f, s), Axis(0.08f).to(0.60f, s), Axis(-0.17f).to(0.30f, s), d,
-             [&](const vec3&) { return bag; }, [&](const vec3&) { return weights(CHEST, 1.0f); });
+        const float s = pick(0.0085f, 0.020f, 0.045f);
+        part(Axis(-0.17f).to(0.17f, s), Axis(0.08f).to(0.50f, s), Axis(0.05f).to(0.31f, s), d,
+             [&](const vec3& p) { return p.y > 0.375f ? dark : bag; }, [&](const vec3&) { return weights(CHEST, 1.0f); });
 
-        // Straps: a padded band on the shirt, from below the arm over the shoulder to the back.
-        const float width = st.child ? 0.017f : 0.021f;
-        Material strap = bag;
-        strap.color = bag.color * 0.80f;
-        for (int side = -1; side <= 1; side += 2)
-            sheet((int)pick(30, 18, 10), 6, [&](float u, float v) {
-                float angle = radians(lerpf(-34.0f, 215.0f, u)), across = (2.0f * v - 1.0f) * (float)side;
-                float x = 0.094f + 0.036f * smoothstep(0.42f, 0.26f, 0.40f + 0.25f * std::sin(angle)) + across * width;
-                auto at = [&](float r) { return vec3(side * x, 0.40f + r * std::sin(angle), 0.010f - r * std::cos(angle)); };
-                float outside = 0.34f, inside;                       // from outside onto the cloth
-                while (outside > 0.02f && shirtBody(at(outside)) > 0.0f) outside -= 0.012f;
-                inside = outside; outside += 0.012f;
-                for (int step = 0; step < 9; ++step) {
-                    float middle = 0.5f * (inside + outside);
-                    (shirtBody(at(middle)) > 0.0f ? outside : inside) = middle;
-                }
-                float edge = across * across * across * across;
-                return at(outside + 0.011f - 0.014f * edge);
-            }, strap, [&](const vec3&) { return weights(CHEST, 1.0f); });
+        if (lod < 2) {                                               // straps of the lid, buckles, zip and handle
+            const Material metal = Materials::metal(rgb(176, 178, 184));
+            for (int side = -1; side <= 1; side += 2) {
+                o.mesh.addBox(translate(side * 0.060f, 0.335f, 0.2570f) * scale(0.022f, 0.176f, 0.005f), webbing);
+                o.mesh.addBox(translate(side * 0.060f, 0.318f, 0.2605f) * scale(0.030f, 0.020f, 0.009f), metal);
+            }
+            o.mesh.addTube(vec3(-0.075f, 0.238f, 0.2765f), vec3(0.075f, 0.238f, 0.2765f), 0.0032f, webbing, 6, true);
+            o.mesh.addBox(translate(0.066f, 0.228f, 0.281f) * scale(0.007f, 0.020f, 0.003f), metal);
+            vec3 last;
+            for (int i = 0; i <= 8; ++i) {
+                const float a = PI * i / 8;
+                const vec3 p(0.036f * std::cos(a), 0.466f + 0.034f * std::sin(a), 0.128f);
+                if (i > 0) o.mesh.addTube(last, p, 0.0055f, webbing, 6, true);
+                last = p;
+            }
+        }
+        while (o.weights.size() < o.mesh.vertices.size()) o.weights.push_back(weights(CHEST, 1.0f));
+
+        // Shoulder straps: a padded band on the shirt, from the chest over the shoulder to the back.
+        // From its lower end a narrow band runs below the arm to the bottom of the bag.
+        const float width = st.child ? 0.017f : 0.021f, END = -36.0f;
+        auto ontoCloth = [&](const vec3& from, const vec3& way, bool sleeves) {   // distance from the axis to the cloth
+            auto shape = [&](float r) { const vec3 p = from + way * r; return sleeves ? shirtBody(p) : shirtTrunk(p); };
+            float outside = 0.34f, inside;
+            while (outside > 0.02f && shape(outside) > 0.0f) outside -= 0.012f;
+            inside = outside; outside += 0.012f;
+            for (int step = 0; step < 9; ++step) {
+                const float middle = 0.5f * (inside + outside);
+                (shape(middle) > 0.0f ? outside : inside) = middle;
+            }
+            return outside;
+        };
+        for (int side = -1; side <= 1; side += 2) {
+            sheet((int)pick(36, 20, 10), 6, [&](float u, float v) {
+                const float a = radians(lerpf(END, 215.0f, u)), across = (2.0f * v - 1.0f) * (float)side;
+                const float down = smoothstep(20.0f, END, lerpf(END, 215.0f, u));                          // narrower and further outside
+                const float x = 0.094f + (0.012f - 0.010f * fem) * down + across * width * (1.0f - 0.30f * down);
+                const vec3 axis(side * x, 0.40f, 0.010f), way(0.0f, std::sin(a), -std::cos(a));
+                const float edge = across * across * across * across, end = smoothstep(0.0f, 0.035f, u);   // both edges and the end are sewn down
+                return axis + way * (ontoCloth(axis, way, true) + lerpf(-0.004f, 0.011f - 0.014f * edge, end));
+            }, dark, [&](const vec3&) { return weights(CHEST, 1.0f); });
+            const float from = 46.0f, to = 146.0f;
+            sheet((int)pick(24, 14, 8), 4, [&](float u, float v) {
+                const float a = radians(lerpf(from, to, u)), across = -(2.0f * v - 1.0f) * (float)side;
+                const float y = lerpf(0.350f, 0.165f, smoothstep01(0.15f + 0.85f * u)) + 0.012f * across;
+                const vec3 axis(0.0f, y, 0.010f), way(side * std::sin(a), 0.0f, -std::cos(a));
+                return axis + way * (ontoCloth(axis, way, false) + 0.0055f - 0.007f * across * across * across * across);
+            }, webbing, [&](const vec3&) { return weights(CHEST, 1.0f); });
+        }
     }
 
     // ---- skin ----

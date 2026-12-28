@@ -1,9 +1,35 @@
 #include "people/PlayerHands.h"
 #include "gfx/Renderer.h"
 #include "park/Popcorn.h"
+#include "park/Teddy.h"
 #include "scene/Camera.h"
 
 constexpr float PlayerHands::BITE;
+
+namespace {
+const float DROP = 0.42f;                                    // how far things sink when they are put away
+const float BEAR_SIZE = 0.54f;
+const vec3  BEAR_WAIST(0.205f, 0.425f, -0.560f);             // place of the bear in front of the player
+
+// The right hand holds the bear at the waist, below its arm
+void holdBear(Pose& p, float amount) {
+    static Pose hold;
+    static bool ready = false;
+    if (!ready) {
+        hold.shoulder[1] = 0.4f; hold.elbow[1] = 1.4f; hold.armTurn[1] = 0.2f;
+        hold.fingers[1] = 0.55f; hold.thumb[1] = 0.55f;
+        reachFor(hold, 1, skeleton::boxPoint(1, 0.058f), BEAR_WAIST, normalize(vec3(-1.0f, 0.0f, 0.15f)), 0.4f);
+        ready = true;
+    }
+    p.shoulder[1] = lerpf(p.shoulder[1], hold.shoulder[1], amount);
+    p.armSpread[1] = lerpf(p.armSpread[1], hold.armSpread[1], amount);
+    p.elbow[1] = lerpf(p.elbow[1], hold.elbow[1], amount);
+    p.armTurn[1] = lerpf(p.armTurn[1], hold.armTurn[1], amount);
+    p.palm[1] = lerpf(p.palm[1], hold.palm[1], amount);
+    p.fingers[1] = lerpf(p.fingers[1], hold.fingers[1], amount);
+    p.thumb[1] = lerpf(p.thumb[1], hold.thumb[1], amount);
+}
+}
 
 void PlayerHands::init() {
     typedef PersonStyle P;
@@ -37,12 +63,21 @@ void PlayerHands::init() {
     m_arms.uploadBones(weights);
 }
 
-bool PlayerHands::update(float dt, float& fill, bool visible) {
+bool PlayerHands::update(float dt, float& fill, bool visible, int teddy, bool showTeddy) {
     bool finished = false;
     const bool has = fill >= 0.0f;                           // an empty box is still in the hand
     m_shown = clampf(m_shown + (has && visible ? 2.4f : -2.8f) * dt, 0.0f, 1.0f);
     if (!visible || (fill <= 0.0f && m_snack.bite < 0.0f)) m_wanted = false;
-    if (m_wanted && m_snack.bite < 0.0f && m_shown >= 1.0f) { m_snack.bite = 0.0f; m_wanted = false; }
+    // the bear is tucked under the arm while the right hand takes popcorn
+    if (teddy >= 0 && teddy != m_bearColor) {
+        MeshBuilder b;
+        Teddy::build(b, mat4(), teddy, 0.008f);
+        m_bearMesh.upload(b);
+        m_bearColor = teddy;
+    }
+    const bool holdsBear = teddy >= 0 && showTeddy && m_snack.bite < 0.0f && !m_wanted;
+    m_bear = clampf(m_bear + (holdsBear ? 2.4f : -4.0f) * dt, 0.0f, 1.0f);
+    if (m_wanted && m_snack.bite < 0.0f && m_shown >= 1.0f && m_bear <= 0.0f) { m_snack.bite = 0.0f; m_wanted = false; }
     if (m_snack.bite >= 0.0f) {
         const float before = m_snack.bite;
         m_snack.bite += 1.7f * dt;
@@ -53,8 +88,11 @@ bool PlayerHands::update(float dt, float& fill, bool visible) {
         if (m_snack.bite > BITE_TIME) m_snack.bite = -1.0f;
     }
     if (fill >= 0.0f) m_fill = fill;
-    m_snack.hold = 1.0f;
+    // what comes up alone rises with the whole figure; the second thing rises with its arm only
+    const float up = smoothstep01(maxf(m_shown, m_bear));
+    m_snack.hold = m_bear > 0.0f ? 1.0f - (up - smoothstep01(m_shown)) : 1.0f;
     Pose p;
+    if (m_bear > 0.0f) holdBear(p, 1.0f - (up - smoothstep01(m_bear)));
     snackArms(p, m_snack, Snacking::Player);
     m_bones.set(p);
     return finished;
@@ -65,11 +103,17 @@ vec3 PlayerHands::boxPosition(const Camera& camera) const {
 }
 
 void PlayerHands::draw(Renderer& r, const Camera& camera, const PopcornModel& popcorn, float walked, float amount) const {
-    if (m_shown <= 0.0f || m_fill < 0.0f || r.isShadowPass()) return;
-    const float low = 1.0f - smoothstep01(m_shown);
-    const vec3 sway(0.006f * amount * std::sin(PI * walked), 0.008f * amount * std::cos(TWO_PI * walked) - 0.42f * low, 0.0f);
+    const bool box = m_shown > 0.0f && m_fill >= 0.0f;
+    if ((!box && m_bear <= 0.0f) || r.isShadowPass()) return;
+    const float up = smoothstep01(maxf(box ? m_shown : 0.0f, m_bear));
+    const vec3 sway(0.006f * amount * std::sin(PI * walked), 0.008f * amount * std::cos(TWO_PI * walked) - DROP * (1.0f - up), 0.0f);
     const mat4 M = inverse(camera.viewMatrix()) * translate(sway + vec3(0.0f, -PersonModel::HIP_TO_EYE, 0.09f));
     r.drawSkinned(m_arms, M, m_bones.bone, skeleton::BONE_COUNT);
+    if (m_bear > 0.0f) {
+        const float sink = DROP * (up - smoothstep01(m_bear));
+        r.draw(m_bearMesh, M * translate(BEAR_WAIST - vec3(0.0f, sink, 0.0f)) * rotateY(-0.35f) * rotateX(-0.22f) * scale(BEAR_SIZE) * translate(0.0f, -0.125f, 0.0f));
+    }
+    if (!box) return;
     popcorn.drawBox(r, M * m_bones.box * translate(0.0f, -Popcorn::GRIP_HEIGHT, 0.0f), m_fill, 0.5f);
     if (m_snack.bite > BITE_AT_BOX && m_snack.bite < BITE_AT_MOUTH + 0.05f) popcorn.drawPiece(r, transformPoint(M, m_bones.tips));
 }

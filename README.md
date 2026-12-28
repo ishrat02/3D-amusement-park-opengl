@@ -48,7 +48,7 @@ and Phong shading, day and night, and a separate ray-tracing demo.
 * **Visitors**: smoothly shaped people of different build and age, with faces, hands and clothes, who walk the paths, step aside for each other and for you, sit on benches and ride the rides
 * **Conversations**: walk up to any visitor and press `E`. They stop, turn to you, move their lips while they speak, use their hands and point to the rides. The answers depend on the person and on what happens in the park (prices, running rides, day or night). Interrupt them whenever you like, or press `T` and type your own question
 * **Popcorn**: buy a box and it is in your hand; every click takes a handful until it is empty. Visitors fetch boxes from the counter too, eat while they walk or sit, then go to the next litter bin and drop the empty box in. You can do the same: click next to a bin
-* **Can toss**: aim with the mouse, hold the button to set the power, let go to throw. Every can and ball collides, tumbles and rolls by itself; throw all cans off the table to win a teddy bear and credits
+* **Can toss**: aim with the mouse, hold the button to set the power, let go to throw. Every can and ball collides, tumbles and rolls by itself; throw all cans off the table to win a teddy bear, which you then carry with you, and credits
 * **Fireworks**: start by themselves after sunset, or with `G` at night; thousands of glowing sparks moved in the vertex shader, and the bang arrives later than the light
 * **Rides you control**: drive a bumper car with `W A S D`, spin your tea cup with `A` / `D`
 * **Ride pass**: every ride you try gives a stamp; all nine stamps win 500 credits
@@ -85,6 +85,7 @@ and Phong shading, day and night, and a separate ray-tracing demo.
 | `A` / `D` in a tea cup | Spin the cup |
 | `B` | Let your balloon fly away |
 | Left mouse button | Eat from your box of popcorn; next to a litter bin: throw the empty box away |
+| `V` | Put the teddy bear you have won into your bag, or take it out again |
 | `TAB` | Map of the park; `UP` / `DOWN` + `ENTER` or `1`-`9` go to a place while it is open |
 | `P` | Take a photo (saved as `photos/photo_001.bmp` ...) |
 | `G` | Fireworks (at night) |
@@ -180,6 +181,7 @@ src/
   park/Park.*, ParkLayout.cpp the park: layout, interactions, lights
   park/Door.*                 animated hinged gate leaves
   park/CanToss.*              game booth: rules, rigid-body physics of balls and cans
+  park/Teddy.*                the teddy bears: prizes of the can toss
   park/Fireworks.*            show in the night sky
   park/Popcorn.*              popped kernels, boxes, corn jumping in the machine
   park/Balloons.*             balloon stand, the player's balloon, hot-air balloons

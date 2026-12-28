@@ -80,7 +80,7 @@ void HUD::draw(TextRenderer& t, const HudInfo& in) const {
               "F5     reload config F11    fullscreen\n"
               "TAB    map of park   P      take a photo\n"
               "G      fireworks     B      let balloon fly\n"
-              "CLICK  eat popcorn\n"
+              "CLICK  eat popcorn   V      teddy in hand / bag\n"
               "M      sound on/off  H      hide help\n"
               "ESC    pause / menu",
               small, GOLD);

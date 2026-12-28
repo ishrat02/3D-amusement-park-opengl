@@ -70,6 +70,8 @@ void main() {
     vec3 color = light.ambient + light.sun * shadow + light.local;
     if (vSurfaceType == SURF_SKIN) color += skinGlow(N, albedo, material.y) * mix(0.45, 1.0, shadow);
     if (vSurfaceType == SURF_LEAF || vSurfaceType == SURF_BLADE) color += leafGlow(vWorldPos, N, albedo, material.y) * shadow;
+    if (vSurfaceType == SURF_PLUSH)                        // the tips of the fur catch the light at the outline
+        color += 0.55 * (light.ambient + light.sun * shadow) * pow(1.0 - abs(dot(N, normalize(uViewPos - vWorldPos))), 3.0);
     if (vSurfaceType == SURF_HAIR) {
         vec3 along = surfaceGradient(N, vWorldPos, vSurfaceCoords.y);
         if (dot(along, along) > 1e-20)

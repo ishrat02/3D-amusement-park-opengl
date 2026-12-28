@@ -49,6 +49,7 @@
 #define SURF_LEAF     24   // q.x = -1..1 across the leaf, q.y = 0..1 along it, q.z = random
 #define SURF_BRANCH   25   // bark of a tree that sways
 #define SURF_BLADE    27   // blade of grass, q = (x, z of the root, height 0..1), see growBlade()
+#define SURF_PLUSH    29   // short fur of toys
 #define SURF_LED      28   // coloured lamps that play a light show, see ledColor()
 #define SURF_SPARK    26   // firework, moved by motion.glsl, drawn with additive blending
 
@@ -240,6 +241,12 @@ void surfaceDetail(int type, vec3 q, float px, out vec3 tint, out float height, 
         float weave = sin(q.x * 900.0) * sin(q.y * 900.0 + q.z * 900.0) * resolved(0.007, px);
         tint = vec3(1.0 + 0.07 * folds + 0.10 * weave);
         height = 0.006 * folds;
+    } else if (type == SURF_PLUSH) {
+        float clumps = layer(q, vec3(48.0), px);
+        float tufts  = layer(ROTATE * q, vec3(230.0), px);
+        float fibres = layer(q, vec3(640.0), px);
+        tint = vec3(1.0 + 0.09 * clumps + 0.17 * tufts + 0.12 * fibres);
+        height = 0.00035 * clumps + 0.00022 * tufts + 0.00010 * fibres;
     } else if (type == SURF_SKIN) {
         float blotches = 0.6 * layer(q, vec3(28.0), px) + 0.4 * layer(ROTATE * q, vec3(75.0), px);
         float pores    = layer(q, vec3(900.0), px);

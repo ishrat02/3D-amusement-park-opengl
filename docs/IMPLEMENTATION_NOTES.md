@@ -666,6 +666,7 @@ The strip reaches from `p(t)` back to an earlier point, so fast sparks have long
 * **Throwing**: the dots show `p(t) = p0 + v t + 1/2 g t^2`. At the mark of the power bar the ball flies exactly to the crosshair.
 
 **Demo:** one throw at the lowest row, one at the top can; throw too weakly and too hard.
+* **Prize** (`park/Teddy.cpp`, `people/PlayerHands.cpp`): the bear is one smooth solid made from a distance function, with a colour per place (pale muzzle, belly, ears and soles) and a short-fur pattern (`SURF_PLUSH`). The winner holds it in the right hand; inverse kinematics brings the hand to its waist. While that hand takes popcorn the bear is tucked away. `V` puts it into the bag.
 
 ## 12b. Sound
 No recordings are used. `src/audio/SoundSynth.cpp` computes 44100 samples per second from oscillators, noise,

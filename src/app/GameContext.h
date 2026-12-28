@@ -19,6 +19,7 @@ struct PlayerState {
     float messageTimer = 0.0f;
     float popcorn = -1.0f;        // box in the hand: < 0 = none, 0 .. 1 = popcorn left
     int teddies = 0, bestThrow = 0;   // won at the can toss, most cans knocked down
+    bool teddyInHand = true;      // false = in the bag
     std::set<std::string> stamps; // ride pass: rides taken so far
     bool passRewarded = false;
     unsigned int chimes = 0;      // counts purchases; every one plays a chime

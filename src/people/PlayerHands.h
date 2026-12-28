@@ -1,5 +1,5 @@
 // =============================================================================
-//  PlayerHands.h  -  The arms of the player, seen while a box of popcorn is held
+//  PlayerHands.h  -  The arms of the player, seen while popcorn or a teddy bear is held
 // -----------------------------------------------------------------------------
 //  The arms are cut out of the figure of a visitor (all triangles that follow the bones
 //  of the arms), so they bend with the same skeleton and the same skinning. The body hangs
@@ -19,7 +19,8 @@ public:
 
     void init();
     // fill: < 0 = no box, 0 .. 1 = popcorn left. Returns true when the last piece has been eaten.
-    bool update(float dt, float& fill, bool visible);
+    // teddy: number of the colour, < 0 = no bear; showTeddy: it is held, otherwise it is in the bag.
+    bool update(float dt, float& fill, bool visible, int teddy = -1, bool showTeddy = false);
     void eat() { m_wanted = true; }
     bool idle() const { return m_snack.bite < 0.0f && m_shown >= 1.0f; }
     void letGo() { m_shown = 0.0f; m_fill = -1.0f; }        // the box has left the hand
@@ -28,9 +29,11 @@ public:
     void draw(Renderer& r, const Camera& camera, const PopcornModel& popcorn, float walked, float amount) const;
 
 private:
-    Mesh m_arms;
+    Mesh m_arms, m_bearMesh;
     PosedBones m_bones;
     Snacking m_snack;
     float m_fill = -1.0f, m_shown = 0.0f;
     bool  m_wanted = false;
+    int   m_bearColor = -1;
+    float m_bear = 0.0f;                                    // 0 = in the bag .. 1 = in the right hand
 };

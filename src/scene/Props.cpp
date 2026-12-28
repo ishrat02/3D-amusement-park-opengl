@@ -70,19 +70,38 @@ void flowerBed(MeshBuilder& b, const vec3& c, float sx, float sz, Random& rng) {
 // --------------------------------------------------------------- benches ----
 void bench(MeshBuilder& b, const vec3& pos, float yaw) {
     mat4 M = place(pos, yaw);
-    Material slat = wood(rgb(150, 95, 55));
-    Material iron = metal(rgb(40, 45, 42));
+    const Material slat = wood(rgb(150, 95, 55)), iron = metal(rgb(40, 45, 42)), bolt = metal(rgb(120, 122, 126));
+    const float SIDE = 0.86f;                                          // the iron frames stand outside of the seat
     for (int i = 0; i < 3; ++i)   // seat slats
-        b.addBox(M * translate(0, 0.45f, -0.18f + i * 0.14f) * scale(1.8f, 0.04f, 0.11f), slat);
+        b.addBox(M * translate(0, 0.45f, -0.18f + i * 0.14f) * scale(1.70f, 0.04f, 0.11f), slat);
     for (int i = 0; i < 2; ++i)   // backrest slats
-        b.addBox(M * translate(0, 0.62f + i * 0.16f, -0.31f) * rotateX(-0.2f) * scale(1.8f, 0.11f, 0.04f), slat);
+        b.addBox(M * translate(0, 0.62f + i * 0.17f, -0.31f - i * 0.034f) * rotateX(-0.2f) * scale(1.70f, 0.12f, 0.035f), slat);
+    auto bar = [&](const vec3* p, int count, float r) {                // bent round bar
+        for (int i = 0; i + 1 < count; ++i) {
+            b.addTube(transformPoint(M, p[i]), transformPoint(M, p[i + 1]), r, iron, 10, true);
+            if (i > 0) b.addSphere(M * translate(p[i]) * scale(2.0f * r), iron, 10, 6);
+        }
+    };
     for (int side = -1; side <= 1; side += 2) {
-        float x = side * 0.75f;
-        b.addBox(M * translate(x, 0.22f, 0.1f) * scale(0.06f, 0.44f, 0.06f), iron);
-        b.addBox(M * translate(x, 0.45f, -0.28f) * scale(0.06f, 0.9f, 0.06f), iron);
-        b.addBox(M * translate(x, 0.42f, -0.08f) * scale(0.06f, 0.05f, 0.44f), iron);
-        b.addBox(M * translate(x, 0.62f, 0.0f) * scale(0.06f, 0.04f, 0.3f), iron);   // armrest
+        const float x = side * SIDE;
+        const vec3 back[4] = {vec3(x, 0.01f, -0.36f), vec3(x, 0.30f, -0.305f), vec3(x, 0.47f, -0.312f), vec3(x, 0.89f, -0.396f)};
+        // front leg, bent backwards at the top into the armrest that ends at the back leg
+        const vec3 front[8] = {vec3(x, 0.01f, 0.18f), vec3(x, 0.25f, 0.135f), vec3(x, 0.45f, 0.130f), vec3(x, 0.56f, 0.145f), vec3(x, 0.615f, 0.130f),
+                               vec3(x, 0.640f, 0.085f), vec3(x, 0.645f, 0.0f), vec3(x, 0.640f, -0.346f)};
+        const vec3 rail[2] = {vec3(x, 0.415f, -0.308f), vec3(x, 0.415f, 0.131f)};
+        bar(back, 4, 0.019f);
+        bar(front, 8, 0.017f);
+        bar(rail, 2, 0.016f);
+        b.addBox(M * translate(x, 0.668f, -0.10f) * scale(0.062f, 0.022f, 0.36f), slat);                                     // wood on the armrest
+        for (int k = 0; k < 2; ++k)
+            b.addCylinder(M * translate(x, 0.012f, k ? 0.18f : -0.36f) * scale(0.075f, 0.024f, 0.075f), iron, 14, true);
+        // short arms that carry the slats
+        b.addBox(M * translate(side * 0.80f, 0.418f, -0.04f) * scale(0.14f, 0.022f, 0.38f), iron);
+        for (int i = 0; i < 2; ++i) b.addBox(M * translate(side * 0.82f, 0.62f + i * 0.17f, -0.336f - i * 0.034f) * rotateX(-0.2f) * scale(0.09f, 0.045f, 0.016f), iron);
+        for (int i = 0; i < 3; ++i) b.addSphere(M * translate(side * 0.79f, 0.470f, -0.18f + i * 0.14f) * scale(0.020f, 0.008f, 0.020f), bolt, 8, 4);
     }
+    const vec3 middle[4] = {vec3(0, 0.01f, 0.13f), vec3(0, 0.413f, 0.10f), vec3(0, 0.413f, -0.20f), vec3(0, 0.01f, -0.28f)};       // third support
+    bar(middle, 4, 0.016f);
 }
 
 // Open at the top, so that something can be thrown in.

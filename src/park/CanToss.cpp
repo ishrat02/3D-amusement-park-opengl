@@ -1,5 +1,6 @@
 #include "park/CanToss.h"
 #include "gfx/Renderer.h"
+#include "park/Teddy.h"
 #include "scene/Props.h"
 
 using namespace Materials;
@@ -20,26 +21,6 @@ mat4 bodyMatrix(const vec3& p, const vec4& q) {
     return frameMatrix(p, rotate(q, vec3(1, 0, 0)), rotate(q, vec3(0, 1, 0)), rotate(q, vec3(0, 0, -1)));
 }
 
-// Teddy bear, sitting, looking along +Z; about 0.5 m high
-void teddy(MeshBuilder& b, const mat4& M, const vec3& color) {
-    Material fur = fabric(color), pale = fabric(mix(color, vec3(1.0f, 0.95f, 0.85f), 0.6f)), dark = plastic(rgb(25, 20, 20));
-    auto ball = [&](float x, float y, float z, float w, float h, float d, const Material& m, int detail) {
-        b.addSphere(M * translate(x, y, z) * scale(w, h, d), m, detail, detail * 2 / 3);
-    };
-    ball(0, 0.15f, 0, 0.26f, 0.30f, 0.22f, fur, 12);
-    ball(0, 0.15f, 0.05f, 0.18f, 0.21f, 0.16f, pale, 10);
-    ball(0, 0.37f, 0.01f, 0.22f, 0.20f, 0.20f, fur, 12);
-    ball(0, 0.345f, 0.095f, 0.10f, 0.08f, 0.09f, pale, 8);
-    ball(0, 0.365f, 0.14f, 0.032f, 0.024f, 0.02f, dark, 6);
-    for (int s = -1; s <= 1; s += 2) {
-        ball(s * 0.09f, 0.46f, 0, 0.09f, 0.09f, 0.05f, fur, 8);
-        ball(s * 0.09f, 0.46f, 0.015f, 0.055f, 0.055f, 0.04f, pale, 6);
-        ball(s * 0.045f, 0.395f, 0.095f, 0.024f, 0.028f, 0.018f, dark, 6);
-        ball(s * 0.14f, 0.20f, 0.05f, 0.085f, 0.17f, 0.10f, fur, 8);
-        ball(s * 0.09f, 0.045f, 0.12f, 0.10f, 0.09f, 0.18f, fur, 8);
-        ball(s * 0.09f, 0.05f, 0.20f, 0.07f, 0.07f, 0.03f, pale, 6);
-    }
-}
 }
 
 // ------------------------------------------------------------------- booth ---
@@ -75,14 +56,13 @@ void CanToss::build(MeshBuilder& b, const vec3& pos, float yaw, CollisionWorld& 
     b.addBox(M * translate(0, SHELF_TOP - 0.03f, SHELF_Z) * scale(1.7f, 0.06f, 0.5f), wood(rgb(150, 100, 60)));
     b.addBox(M * translate(0, 0.5f * (FLOOR + SHELF_TOP - 0.06f), SHELF_Z) * scale(1.5f, SHELF_TOP - 0.06f - FLOOR, 0.36f), fabric(rgb(170, 35, 45)));
     // prizes along the walls
-    const vec3 colors[6] = {rgb(150, 95, 55), rgb(205, 150, 95), rgb(235, 150, 175), rgb(120, 160, 215), rgb(240, 225, 200), rgb(110, 75, 50)};
     for (int s = -1; s <= 1; s += 2)
         for (int row = 0; row < 2; ++row) {
             float y = 1.15f + row * 0.75f;
             b.addBox(M * translate(s * 1.95f, y - 0.02f, BACK + 0.28f) * scale(1.45f, 0.04f, 0.42f), wood(rgb(170, 120, 70)));
             for (int i = 0; i < 3; ++i)
-                teddy(b, M * translate(s * 1.95f + (i - 1) * 0.45f, y, BACK + 0.24f) * rotateY(-s * 0.25f + (i - 1) * 0.1f) * scale(1.0f + 0.12f * ((i + row) % 2)),
-                      colors[(i + row * 2 + (s > 0 ? 3 : 0)) % 6]);
+                Teddy::build(b, M * translate(s * 1.95f + (i - 1) * 0.45f, y, BACK + 0.24f) * rotateY(-s * 0.25f + (i - 1) * 0.1f) * scale(1.0f + 0.12f * ((i + row) % 2)),
+                             (i + row * 2 + (s > 0 ? 3 : 0)) % Teddy::COLORS, 0.014f);
         }
     b.addBox(M * translate(0, 2.62f, BACK + 0.08f) * scale(2.0f, 0.5f, 0.03f), cream);
     Props::text(b, "ALL CANS OFF = TEDDY", M * translate(0, 2.62f, BACK + 0.10f), 0.0155f, 0.02f, painted(rgb(170, 35, 45)));
