@@ -16,6 +16,7 @@ struct PlayerState {
     std::map<std::string, int> tickets;
     std::string message;
     float messageTimer = 0.0f;
+    int teddies = 0, bestThrow = 0;   // won at the can toss, most cans knocked down
     unsigned int chimes = 0;      // counts purchases; every one plays a chime
 
     void notify(const std::string& text, float seconds = 3.0f) { message = text; messageTimer = seconds; }
@@ -53,6 +54,8 @@ struct GameContext {
     std::function<void(const mat4&)> sitDown;
     // Starts a conversation with the popcorn seller
     std::function<void()> talkToSeller;
+    // Starts a round of the can toss (takes the money)
+    std::function<void()> playCanToss;
     vec3 playerEye;                     // where the player looks from; people look back at this point
     bool playerIsRiding = false;
     const Ride* playerRide = nullptr;   // ride and seat occupied by the player

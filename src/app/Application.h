@@ -24,7 +24,8 @@
 #include "ui/HUD.h"
 #include "ui/TextRenderer.h"
 
-enum class CameraMode { Walk, Fly, Ride, Sit };
+// Sit: on a bench; Play: at the counter of the can toss, the mouse aims and throws
+enum class CameraMode { Walk, Fly, Ride, Sit, Play };
 
 class Application {
 public:
@@ -53,6 +54,12 @@ private:
     void updateConversation(float dt);
     void handleTalkKeys();
     ParkKnowledge parkKnowledge() const;
+    void playCanToss();
+    void leaveCanToss();
+    void updateCanToss(float dt);
+    void updateFireworks(float dt);
+    void travelTo(int place);       // walk to a place chosen on the map
+    void takePhoto();
     void setPaused(bool paused);
 
     Platform      m_platform;
@@ -90,6 +97,18 @@ private:
     bool  m_typing = false;       // the keyboard writes a question instead of moving the player
     std::string m_question;
     float m_faceTimer = 0.0f;     // the view turns to the face of the partner at the beginning
+
+    // can toss
+    bool  m_throwReady = false;   // the button was released since the game started
+    bool  m_prizeGiven = false;
+    std::string m_gameResult;
+
+    ParkMap m_map;
+    bool  m_showMap = false;
+    bool  m_photoWanted = false;
+    float m_photoFlash = 0.0f;
+    bool  m_showSeen = false;     // tonight's fireworks have started
+    float m_showDelay = 0.0f;
 
     // walking: progress in steps (1 = one step), how much the view moves, footsteps so far
     float m_stride = 0.0f, m_walkAmount = 0.0f;

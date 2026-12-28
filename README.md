@@ -26,6 +26,8 @@ and Phong shading, day and night, and a separate ray-tracing demo.
 | Chair swing | Tower, rising and tilting rotating top, 16 chained chairs that **swing outward** (conical pendulum) |
 | Park train | Stadium track with sleepers, locomotive, 3 cars, spinning wheels, station with roof |
 | Popcorn shop | Striped kiosk, counter, popcorn machine with glass, cups, giant popcorn bucket, sign with bulbs |
+| Can toss | Fairground booth with teddy bears: five balls, a pyramid of ten cans, **rigid-body physics**, prizes |
+| Fireworks | 45-second show behind the park every evening, five kinds of bursts that light up the park |
 | Shading demo | 3 low-poly spheres (metal / plastic / matte) on a deliberately coarse floor under a spotlight, plus an orbiting point light: the best spot to compare Gouraud and Phong |
 | Environment | Paths, central plaza with fountain, benches, bins, ≈40 street lights, trees with branches and leaves, birches, conifers with needles, bushes, flower beds, fence, signs, direction post, queue barriers, road, parking lot with cars, procedural sky with clouds, sun, stars |
 
@@ -40,6 +42,10 @@ and Phong shading, day and night, and a separate ray-tracing demo.
 * **Ray tracing (optional)**: real-time Whitted-style ray tracer in a fragment shader (key `R`)
 * **Visitors**: smoothly shaped people of different build and age, with faces, hands and clothes, who walk the paths, step aside for each other and for you, sit on benches and ride the rides
 * **Conversations**: walk up to any visitor and press `E`. They stop, turn to you, move their lips while they speak, use their hands and point to the rides. The answers depend on the person and on what happens in the park (prices, running rides, day or night). Interrupt them whenever you like, or press `T` and type your own question
+* **Can toss**: aim with the mouse, hold the button to set the power, let go to throw. Every can and ball collides, tumbles and rolls by itself; throw all cans off the table to win a teddy bear and credits
+* **Fireworks**: start by themselves after sunset, or with `G` at night; thousands of glowing sparks moved in the vertex shader, and the bang arrives later than the light
+* **Map**: `TAB` shows the park from above with your position; press a number to go straight to that place
+* **Photos**: `P` saves the picture without the display into the folder `photos`
 * **Benches**: sit down next to the visitors and look around
 * **Procedural surface detail**: wood grain, planks, paving, stone blocks, bark, grass, foliage, asphalt and more, computed in the shader with bump mapping (no image textures)
 * **Glow (bloom)**: lamps, bulbs and lit signs have a soft halo at night (multi-pass post-processing, `BLOOM` in `config.ini`)
@@ -63,6 +69,10 @@ and Phong shading, day and night, and a separate ray-tracing demo.
 | `Q`, `Esc` or walking away | End a conversation at any time |
 | `F` | Start / stop the ride (at its entrance, or while riding) |
 | `Q` | Leave the ride |
+| Hold and release the left mouse button (or `SPACE`) | Throw a ball at the can toss (`E` starts a game, `Q` leaves) |
+| `TAB` | Map of the park; `1`-`9` go to a place while it is open |
+| `P` | Take a photo (saved as `photos/photo_001.bmp` ...) |
+| `G` | Fireworks (at night) |
 | `LEFT` / `RIGHT` | Select a Ferris-wheel cabin (at the platform), or switch cabin while riding |
 | `1` / `2` | **Gouraud** / **Phong** shading |
 | `N` | Sunset / sunrise: switch between day and night (`D` is already used to move right) |
@@ -151,6 +161,8 @@ src/
   rides/RollerCoaster.*  FerrisWheel.*  PirateShip.*  ChairSwing.*  TrainRide.*
   park/Park.*, ParkLayout.cpp the park: layout, interactions, lights
   park/Door.*                 animated hinged gate leaves
+  park/CanToss.*              game booth: rules, rigid-body physics of balls and cans
+  park/Fireworks.*            show in the night sky
   people/Person.*             figure: skeleton, walk cycle, standing and sitting poses
   people/PersonShape.cpp      body, clothes, face and hair as smooth solids
   people/Sculpt.h             distance functions -> triangle mesh (surface nets)

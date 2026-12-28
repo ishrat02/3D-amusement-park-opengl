@@ -229,6 +229,25 @@ void Renderer::drawSkinned(const Mesh& mesh, const mat4& model, const vec4* bone
     trianglesDrawn += (indexCount ? indexCount : mesh.indexCount()) / 3;
 }
 
+void Renderer::beginGlow() {
+    glEnable(GL_BLEND);
+    glBlendFuncSeparate(GL_ONE, GL_ONE, GL_ONE, GL_ONE);
+    glDepthMask(GL_FALSE);
+}
+
+void Renderer::endGlow() {
+    glDepthMask(GL_TRUE);
+    glDisable(GL_BLEND);
+}
+
+void Renderer::drawSparks(const Mesh& mesh, const vec3& center, float age, const vec3& color) {
+    if (m_inShadowPass || !m_active) return;
+    m_active->setVec4("uBurst", vec4(center, age));
+    setTint(color);
+    draw(mesh, mat4());
+    setTint(vec3(1.0f));
+}
+
 void Renderer::beginTransparent() {
     glEnable(GL_BLEND);
     // Colour: normal blending. Alpha of the image holds the glow mask (bloom), which

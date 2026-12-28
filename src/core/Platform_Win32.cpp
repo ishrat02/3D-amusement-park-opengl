@@ -75,7 +75,10 @@ static LRESULT CALLBACK windowProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lP
         p->onScroll((float)(short)HIWORD(wParam) / 120.0f);
         return 0;
     case WM_LBUTTONDOWN:
-        p->onLeftClick();
+        p->onLeftButton(true);
+        return 0;
+    case WM_LBUTTONUP:
+        p->onLeftButton(false);
         return 0;
     case WM_SETFOCUS:
         p->onFocus(true);

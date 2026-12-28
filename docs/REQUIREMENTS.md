@@ -26,6 +26,9 @@
 | Chair swing | Tower, rotating/lifting/tilting top, chains and chairs swinging outward | `src/rides/ChairSwing.*` | `F` at its gate; HUD shows rpm and swing-out angle |
 | Train ride | Track, locomotive, cars, spinning wheels, station, accelerate/cruise/brake to stop at the station | `src/rides/TrainRide.*` | Ticket → platform → `E` |
 | Popcorn shop | Kiosk, counter, popcorn machine, cups, sign, lights | `src/park/ParkLayout.cpp` (`buildPopcornShop`) | Walk to it; `E` buys popcorn |
+| Can toss (game) | Rigid bodies: gravity, spin (quaternions), impulses with restitution and Coulomb friction, fixed time step; prizes | `src/park/CanToss.*`, `src/app/Application.cpp` (`updateCanToss`) | South of the avenue, next to the popcorn shop; `E` plays, hold and release the mouse button |
+| Fireworks | Particles moved in the vertex shader with air resistance, additive blending, glow, light on the park, delayed sound | `src/park/Fireworks.*`, `shaders/motion.glsl` (`sparkPath`), `shaders/surface.glsl` (`sparkLight`) | `N`, wait for the night; `G` repeats the show |
+| Map and photo | Plan drawn from the park data, travel to a place; framebuffer read-back into a BMP file | `src/ui/HUD.cpp` (`drawMap`), `src/park/Park.cpp` (`describeMap`), `src/core/FileUtil.cpp` (`savePhoto`) | `TAB`, then `1`-`9`; `P` |
 | Ticket counters | 5 ride booths + 2 entrance check-in booths, ticket/credit system | `src/scene/Props.cpp` (`ticketBooth`), `src/park/Park.cpp` | `E` at any booth |
 | Entrance gate | Pillars, arch, 3D sign, bulbs, spotlights, animated two-leaf gate | `src/park/ParkLayout.cpp` (`buildEntrance`), `src/park/Door.*` | `E` near the gate at the start |
 | Day / night | Smooth sun↔moon, ambient, sky, fog, emissive and night-light blend | `src/gfx/Lighting.cpp` (`DayNightCycle`), `shaders/sky.frag` | `N` |

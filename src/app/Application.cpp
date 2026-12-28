@@ -30,6 +30,7 @@ bool Application::init() {
 
     m_ctx.boardRide = [this](Ride* ride, int seat) { boardRide(ride, seat); };
     m_ctx.talkToSeller = [this]() { talkTo(m_park->crowd().seller()); };
+    m_ctx.playCanToss = [this]() { playCanToss(); };
     m_ctx.sitDown = [this](const mat4& eye) { sitDown(eye); };
     createPark();
     if (cfg.soundVolume > 0.0f) m_audio.start();
@@ -46,6 +47,7 @@ void Application::createPark() {
     m_feet = m_park->playerStart();
     m_yaw = m_park->playerStartYaw();
     m_pitch = 4.0f;
+    m_park->describeMap(m_map);
     m_talk.forgetEverybody();
     m_personInView = -1;
     m_mode = CameraMode::Walk;
@@ -117,9 +119,12 @@ int Application::run() {
                 m_park->update(dt, playerPos);           // rides animate first ...
                 if (m_mode == CameraMode::Ride) updateRideCamera();   // ... then the camera follows
                 else if (m_mode == CameraMode::Sit) updateSitting(dt);
+                else if (m_mode == CameraMode::Play) updateCanToss(dt);
                 else updateWalkOrFly(dt);
                 handleInteractionKeys();
+                updateFireworks(dt);
             }
+            m_photoFlash = maxf(m_photoFlash - dt * 2.2f, 0.0f);
             if (m_ctx.player.messageTimer > 0.0f) m_ctx.player.messageTimer -= dt;
         }
         updateSound(dt);
@@ -149,7 +154,7 @@ void Application::handleGlobalKeys() {
         else m_talk.end();
     }
     if (m_paused) {
-        if (in.leftClicked()) setPaused(false);
+        if (in.leftClicked()) { setPaused(false); m_throwReady = false; }     // this click throws no ball
         if (in.keyPressed('X')) m_quit = true;
         return;
     }
@@ -171,6 +176,19 @@ void Application::handleGlobalKeys() {
         if (in.keyPressed('B')) m_rayTracer.cycleBounces();
         if (in.keyPressed('T')) m_rayTracer.toggleShadows();
         return;
+    }
+
+    if (in.keyPressed('P')) m_photoWanted = true;
+    if (in.keyPressed('G')) {
+        if (m_dayNight.nightFactor() < 0.6f) m_ctx.player.notify("Fireworks need a dark sky: press N first", 3.0f);
+        else if (!m_park->fireworks().running()) { m_showSeen = false; m_showDelay = 0.0f; }
+    }
+    // ---- map: the digits choose a place ----
+    if (in.keyPressed(Key::Tab) && !m_talk.active()) m_showMap = !m_showMap;
+    if (m_talk.active()) m_showMap = false;
+    if (m_showMap) {
+        for (int i = 0; i < (int)m_map.places.size() && i < 9; ++i)
+            if (in.keyPressed('1' + i)) { travelTo(i); return; }
     }
 
     // ---- shading model switch (Gouraud <-> Phong) ----
@@ -374,6 +392,109 @@ void Application::updateSitting(float dt) {
     if (m_gettingUp && m_seated <= 0.0f) m_mode = CameraMode::Walk;
 }
 
+// ============================================= can toss, map, photo, show ===
+
+void Application::playCanToss() {
+    const int price = (int)cfg.priceCanToss;
+    if (m_ctx.player.balance < price) { m_ctx.player.notify("Not enough credits! Top up at the park entrance.", 3.0f); return; }
+    m_ctx.player.balance -= price;
+    ++m_ctx.player.chimes;
+    m_park->canToss().start();
+    m_prizeGiven = false;
+    m_throwReady = false;
+    m_gameResult.clear();
+    if (m_mode != CameraMode::Play) {
+        m_mode = CameraMode::Play;
+        vec3 d = m_park->canToss().target() - (m_park->canToss().standPoint() + vec3(0.0f, cfg.playerEyeHeight, 0.0f));
+        m_standYaw = degrees(std::atan2(d.z, d.x));                   // direction of the cans
+        m_yaw = m_standYaw + clampf(wrapf(m_yaw - m_standYaw + 180.0f, 360.0f) - 180.0f, -30.0f, 30.0f);
+        m_pitch = clampf(m_pitch, -20.0f, 20.0f);
+        m_walkAmount = 0.0f;
+    }
+}
+
+void Application::leaveCanToss() {
+    m_park->canToss().reset();
+    m_mode = CameraMode::Walk;
+}
+
+void Application::updateCanToss(float dt) {
+    Platform& in = m_platform;
+    CanToss& game = m_park->canToss();
+    m_feet = game.standPoint();
+    m_feet.y = m_park->collision().groundHeight(m_feet.x, m_feet.z);
+    const vec3 eye = m_feet + vec3(0.0f, cfg.playerEyeHeight, 0.0f);
+    m_camera.position += (eye - m_camera.position) * (1.0f - std::exp(-7.0f * dt));
+    m_yaw = clampf(m_yaw + in.mouseDeltaX() * cfg.mouseSensitivity * 0.7f, m_standYaw - 32.0f, m_standYaw + 32.0f);
+    m_pitch = clampf(m_pitch - in.mouseDeltaY() * cfg.mouseSensitivity * 0.7f, -30.0f, 30.0f);
+    m_camera.forward = Camera::directionFromYawPitch(m_yaw, m_pitch);
+    m_camera.up = vec3(0.0f, 1.0f, 0.0f);
+
+    const bool button = in.keyDown(Key::LeftMouse) || in.keyDown(Key::Space);
+    if (!button) m_throwReady = true;
+    if (m_throwReady) game.aim(button, m_camera.position, m_camera.forward, dt);
+    else game.cancelAim();
+
+    if (game.phase() == CanToss::Phase::Finished && !m_prizeGiven) {
+        m_prizeGiven = true;
+        PlayerState& p = m_ctx.player;
+        const int down = game.cansDown();
+        p.bestThrow = maxi(p.bestThrow, down);
+        if (down == CanToss::CANS) {
+            ++p.teddies;
+            p.balance += 100;
+            ++p.chimes;
+            m_gameResult = "ALL CANS OFF! You win a teddy bear and 100 credits!";
+        } else if (down >= 7) {
+            p.balance += 30;
+            ++p.chimes;
+            m_gameResult = "Well done! You win 30 credits.";
+        } else {
+            m_gameResult = "Good try! 7 cans off the table win a small prize.";
+        }
+    }
+}
+
+void Application::updateFireworks(float dt) {
+    Fireworks& show = m_park->fireworks();
+    const float night = m_dayNight.nightFactor();
+    if (night < 0.4f) { m_showSeen = false; m_showDelay = 7.0f; if (show.running()) show.stop(); }
+    if (night < 0.98f || m_showSeen || show.running()) return;
+    m_showDelay -= dt;                                                // one show every evening
+    if (m_showDelay > 0.0f) return;
+    show.start();
+    m_showSeen = true;
+    m_ctx.player.notify("FIREWORKS! Look at the sky behind the train", 5.0f);
+}
+
+void Application::travelTo(int place) {
+    const ParkMap::Place& p = m_map.places[place];
+    if (m_mode == CameraMode::Ride) leaveRide();
+    if (m_mode == CameraMode::Play) leaveCanToss();
+    m_mode = CameraMode::Walk;
+    m_feet = m_park->collision().resolve(p.arrival, cfg.playerRadius, p.arrival.y);
+    m_yaw = p.yaw;
+    m_pitch = 4.0f;
+    m_walkAmount = 0.0f;
+    m_showMap = false;
+    m_ctx.player.notify(p.name, 2.0f);
+}
+
+// Called after the scene is finished and before the display is drawn over it.
+void Application::takePhoto() {
+    m_photoWanted = false;
+    const int w = m_platform.width(), h = m_platform.height();
+    std::vector<unsigned char> pixels((size_t)((w * 3 + 3) / 4 * 4) * h);
+    glBindFramebuffer(GL_FRAMEBUFFER, 0);
+    glPixelStorei(GL_PACK_ALIGNMENT, 4);
+    glReadPixels(0, 0, w, h, GL_BGR, GL_UNSIGNED_BYTE, &pixels[0]);
+    std::string path = savePhoto(w, h, pixels);
+    if (path.empty()) { m_ctx.player.notify("The photo could not be saved", 3.0f); return; }
+    std::printf("[app] photo saved: %s\n", path.c_str());
+    m_photoFlash = 1.0f;
+    m_ctx.player.notify("Photo saved: photos/" + path.substr(path.find_last_of('/') + 1), 3.0f);
+}
+
 // ========================================================= conversations ===
 
 ParkKnowledge Application::parkKnowledge() const {
@@ -383,6 +504,9 @@ ParkKnowledge Application::parkKnowledge() const {
     k.entrance = vec3(0.0f, 0.0f, 46.0f);
     k.checkIn = vec3(10.5f, 0.0f, 48.5f);
     k.fountain = m_park->fountainPosition();
+    k.canToss = m_park->canToss().counter();
+    k.canTossPrice = (int)cfg.priceCanToss;
+    k.fireworks = m_park->fireworks().running();
     k.popcornPrice = (int)cfg.pricePopcorn;
     k.credits = m_ctx.player.balance;
     k.ticketsOwned = m_ctx.player.totalTickets();
@@ -450,6 +574,12 @@ void Application::handleInteractionKeys() {
             m_seat = ferris->selectedCabin;
             ferris->riddenCabin = m_seat;
         }
+        return;
+    }
+
+    if (m_mode == CameraMode::Play) {
+        if (in.keyPressed('Q')) leaveCanToss();
+        else if (in.keyPressed('E') && m_park->canToss().phase() == CanToss::Phase::Finished) playCanToss();
         return;
     }
 
@@ -528,6 +658,10 @@ void Application::updateSound(float dt) {
 
     s.stepOnStone = m_park->isPaved(m_feet.x, m_feet.z);
     s.chimes = m_ctx.player.chimes;
+    const std::vector<vec3>& bursts = m_park->fireworks().heard();
+    if (!bursts.empty() && !m_paused) { ++s.bangs; s.bang = hear(bursts[0], 90.0f, 600.0f, 0.55f); }
+    s.clanks = m_park->canToss().impacts();
+    s.clank = m_park->canToss().impactStrength() * clampf(1.3f - 0.08f * distance(ear, m_park->canToss().target()), 0.0f, 1.0f);
     m_audio.setScene(s);
 }
 
@@ -551,6 +685,7 @@ void Application::render() {
 
         // ---- lights for this frame ----
         m_dayNight.apply(m_lighting);
+        m_lighting.ambient += m_park->fireworks().flash() * m_dayNight.nightFactor();     // bursts light up the park
         float night = m_dayNight.nightFactor();
         m_park->collectLights(m_allPointLights, m_allSpotLights, night);
         selectPointLights(m_allPointLights, m_camera.position, m_lighting.pointLights);
@@ -579,6 +714,7 @@ void Application::render() {
 
         // ---- pass 3: ambient occlusion and glow (post-processing) ----
         m_post.end(m_renderer.emptyVAO(), projection, m_camera.nearPlane, m_camera.farPlane, night);
+        if (m_photoWanted) takePhoto();
         m_lastDrawCalls = m_renderer.drawCalls;
         m_lastCulled = m_renderer.culledObjects;
         m_lastTriangles = m_renderer.trianglesDrawn;
@@ -602,9 +738,16 @@ void Application::fillHud(HudInfo& in) const {
     in.rayTracing = m_rayTracing;
     in.shadingMode = m_renderer.shadingModeName();
     in.lightingMode = m_dayNight.isNight() ? "NIGHT" : "DAY";
-    in.cameraMode = m_mode == CameraMode::Walk ? "WALK" : (m_mode == CameraMode::Fly ? "FREE FLY" : (m_mode == CameraMode::Sit ? "SITTING" : "RIDE"));
+    in.cameraMode = m_mode == CameraMode::Walk ? "WALK" : (m_mode == CameraMode::Fly ? "FREE FLY" : (m_mode == CameraMode::Sit ? "SITTING" : (m_mode == CameraMode::Play ? "CAN TOSS" : "RIDE")));
     in.balance = m_ctx.player.balance;
     in.tickets = m_ctx.player.totalTickets();
+    in.teddies = m_ctx.player.teddies;
+    in.photoFlash = m_photoFlash;
+    if (m_showMap && !m_talk.active()) {
+        in.map = &m_map;
+        in.mapPlayer = m_mode == CameraMode::Walk ? m_feet : m_camera.position;
+        in.mapView = m_camera.forward;
+    }
     in.message = m_ctx.player.message;
     in.messageAlpha = clampf(m_ctx.player.messageTimer, 0.0f, 1.0f);
     std::snprintf(buf, sizeof(buf), "%d (%s)", m_rayTracer.bounces(), m_rayTracer.shadows() ? "shadows on" : "shadows off");
@@ -618,6 +761,20 @@ void Application::fillHud(HudInfo& in) const {
             std::snprintf(buf, sizeof(buf), "\nCabin #%d   LEFT / RIGHT: switch to another cabin", m_seat + 1);
             in.prompt += buf;
         }
+    } else if (m_mode == CameraMode::Play) {
+        const CanToss& game = m_park->canToss();
+        std::snprintf(buf, sizeof(buf), "CAN TOSS    Cans off: %d / %d    Balls left: %d    Best: %d\n", game.cansDown(), (int)CanToss::CANS,
+                      game.ballsLeft(), maxi(m_ctx.player.bestThrow, game.cansDown()));
+        in.prompt = buf;
+        if (game.phase() == CanToss::Phase::Finished) {
+            std::snprintf(buf, sizeof(buf), "\nE: play again (%d credits)   Q: leave", (int)cfg.priceCanToss);
+            in.prompt += m_gameResult + buf;
+        } else {
+            in.prompt += "Hold the mouse button, let go at the mark   (all cans off the table!)   Q: leave";
+        }
+        in.aiming = game.aiming();
+        in.power = game.power();
+        in.idealPower = CanToss::idealPower();
     } else if (m_talk.active()) {
         in.talking = true;
         in.speaker = m_talk.name();

@@ -10,6 +10,7 @@
 #define MOVE_FLAG    16
 #define MOVE_LEAF    24
 #define MOVE_BRANCH  25
+#define MOVE_SPARK   26
 #define MOVE_DROPLET 17
 #define MOVE_STREAM  20
 
@@ -44,6 +45,7 @@ void skin(inout vec3 p, inout vec3 n) {
 
 uniform float uTime;
 uniform float uWind;      // 0 = calm, 1 = light breeze
+uniform vec4  uBurst;     // fireworks: centre of the explosion, seconds since then
 
 const vec3 GRAVITY = vec3(0.0, -9.81, 0.0);
 
@@ -67,7 +69,14 @@ void waterStrip(inout vec3 p, out vec3 n, vec3 dir, vec3 eye, float side, float 
     n = normalize(toEye / d * 0.4 + vec3(0.0, 0.8, 0.0) + right * side * 0.5);
 }
 
-// Flags and water, in object space. For water, surface.xyz returns
+// Spark of a firework: thrown out with v0, slowed down by the air (k = drag), falling slowly.
+vec3 sparkPath(vec3 v0, float t) {
+    const float k = 1.7, fall = 5.0;
+    float s = (1.0 - exp(-k * t)) / k;
+    return v0 * s - vec3(0.0, fall * (t - s) / k, 0.0);
+}
+
+// Flags, water and sparks, in object space. For water, surface.xyz returns
 // (-1..1 across, -1..1 along the streak or time since the nozzle, opacity).
 void animateObject(inout vec3 p, inout vec3 n, inout vec4 surface, float flightTime, vec3 eye) {
     int type = int(surface.w + 0.5);
@@ -100,6 +109,20 @@ void animateObject(inout vec3 p, inout vec3 n, inout vec4 surface, float flightT
         float opacity = mix(0.10, 0.70, smoothstep(0.0, 0.40, t)) * (1.0 - smoothstep(0.96, 1.0, t / flightTime));
         waterStrip(p, n, v / speed, eye, corner.x, size, opacity);
         surface.xyz = vec3(corner, opacity);
+    } else if (type == MOVE_SPARK) {
+        // surface = v0; n = (corner, random number). The strip reaches from the present
+        // place back to where the spark was a moment ago.
+        vec3 v0 = surface.xyz;
+        vec2 corner = n.xy;
+        float random = n.z, t = uBurst.w, tail = min(t, 0.13 + 0.06 * flightTime * t);
+        vec3 now = sparkPath(v0, t), before = sparkPath(v0, t - tail);
+        float age = t / (flightTime * (0.72 + 0.28 * random));
+        float opacity = 1.0 - smoothstep(0.45, 1.0, age);
+        opacity *= mix(1.0, 0.45 + 0.55 * sin(uTime * 34.0 + random * 80.0), smoothstep(0.35, 0.7, age));   // glitter
+        vec3 way = now - before;
+        p = uBurst.xyz + (corner.y > 0.0 ? now : before);
+        waterStrip(p, n, way / max(length(way), 0.001), eye, corner.x, 0.24, opacity);
+        surface.xyz = vec3(corner, max(opacity, 0.0));
     } else if (type == MOVE_STREAM) {
         // The clear, unbroken water just above a nozzle: a strip along the same path.
         // n = (corner across, time since the nozzle, 0)

@@ -8,6 +8,7 @@
 #include "math/MathLib.h"
 
 class TextRenderer;
+struct ParkMap;
 
 struct HudInfo {
     int   screenWidth = 1, screenHeight = 1;
@@ -22,6 +23,13 @@ struct HudInfo {
     std::string speaker, speech, playerLine, question;      // playerLine = question asked, question = being typed
     int   visibleLetters = 0, selectedReply = 0;
     std::vector<std::string> replies;
+
+    int   teddies = 0;
+    bool  aiming = false;                                   // can toss: bar with the power of the throw
+    float power = 0.0f, idealPower = 0.5f;
+    float photoFlash = 0.0f;
+    const ParkMap* map = nullptr;                           // shown when not null
+    vec3  mapPlayer, mapView;
 
     std::string message;
     float messageAlpha = 0.0f;
@@ -42,4 +50,7 @@ struct HudInfo {
 class HUD {
 public:
     void draw(TextRenderer& t, const HudInfo& info) const;
+
+private:
+    void drawMap(TextRenderer& t, const HudInfo& info, float s) const;
 };

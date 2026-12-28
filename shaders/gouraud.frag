@@ -26,6 +26,7 @@ flat in int vSurfaceType;
 out vec4 FragColor;
 
 void main() {
+    if (vSurfaceType == SURF_SPARK) { FragColor = sparkLight(vSurfaceCoords, pow(vEmissive.rgb, vec3(1.0 / 2.2))); return; }
     // cloth and hair use the emissive channel for another purpose
     float emission = vEmissive.a;
     vec3 emitted = vEmissive.rgb;

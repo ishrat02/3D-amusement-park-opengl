@@ -48,6 +48,7 @@
 #define CLOTH_KNIT    4
 #define SURF_LEAF     24   // q.x = -1..1 across the leaf, q.y = 0..1 along it, q.z = random
 #define SURF_BRANCH   25   // bark of a tree that sways
+#define SURF_SPARK    26   // firework, moved by motion.glsl, drawn with additive blending
 
 // Extra number per vertex (colour channel a) of cloth and hair, set by the fragment shader:
 // cloth = pattern, hair = height above the scalp 0..1 (negative: closed surface).
@@ -355,6 +356,15 @@ float waterOpacity(int type, vec3 q, float time) {
     float wobble = 0.05 * valueNoise(vec3(q.x * 3.0, time, 1.0));
     float rings = smoothstep(0.75, 1.0, sin((away + wobble) * 55.0 - time * 14.0)) * 0.16;
     return clamp(0.80 * boiling + rings, 0.0, 1.0) * (1.0 - smoothstep(0.55, 1.0, d));
+}
+
+// Firework: q = (across, along the trail, brightness). White-hot head, coloured trail.
+// rgb is added to the image, a = strength of the glow around it.
+vec4 sparkLight(vec3 q, vec3 color) {
+    float across = 1.0 - q.x * q.x, along = 0.5 + 0.5 * q.y;
+    float light = 1.7 * q.z * across * along * along;
+    vec3 c = mix(color, vec3(1.0), 0.55 * across * smoothstep(0.75, 1.0, along));
+    return vec4(c * light, 0.75 * light);
 }
 
 // Size of one pixel on the surface (metres).

@@ -82,6 +82,8 @@ void Park::addPath(float minX, float minZ, float maxX, float maxZ) {
     m_paths.push_back(p);
 }
 
+vec4 Park::parkBounds() { return vec4(PARK_MIN_X, PARK_MIN_Z, PARK_MAX_X, PARK_MAX_Z); }
+
 float Park::pathHeight(float x, float z) const {
     float h = 0.0f;
     for (size_t i = 0; i < m_paths.size(); ++i) {
@@ -104,6 +106,7 @@ void Park::buildPaths() {
     addPath(-14.0f, 46.0f, 14.0f, 54.0f);    // entrance forecourt (outside)
     addPath(-9.0f, 30.5f, -3.0f, 33.5f);     // shading demo
     addPath(8.0f, 29.5f, 18.0f, 31.6f);      // popcorn shop front
+    addPath(23.4f, 21.0f, 29.6f, 24.6f);     // can toss
 }
 
 // ------------------------------------------------------------------- fence --
@@ -500,6 +503,15 @@ void Park::buildPopcornShop() {
     reserve(pos.x - 4.0f, pos.z - 3.0f, pos.x + 4.0f, pos.z + 3.5f);
     m_alwaysLights.push_back(PointLight(pos + vec3(0, 2.5f, -1.5f), vec3(1.0f, 0.85f, 0.6f), 2.5f, 8.0f));
     m_nightLights.push_back(PointLight(pos + vec3(0, 3.0f, -3.5f), vec3(1.0f, 0.85f, 0.6f), 4.0f, 9.0f));
+}
+
+// ----------------------------------------------------------------- can toss --
+void Park::buildCanToss() {
+    const vec3 pos(26.5f, 0.0f, 27.0f);
+    m_canToss.build(m_static.at(pos), pos, PI, m_collision);          // front faces the avenue in the north
+    reserve(pos.x - 4.0f, pos.z - 4.0f, pos.x + 4.0f, pos.z + 4.0f);
+    m_alwaysLights.push_back(PointLight(pos + vec3(0, 2.8f, 0.2f), vec3(1.0f, 0.88f, 0.68f), 2.8f, 8.0f));
+    m_nightLights.push_back(PointLight(pos + vec3(0, 3.2f, -3.8f), vec3(1.0f, 0.85f, 0.6f), 3.5f, 9.0f));
 }
 
 // ------------------------------------------------------------- shading demo --

@@ -39,6 +39,7 @@ vec3 hairShine(vec3 N, vec3 T, vec3 albedo, float noise) {
 }
 
 void main() {
+    if (vSurfaceType == SURF_SPARK) { FragColor = sparkLight(vSurfaceCoords, vColor.rgb); return; }
     // cloth and hair use the emissive channel for another purpose
     float emission = vColor.a;
     if (vSurfaceType == SURF_HAIR || vSurfaceType == SURF_CLOTH) {

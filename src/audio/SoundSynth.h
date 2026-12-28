@@ -31,6 +31,10 @@ struct SoundScene {
     unsigned int steps = 0;              // counts the player's footsteps
     bool  stepOnStone = true;
     unsigned int whistles = 0;           // counts the departures of the train
+    unsigned int bangs = 0;              // counts the fireworks heard
+    Ears  bang;                          // volume of the last one
+    unsigned int clanks = 0;             // counts impacts of balls and cans
+    float clank = 0.0f;                  // strength of the last one, 0..1
     unsigned int chimes = 0;             // counts successful interactions (ticket bought, ...)
 };
 
@@ -57,6 +61,8 @@ private:
     };
     struct Bird  { float time = 1e9f, length = 0.1f, gap = 0.05f, from = 3000, to = 4000, pan = 0.5f, volume = 0, phase = 0; int notes = 0; };
 
+    struct Bang { float time = 1e9f; Ears volume; LowPass low, low2, sub; float crackle = 0; };
+
     float noise();                       // white noise, -1 .. 1
     float random() { return 0.5f + 0.5f * noise(); }
     void  startBird(Bird& b);
@@ -75,5 +81,8 @@ private:
     float m_chuffDistance = 0, m_chuffVolume = 0;
     float m_stepTime = 1e9f, m_whistleTime = 1e9f, m_chimeTime = 1e9f;
     float m_stepVolume = 1.0f, m_whistlePhase[3] = {0, 0, 0}, m_chimePhase[2] = {0, 0};
+    Bang  m_bang[6];
+    float m_clankTime = 1e9f, m_clankVolume = 0, m_clankPitch = 1, m_clankPhase[3] = {0, 0, 0};
+    unsigned int m_bangs = 0, m_clanks = 0;
     unsigned int m_steps = 0, m_whistles = 0, m_chimes = 0;
 };

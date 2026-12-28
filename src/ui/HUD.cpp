@@ -1,5 +1,7 @@
 #include "ui/HUD.h"
 #include <cstdio>
+#include <cstring>
+#include "park/Park.h"
 #include "ui/TextRenderer.h"
 
 namespace {
@@ -76,6 +78,8 @@ void HUD::draw(TextRenderer& t, const HudInfo& in) const {
               "N      day / night   C      walk / fly camera\n"
               "R      ray tracing   F1     debug / demo info\n"
               "F5     reload config F11    fullscreen\n"
+              "TAB    map of park   P      take a photo\n"
+              "G      fireworks (at night)\n"
               "M      sound on/off  H      hide help\n"
               "ESC    pause / menu",
               small, GOLD);
@@ -88,6 +92,10 @@ void HUD::draw(TextRenderer& t, const HudInfo& in) const {
     std::snprintf(status, sizeof(status),
                   "Shading : %s\nLighting: %s\nCamera  : %s\nCredits : %d\nTickets : %d",
                   in.shadingMode, in.lightingMode, in.cameraMode, in.balance, in.tickets);
+    if (in.teddies > 0) {
+        size_t used = std::strlen(status);
+        std::snprintf(status + used, sizeof(status) - used, "\nTeddies : %d", in.teddies);
+    }
     float statusW = t.textWidth("Lighting: NIGHT    ", small) + 8.0f * small;
     float statusH = panel(t, W - statusW - margin, margin, "STATUS", status, small, CYAN, statusW - 8.0f * small);
 
@@ -101,6 +109,16 @@ void HUD::draw(TextRenderer& t, const HudInfo& in) const {
     // ---------------- crosshair ----------------
     if (!in.paused) {
         t.rect(W * 0.5f - 1.0f * s, H * 0.5f - 1.0f * s, 2.0f * s, 2.0f * s, vec4(1, 1, 1, 0.7f));
+    }
+
+    // ---------------- power of the throw ----------------
+    if (in.aiming && !in.paused) {
+        const float w = 110.0f * s, h = 7.0f * s, x = (W - w) * 0.5f, y = H * 0.5f + 40.0f * s;
+        const float off = std::fabs(in.power - in.idealPower);
+        const vec4 color = off < 0.07f ? GREEN : (in.power < in.idealPower ? CYAN : vec4(1.0f, 0.45f, 0.35f, 1.0f));
+        t.rect(x - 2.0f * s, y - 2.0f * s, w + 4.0f * s, h + 4.0f * s, PANEL);
+        t.rect(x, y, w * in.power, h, color);
+        t.rect(x + w * in.idealPower - 1.0f * s, y - 4.0f * s, 2.0f * s, h + 8.0f * s, WHITE);
     }
 
     // ---------------- interaction prompt (bottom centre) ----------------
@@ -204,6 +222,9 @@ void HUD::draw(TextRenderer& t, const HudInfo& in) const {
         panel(t, margin, H - h - margin, "DEBUG / DEMO MODE", body, small, GREEN);
     }
 
+    if (in.map && !in.paused) drawMap(t, in, s);
+    if (in.photoFlash > 0.0f) t.rect(0, 0, W, H, vec4(1.0f, 1.0f, 1.0f, 0.8f * in.photoFlash * in.photoFlash));
+
     // ---------------- pause menu ----------------
     if (in.paused) {
         t.rect(0, 0, W, H, vec4(0, 0, 0, 0.55f));
@@ -213,4 +234,60 @@ void HUD::draw(TextRenderer& t, const HudInfo& in) const {
         std::string lines = "ESC or click   resume\nX              quit the program";
         t.textShadowed((W - t.textWidth(lines, s)) * 0.5f, H * 0.32f + 14.0f * scale, lines, WHITE, s);
     }
+}
+
+// Plan of the park seen from above; north is up. World x, z -> screen by one scale and shift.
+void HUD::drawMap(TextRenderer& t, const HudInfo& in, float s) const {
+    const ParkMap& m = *in.map;
+    const float W = (float)in.screenWidth, H = (float)in.screenHeight;
+    const float sizeX = m.fence.z - m.fence.x, sizeZ = m.fence.w - m.fence.y;
+    const float line = t.lineHeight(s), pad = 6.0f * s, listW = 26.0f * 6.0f * s;
+    const float k = minf((H * 0.80f - 3.0f * line) / sizeZ, (W * 0.94f - listW - 3.0f * pad) / sizeX);
+    const float w = sizeX * k + listW + 3.0f * pad, h = sizeZ * k + 2.0f * pad + 1.8f * line;
+    const float x0 = (W - w) * 0.5f, y0 = maxf((H - h) * 0.5f - 4.0f * line, pad), mx = x0 + pad, my = y0 + pad + 1.8f * line;
+    auto px = [&](float x) { return mx + (x - m.fence.x) * k; };
+    auto py = [&](float z) { return my + (z - m.fence.y) * k; };
+    auto dot = [&](const vec3& p, float size, const vec4& c) { t.rect(px(p.x) - size * 0.5f, py(p.z) - size * 0.5f, size, size, c); };
+
+    t.rect(x0, y0, w, h, vec4(0.02f, 0.03f, 0.06f, 0.90f));
+    t.rect(x0, y0, w, 1.0f * s, GOLD);
+    t.textShadowed(x0 + pad, y0 + pad, "MAP OF THE PARK", GOLD, s);
+    t.text(x0 + w - pad - t.textWidth("TAB: close", s), y0 + pad, "TAB: close", DIM, s);
+
+    t.rect(px(m.fence.x), py(m.fence.y), sizeX * k, sizeZ * k, vec4(0.16f, 0.34f, 0.15f, 1.0f));
+    for (size_t i = 0; i < m.paths.size(); ++i) {
+        const vec4& r = m.paths[i];
+        float bottom = minf(r.w, m.fence.w);
+        if (bottom > r.y) t.rect(px(r.x), py(r.y), (r.z - r.x) * k, (bottom - r.y) * k, vec4(0.66f, 0.62f, 0.54f, 1.0f));
+    }
+    dot(m.fountain, 9.0f * k, vec4(0.80f, 0.42f, 0.30f, 1.0f));
+    dot(m.fountain, 6.0f * k, vec4(0.35f, 0.65f, 0.90f, 1.0f));
+    for (size_t i = 0; i < m.railway.size(); ++i) dot(m.railway[i], 2.0f * s, vec4(0.42f, 0.30f, 0.22f, 1.0f));
+    for (size_t i = 0; i < m.coaster.size(); ++i) dot(m.coaster[i], 2.0f * s, vec4(0.25f, 0.80f, 0.90f, 1.0f));
+
+    const float listX = mx + sizeX * k + pad;
+    t.text(listX, my, "Press a number to go\nthere:", DIM, s);
+    for (size_t i = 0; i < m.places.size() && i < 9; ++i) {
+        char number[4];
+        std::snprintf(number, sizeof(number), "%d", (int)i + 1);
+        const float x = clampf(px(m.places[i].position.x), mx + 6.0f * s, mx + sizeX * k - 6.0f * s);
+        const float y = clampf(py(m.places[i].position.z), my + 7.0f * s, my + sizeZ * k - 7.0f * s);
+        t.rect(x - 5.0f * s, y - 6.0f * s, 10.0f * s, 12.0f * s, vec4(0.05f, 0.07f, 0.14f, 0.92f));
+        t.text(x - 2.5f * s, y - 3.5f * s, number, GOLD, s);
+        t.text(listX, my + line * (2.8f + 1.35f * i), number, GOLD, s);
+        t.text(listX + 14.0f * s, my + line * (2.8f + 1.35f * i), m.places[i].name, WHITE, s);
+    }
+
+    // the player: a red dot with a line in the direction of view
+    vec3 p(clampf(in.mapPlayer.x, m.fence.x, m.fence.z), 0.0f, clampf(in.mapPlayer.z, m.fence.y, m.fence.w));
+    vec3 view = normalize(vec3(in.mapView.x, 0.0f, in.mapView.z) + vec3(1e-4f, 0.0f, 0.0f));
+    for (int i = 1; i <= 7; ++i) {
+        const float size = (3.6f - 0.35f * i) * s;
+        t.rect(px(p.x) + view.x * i * 2.0f * s - size * 0.5f, py(p.z) + view.z * i * 2.0f * s - size * 0.5f, size, size, vec4(1.0f, 0.55f, 0.50f, 1.0f));
+    }
+    dot(p, 7.0f * s, WHITE);
+    dot(p, 5.0f * s, vec4(0.95f, 0.15f, 0.12f, 1.0f));
+    const float ly = my + line * (2.8f + 1.35f * m.places.size() + 1.0f);
+    t.rect(listX, ly, 5.0f * s, 5.0f * s, vec4(0.95f, 0.15f, 0.12f, 1.0f));
+    t.text(listX + 14.0f * s, ly - 1.0f * s, "You are here", WHITE, s);
 }

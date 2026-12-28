@@ -55,6 +55,7 @@ Park::Park(GameContext& context) : m_ctx(context), m_crowd(context) {
     buildEntrance();
     buildPlaza();
     buildPopcornShop();
+    buildCanToss();
     buildShadingDemo();
     buildOutside();
     buildRideDecorations();
@@ -78,6 +79,8 @@ void Park::update(float dt, const vec3& playerPos) {
     m_time += dt;
     for (size_t i = 0; i < m_rides.size(); ++i) m_rides[i]->update(dt);
     m_crowd.update(dt, playerPos);
+    m_canToss.update(dt);
+    m_fireworks.update(dt, m_ctx.playerEye);
     m_gateLeft.update(dt);
     m_gateRight.update(dt);
     if (m_demoOrbit) m_demoAngle += dt * 0.6f;
@@ -97,6 +100,7 @@ void Park::draw(Renderer& r) const {
     for (size_t i = 0; i < m_rides.size(); ++i) m_rides[i]->draw(r);
     m_crowd.draw(r);
     m_plants.draw(r);
+    m_canToss.draw(r);
     m_gateLeft.draw(r);
     m_gateRight.draw(r);
     r.draw(m_demoLightMesh, translate(demoLightPosition(m_demoAngle)));
@@ -110,7 +114,31 @@ void Park::draw(Renderer& r) const {
             r.draw(m_waterfallMesh, mat4());
             r.endTransparent();
         }
+        m_fireworks.draw(r);
     }
+}
+
+void Park::describeMap(ParkMap& map) const {
+    map.places.clear();
+    map.paths.clear();
+    auto place = [&](const std::string& name, const vec3& at, const vec3& arrival, const vec3& lookAt) {
+        vec3 a(arrival.x, m_collision.groundHeight(arrival.x, arrival.z), arrival.z);
+        ParkMap::Place p = {name, at, a, degrees(std::atan2(lookAt.z - a.z, lookAt.x - a.x))};
+        map.places.push_back(p);
+    };
+    for (size_t i = 0; i < m_rides.size(); ++i) place(m_rides[i]->name(), m_rides[i]->center, m_rides[i]->boardingPoint, m_rides[i]->center);
+    place("POPCORN SHOP", vec3(13.0f, 0.0f, 34.0f), popcornShopPosition(), vec3(13.0f, 0.0f, 34.0f));
+    place("CAN TOSS", m_canToss.target(), m_canToss.counter() + vec3(0.0f, 0.0f, -1.6f), m_canToss.target());
+    place("FOUNTAIN", m_fountainPos, m_fountainPos + vec3(0.0f, 0.0f, 9.2f), m_fountainPos);
+    place("ENTRANCE", vec3(0.0f, 0.0f, 46.0f), vec3(0.0f, 0.0f, 41.0f), vec3(0.0f, 0.0f, 0.0f));
+    for (size_t i = 0; i < m_paths.size(); ++i) {
+        const Rect& r = m_paths[i].area;
+        map.paths.push_back(vec4(r.minX, r.minZ, r.maxX, r.maxZ));
+    }
+    map.coaster = m_coaster->trackPoints(3.0f);
+    map.railway = m_train->trackPoints(2.5f);
+    map.fence = parkBounds();
+    map.fountain = m_fountainPos;
 }
 
 void Park::collectLights(std::vector<PointLight>& points, std::vector<SpotLight>& spots, float night) const {
@@ -294,6 +322,21 @@ void Park::registerInteractions() {
             ++ctx->player.chimes;
             ctx->player.notify("Enjoy your popcorn!", 2.5f);
         };
+        m_interactions.add(it);
+    }
+
+    // ---- can toss ----
+    {
+        const CanToss* game = &m_canToss;
+        Interactable it;
+        it.name = "CAN TOSS";
+        it.position = m_canToss.counter();
+        it.radius = 2.6f;
+        it.prompt = [game]() {
+            return format("CAN TOSS\nThrow %d cans off the table with %d balls and win a teddy bear!\nPress E to play: %d credits",
+                          (int)CanToss::CANS, (int)CanToss::BALLS, (int)cfg.priceCanToss);
+        };
+        it.onPrimary = [ctx]() { if (ctx->playCanToss) ctx->playCanToss(); };
         m_interactions.add(it);
     }
 

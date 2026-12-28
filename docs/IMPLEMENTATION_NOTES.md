@@ -564,6 +564,25 @@ Directly lit and self-luminous pixels are darkened less, because only ambient li
 
 ---
 
+### 12.4 Fireworks
+`park/Fireworks.*`: a burst is one static mesh; every spark is a strip of two triangles that knows only its start velocity `v0`. The vertex shader (`motion.glsl::sparkPath`) gets the centre and the age `t` of the burst (`uBurst`) and evaluates the motion with air resistance `k`:
+```
+s(t) = (1 - e^(-k t)) / k          p(t) = centre + v0 s(t) - (0, g' (t - s(t)) / k, 0)
+```
+The strip reaches from `p(t)` back to an earlier point, so fast sparks have long trails. Light is added to the image (`glBlendFunc(ONE, ONE)`), the alpha channel feeds the glow pass. While a burst is bright, its colour is added to the ambient light of the park. The sound is delayed by `distance / 343 m/s`.
+
+**Demo:** `N`, wait a few seconds (or `G`); compare the moment of the flash with the moment of the bang.
+
+## 12a. Can toss: rigid-body physics
+`park/CanToss.*` simulates 10 cans and 5 balls with a fixed step of 1/300 s.
+* **State**: position `p`, velocity `v`, orientation quaternion `q`, spin `w`. `v += g dt`, `p += v dt`, `q += 1/2 (w, 0) q dt`, then `q` is normalised.
+* **Shapes**: ball = sphere; can = two spheres on its axis plus eight small ones around the flat ends, so that it can stand. The booth is a list of boxes.
+* **Contact** with normal `n`, contact point `r` relative to the centre: impulse `j = -(1 + e) (v_rel . n) / (1/m1 + 1/m2 + |r1 x n|^2 / I1 + |r2 x n|^2 / I2)`. Friction acts against the sliding direction and is limited by `0.42 j` (Coulomb); it is what makes balls roll and cans spin.
+* **Resting cans** are treated as solid until they are hit with more than 0.35 m/s or the can below them moves away. This keeps the pyramid perfectly still before the first throw.
+* **Throwing**: the dots show `p(t) = p0 + v t + 1/2 g t^2`. At the mark of the power bar the ball flies exactly to the crosshair.
+
+**Demo:** one throw at the lowest row, one at the top can; throw too weakly and too hard.
+
 ## 12b. Sound
 No recordings are used. `src/audio/SoundSynth.cpp` computes 44100 samples per second from oscillators, noise,
 filters and envelopes:

@@ -37,12 +37,27 @@ void SoundSynth::render(short* stereo, int frames, const SoundScene& target) {
     if (m_first) {
         m_first = false;
         m_steps = target.steps; m_whistles = target.whistles; m_chimes = target.chimes;
+        m_bangs = target.bangs; m_clanks = target.clanks;
     }
     // ---- events since the last block ----
     if (target.steps != m_steps) { m_steps = target.steps; m_stepTime = 0.0f; m_stepVolume = 0.6f + 0.4f * random(); }
     if (target.whistles != m_whistles) { m_whistles = target.whistles; m_whistleTime = 0.0f; }
     if (target.chimes != m_chimes) { m_chimes = target.chimes; m_chimeTime = 0.0f; }
 
+    if (target.bangs != m_bangs) {
+        m_bangs = target.bangs;
+        Bang& b = m_bang[m_bangs % 6];
+        b.time = 0.0f;
+        b.volume = target.bang;
+    }
+    if (target.clanks != m_clanks) {
+        m_clanks = target.clanks;
+        m_clankTime = 0.0f;
+        m_clankVolume = target.clank;
+        m_clankPitch = 0.85f + 0.35f * random();
+    }
+
+    const float THUMP = lowPassFactor(190.0f), DEEP = lowPassFactor(38.0f);
     const float SMOOTH = lowPassFactor(6.0f);
     const float WIND = lowPassFactor(260.0f), GUST = lowPassFactor(0.25f), RUSH = lowPassFactor(420.0f);
     const float WATER_LOW = lowPassFactor(1700.0f), WATER_HIGH = lowPassFactor(450.0f);
@@ -160,6 +175,28 @@ void SoundSynth::render(short* stereo, int frames, const SoundScene& target) {
             float value = 0.18f * m_stepVolume * swell * swell * decay(m_stepTime, target.stepOnStone ? 0.035f : 0.055f) * scuff;
             pan(value, m_steps % 2 ? 0.42f : 0.58f);
             m_stepTime += DT;
+        }
+        // ---- fireworks: a dull thump far away, then the crackling of the sparks ----
+        for (int i = 0; i < 6; ++i) {
+            Bang& b = m_bang[i];
+            if (b.time > 2.4f) continue;
+            float thump = b.low2.run(b.low.run(noise(), THUMP), THUMP);
+            thump -= b.sub.run(thump, DEEP);
+            float value = 3.2f * thump * minf(b.time / 0.012f, 1.0f) * (decay(b.time, 0.16f) + 0.25f * decay(b.time, 0.6f));
+            if (b.time > 0.35f && random() < 70.0f * DT) b.crackle = random();
+            b.crackle *= 0.988f;
+            value += 0.05f * b.crackle * noise() * decay(b.time, 0.8f);
+            add(value, b.volume);
+            b.time += DT;
+        }
+        // ---- can: short ringing of thin metal (tones that do not fit together) ----
+        if (m_clankTime < 0.5f) {
+            float value = 0.5f * sine(m_clankPhase[0], 1130.0f * m_clankPitch) * decay(m_clankTime, 0.050f)
+                        + 0.4f * sine(m_clankPhase[1], 2370.0f * m_clankPitch) * decay(m_clankTime, 0.035f)
+                        + 0.3f * sine(m_clankPhase[2], 3890.0f * m_clankPitch) * decay(m_clankTime, 0.022f)
+                        + 0.5f * noise() * decay(m_clankTime, 0.008f);
+            pan(0.10f * m_clankVolume * minf(m_clankTime * 900.0f, 1.0f) * value, 0.5f);
+            m_clankTime += DT;
         }
         // ---- chime: two bell tones ----
         if (m_chimeTime < 1.6f) {

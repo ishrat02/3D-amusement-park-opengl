@@ -425,6 +425,17 @@ void Conversation::ask(const std::string& typed) {
         if (child) return say(format("I'm %d! Almost a grown-up.", 6 + taste(3, 4)), 0.7f, ABOUT);
         return say(elder ? "Old enough to remember when this park had only one ride, and young enough to try all the new ones!" : "Old enough to pay the full price for the rides, sadly!", 0.7f, ABOUT);
     }
+    // ---- things to do ----
+    if (q.has("firework* rocket* explosion* sparks")) {
+        if (m_park.fireworks) return say(child ? "Look up! They're so loud and so pretty!" : "Just look at the sky! Isn't it wonderful?", 1.0f, PARK);
+        return say(night ? "There is a show every evening. Press G if you want to see another one!" : "They light them after dark, behind the train. Press N and wait a moment, or press G at night.", 0.8f, PARK);
+    }
+    if (q.has("toss throw* teddy bear bears cans prize* win games") || q.says("a game") || q.says("play something") || q.says("can i play") || q.says("can i do")) {
+        show(m_park.canToss);
+        return say(format("Try the can toss! It's %s. %d credits for five balls. Hold the mouse button, and let go when the bar reaches the mark.", direction(m_park.canToss).c_str(), m_park.canTossPrice), 0.8f, TIP);
+    }
+    if (q.has("map lost")) return say("Press TAB, then you see a map of the whole park. It can even take you where you want to go!", 0.6f, TIP);
+    if (q.has("photo* picture* camera selfie")) return say(child ? "Say cheese! You have to press P." : "Press P to take a photo. The Ferris Wheel at night is my favourite picture!", 0.7f, TIP);
     if (q.says("are you real") || q.has("robot computer ai npc bot human game simulation graphics opengl code program*"))
         return say(child ? "I'm made of triangles! Thousands of them! Cool, right?" : "Between you and me? I'm made of about fifty thousand triangles. But I try to be good company!", 0.8f, TIP);
     if (q.says("how are you") || q.says("how r u") || q.says("how do you do") || q.says("how is it going") || q.says("hows it going") || q.says("are you ok") || q.says("whats up"))

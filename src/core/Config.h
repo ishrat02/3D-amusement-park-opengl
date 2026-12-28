@@ -128,6 +128,7 @@ struct Config {
     float priceSwing         = 80;
     float priceTrain         = 60;
     float pricePopcorn       = 20;
+    float priceCanToss       = 20;
     float topUpAmount        = 500;
 
     // ------------------------------------------------------ ray tracing ------

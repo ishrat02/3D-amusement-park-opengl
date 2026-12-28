@@ -65,6 +65,7 @@ int buildTable(ConfigEntry* t) {
     ENTRY("PRICE_FERRIS", priceFerris)            ENTRY("PRICE_PIRATE", pricePirate)
     ENTRY("PRICE_SWING", priceSwing)              ENTRY("PRICE_TRAIN", priceTrain)
     ENTRY("PRICE_POPCORN", pricePopcorn)
+    ENTRY("PRICE_CAN_TOSS", priceCanToss)
     ENTRY("TOPUP_AMOUNT", topUpAmount)
     ENTRY("RT_MAX_BOUNCES", rtMaxBounces)
 #undef ENTRY

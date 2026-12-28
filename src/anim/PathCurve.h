@@ -26,6 +26,11 @@ public:
 
     float length() const { return m_length; }
     vec3  position(float s) const;
+    std::vector<vec3> points(float spacing) const {
+        std::vector<vec3> p;
+        for (float s = 0.0f; s < m_length; s += spacing) p.push_back(position(s));
+        return p;
+    }
     vec3  tangent(float s) const;
     float bank(float s) const;
     void  frame(float s, vec3& pos, vec3& forward, vec3& up, vec3& right) const;

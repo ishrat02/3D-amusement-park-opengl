@@ -98,6 +98,8 @@ typedef std::ptrdiff_t GLintptr;
 #define GL_RENDERBUFFER             0x8D41
 #define GL_COLOR_ATTACHMENT0        0x8CE0
 #define GL_RGBA16F                  0x881A
+#define GL_BGR                      0x80E0
+#define GL_PACK_ALIGNMENT           0x0D05
 #define GL_RG                       0x8227
 #define GL_RG16F                    0x822F
 
@@ -118,6 +120,7 @@ typedef std::ptrdiff_t GLintptr;
     X(void, glDrawElements, (GLenum mode, GLsizei count, GLenum type, const void* indices)) \
     X(const GLubyte*, glGetString, (GLenum name)) \
     X(GLenum, glGetError, (void)) \
+    X(void, glReadPixels, (GLint x, GLint y, GLsizei width, GLsizei height, GLenum format, GLenum type, void* pixels)) \
     X(void, glPixelStorei, (GLenum pname, GLint param)) \
     X(void, glGenTextures, (GLsizei n, GLuint* textures)) \
     X(void, glDeleteTextures, (GLsizei n, const GLuint* textures)) \

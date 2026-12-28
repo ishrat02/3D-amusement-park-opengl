@@ -9,7 +9,7 @@
 // Virtual-key codes (same values as the Win32 VK_* constants)
 namespace Key {
 enum : int {
-    Backspace = 0x08, Tab = 0x09, Enter = 0x0D, Shift = 0x10, Control = 0x11, Alt = 0x12,
+    LeftMouse = 0x01, Backspace = 0x08, Tab = 0x09, Enter = 0x0D, Shift = 0x10, Control = 0x11, Alt = 0x12,
     Escape = 0x1B, Space = 0x20, PageUp = 0x21, PageDown = 0x22,
     Left = 0x25, Up = 0x26, Right = 0x27, Down = 0x28,
     F1 = 0x70, F2 = 0x71, F3 = 0x72, F4 = 0x73, F5 = 0x74, F6 = 0x75,
@@ -58,7 +58,7 @@ public:
     void onCharacter(unsigned int c) { if (c == 8 || (c >= 32 && c < 127)) m_typed += (char)c; }
     void onResize(int w, int h) { if (w > 0 && h > 0) { m_width = w; m_height = h; } }
     void onScroll(float d) { m_scroll += d; }
-    void onLeftClick() { m_leftClicked = true; }
+    void onLeftButton(bool down) { if (down) m_leftClicked = true; m_keys[Key::LeftMouse] = down; }
     void onFocus(bool focused);
     void onClose() { m_quit = true; }
     bool wantsHiddenCursor() const { return m_captured; }

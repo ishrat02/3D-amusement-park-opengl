@@ -18,10 +18,13 @@
 // =============================================================================
 #pragma once
 #include <memory>
+#include <string>
 #include <vector>
 #include "app/GameContext.h"
 #include "gfx/Lighting.h"
+#include "park/CanToss.h"
 #include "park/Door.h"
+#include "park/Fireworks.h"
 #include "people/Crowd.h"
 #include "scene/Collision.h"
 #include "scene/Interaction.h"
@@ -35,6 +38,16 @@ class RollerCoaster;
 class PirateShip;
 class ChairSwing;
 class TrainRide;
+
+// Plan of the park, seen from above (x = east, z = south)
+struct ParkMap {
+    struct Place { std::string name; vec3 position; vec3 arrival; float yaw; };   // arrival = where a visitor is put down
+    std::vector<Place> places;
+    std::vector<vec4>  paths;            // minX, minZ, maxX, maxZ
+    std::vector<vec3>  coaster, railway; // points along the tracks
+    vec4 fence;
+    vec3 fountain;
+};
 
 class Park {
 public:
@@ -55,6 +68,12 @@ public:
     PirateShip* pirateShip() const { return m_pirate.get(); }
     TrainRide* train() const { return m_train.get(); }
     vec3 popcornShopPosition() const { return vec3(13.0f, 0.0f, 30.2f); }
+    CanToss& canToss() { return m_canToss; }
+    const CanToss& canToss() const { return m_canToss; }
+    Fireworks& fireworks() { return m_fireworks; }
+    const Fireworks& fireworks() const { return m_fireworks; }
+    // Places and paths for the map of the park
+    void describeMap(ParkMap& map) const;
     const vec3& fountainPosition() const { return m_fountainPos; }
     bool isPaved(float x, float z) const { return pathHeight(x, z) > 0.0f || m_collision.groundHeight(x, z) > 0.0f; }
 
@@ -75,6 +94,7 @@ private:
     void buildPlaza();
     void buildFountainWater(const vec3& center);
     void buildPopcornShop();
+    void buildCanToss();
     void buildShadingDemo();
     void buildStreetLights();
     void buildScenery();
@@ -82,6 +102,7 @@ private:
     void buildRideDecorations();
     void buildPeople();
     float pathHeight(float x, float z) const;   // surface height of the paths (0 = grass)
+    static vec4 parkBounds();                   // fence: minX, minZ, maxX, maxZ
     void addPath(float minX, float minZ, float maxX, float maxZ);
     bool isFree(float x, float z, float margin) const;
     void reserve(float minX, float minZ, float maxX, float maxZ);
@@ -110,6 +131,8 @@ private:
     Door m_gateLeft, m_gateRight;
     Crowd m_crowd;
 
+    CanToss   m_canToss;
+    Fireworks m_fireworks;
     Mesh  m_waterfallMesh;    // transparent: sheets of water, jets, drops, foam
     vec3  m_fountainPos;
 

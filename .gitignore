@@ -10,3 +10,6 @@ build/
 .vs/
 .vscode/
 out/
+
+# Pictures taken with key P
+photos/

@@ -51,6 +51,11 @@ public:
     // Transparent surfaces: drawn after everything else, blended, no depth writing
     void beginTransparent();
     void endTransparent();
+    // Sparks that shine by themselves: their light is added to the image
+    void beginGlow();
+    void endGlow();
+    // Burst of sparks (surface type Spark), 'age' seconds after the explosion
+    void drawSparks(const Mesh& mesh, const vec3& center, float age, const vec3& color);
     bool isShadowPass() const { return m_inShadowPass; }
     const vec3& cameraPosition() const { return m_cameraPos; }
     // Frustum culling test for the current scene pass (always true in shadow pass)
