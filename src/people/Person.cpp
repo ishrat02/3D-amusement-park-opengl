@@ -137,6 +137,35 @@ void waveHand(Pose& p, float t) {
     p.brows += 0.0035f * up;
 }
 
+void talkingHands(Pose& p, float t, float amount) {
+    for (int arm = 0; arm < 2; ++arm) {
+        float beat = std::sin(2.9f * t + 1.9f * arm) + 0.5f * std::sin(4.7f * t + 1.3f * arm);
+        float lead = 0.65f + 0.35f * std::sin(0.8f * t + PI * arm);      // the hands take turns
+        p.shoulder[arm] += amount * lead * (0.18f + 0.07f * beat);
+        p.elbow[arm] += amount * lead * (1.05f + 0.22f * beat);
+        p.armTurn[arm] = lerpf(p.armTurn[arm], 0.22f - 0.12f * beat, amount);
+        p.palm[arm] = lerpf(p.palm[arm], -0.25f, amount * lead);
+    }
+    p.headPitch += amount * (0.045f * std::sin(3.1f * t) + 0.025f * std::sin(5.3f * t));
+    p.headRoll += amount * 0.045f * std::sin(1.3f * t);
+    p.chestYaw += amount * 0.05f * std::sin(0.9f * t);
+    p.brows += amount * 0.0028f * maxf(0.0f, std::sin(1.7f * t));
+}
+
+// With the upper arm lifted to the side (spread = 90 degrees) the shoulder angle turns it
+// around the vertical axis: 0 = to the side, 90 degrees = to the front.
+void pointTo(Pose& p, float bearing, float amount) {
+    int arm = bearing > 0.0f ? 1 : 0;
+    float side = clampf(std::fabs(bearing), 0.70f, 2.0f);            // never straight into the face of the listener
+    p.chestYaw += amount * (bearing > 0.0f ? -1.0f : 1.0f) * 0.22f * side;
+    side -= 0.22f * side;
+    p.armSpread[arm] = lerpf(p.armSpread[arm], 1.50f, amount);
+    p.shoulder[arm] = lerpf(p.shoulder[arm], PI * 0.5f - side, amount);
+    p.elbow[arm] = lerpf(p.elbow[arm], 0.12f, amount);
+    p.armTurn[arm] = lerpf(p.armTurn[arm], 0.0f, amount);
+    p.palm[arm] = lerpf(p.palm[arm], 0.0f, amount);
+}
+
 // A pose consists of floats only, so two poses can be blended angle by angle.
 Pose mix(const Pose& a, const Pose& b, float t) {
     static_assert(sizeof(Pose) % sizeof(float) == 0, "Pose must contain nothing but floats");
@@ -174,6 +203,8 @@ void boneMatrices(const Pose& p, float headSize, mat4 out[BONE_COUNT]) {
     }
     out[EYELIDS] = face * rotateX(-1.08f * p.blink);         // both upper lids turn around the line through the eyes
     out[EYEBROWS] = out[HEAD] * translate(0.0f, p.brows, 0.0f);
+    out[JAW] = out[HEAD] * translate(0.0f, JAW_Y * headSize, JAW_Z * headSize) * rotateX(-0.21f * p.mouth);
+    out[MOUTH_CORNERS] = out[HEAD] * translate(0.0f, 0.0044f * p.smile, 0.0016f * p.smile);
     out[SKIRT] = pelvis * rotateX(0.5f * (p.hip[0] + p.hip[1]));
 }
 
@@ -241,31 +272,37 @@ void PosedBones::set(const Pose& pose, bool child) {
 }
 
 // ------------------------------------------------------------ mesh, drawing --
-void PersonModel::sculpt(const PersonStyle& style, PersonShape shape[DETAIL_LEVELS]) {
-    for (int i = 0; i < DETAIL_LEVELS; ++i) buildPersonShape(shape[i], style, i);
+void PersonModel::sculpt(const PersonStyle& style, PersonShape shape[DETAIL_LEVELS], bool seated) {
+    for (int i = 0; i < DETAIL_LEVELS; ++i) buildPersonShape(shape[i], style, i, seated);
 }
 
-void PersonModel::upload(const PersonShape shape[DETAIL_LEVELS]) {
+void PersonModel::Level::upload(const PersonShape& shape) {
+    mesh.upload(shape.mesh);
+    mesh.uploadBones(shape.weights);
+    indicesWithoutShins = shape.indicesWithoutShins;
+    strandIndex = shape.strandIndex;
+}
+
+void PersonModel::upload(const PersonShape standing[DETAIL_LEVELS], const PersonShape* seated) {
+    m_hasSeatedShape = seated != nullptr;
     for (int i = 0; i < DETAIL_LEVELS; ++i) {
-        m_mesh[i].upload(shape[i].mesh);
-        m_mesh[i].uploadBones(shape[i].weights);
-        m_indicesWithoutShins[i] = shape[i].indicesWithoutShins;
-        m_strandIndex[i] = shape[i].strandIndex;
+        m_standing[i].upload(standing[i]);
+        if (seated) m_seated[i].upload(seated[i]);
     }
 }
 
 void PersonModel::draw(Renderer& r, const mat4& root, const PosedBones& pose, int detail) const {
-    drawParts(r, root * translate(0.0f, pose.hipHeight, 0.0f), pose, true, detail);
+    drawParts(r, root * translate(0.0f, pose.hipHeight, 0.0f), pose, true, m_standing[detail]);
 }
 
 void PersonModel::drawSitting(Renderer& r, const mat4& root, const PosedBones& pose, bool withShins, int detail) const {
-    drawParts(r, root, pose, withShins, detail);
+    drawParts(r, root, pose, withShins, m_hasSeatedShape ? m_seated[detail] : m_standing[detail]);
 }
 
-void PersonModel::drawParts(Renderer& r, const mat4& M, const PosedBones& pose, bool withShins, int detail) const {
-    const Mesh& mesh = m_mesh[detail];
-    const unsigned int body = m_strandIndex[detail];
-    r.drawSkinned(mesh, M, pose.bone, BONE_COUNT, 0, withShins ? body : m_indicesWithoutShins[detail]);
+void PersonModel::drawParts(Renderer& r, const mat4& M, const PosedBones& pose, bool withShins, const Level& level) const {
+    const Mesh& mesh = level.mesh;
+    const unsigned int body = level.strandIndex;
+    r.drawSkinned(mesh, M, pose.bone, BONE_COUNT, 0, withShins ? body : level.indicesWithoutShins);
     if (body < mesh.indexCount() && !r.isShadowPass()) {
         r.beginCutout();
         r.drawSkinned(mesh, M, pose.bone, BONE_COUNT, body, mesh.indexCount() - body);

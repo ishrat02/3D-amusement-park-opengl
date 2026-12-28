@@ -64,6 +64,9 @@ static LRESULT CALLBACK windowProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lP
         p->onKey((int)wParam, true, (lParam & (1 << 30)) != 0);
         if (msg == WM_SYSKEYDOWN && wParam == VK_F4) break;   // keep Alt+F4 working
         return 0;
+    case WM_CHAR:
+        p->onCharacter((unsigned int)wParam);
+        return 0;
     case WM_KEYUP:
     case WM_SYSKEYUP:
         p->onKey((int)wParam, false, false);
@@ -276,6 +279,7 @@ void Platform::destroy() {
 
 bool Platform::pollEvents() {
     std::memset(m_pressed, 0, sizeof(m_pressed));
+    m_typed.clear();
     m_scroll = 0;
     m_leftClicked = false;
     m_mouseDX = m_mouseDY = 0;

@@ -98,8 +98,12 @@ void TrainRide::buildTrack(StaticBatch& batch, CollisionWorld& col) {
     Props::text(b, "PARK TRAIN", translate(pc.x, 4.6f, pz1 - 0.1f), 0.1f, 0.06f, emissive(rgb(150, 30, 30), 0.6f));
     Props::bulbString(b, vec3(px0, 3.45f, pz1 - 0.25f), vec3(px1, 3.45f, pz1 - 0.25f), 16, rgb(255, 230, 160));
     // benches on the platform
-    Props::bench(b, vec3(pc.x - 7.0f, 0.65f, pz1 - 0.8f), PI);
-    Props::bench(b, vec3(pc.x + 6.0f, 0.65f, pz1 - 0.8f), PI);
+    benches.push_back(vec3(pc.x - 7.0f, 0.65f, pz1 - 0.8f));
+    benches.push_back(vec3(pc.x + 6.0f, 0.65f, pz1 - 0.8f));
+    for (size_t i = 0; i < benches.size(); ++i) {
+        Props::bench(b, benches[i], PI);
+        col.addCircle(benches[i], 0.6f, 1.6f);
+    }
 
     // central island inside the loop: grass, flower beds, tunnel-like hill
     Random rng(77);

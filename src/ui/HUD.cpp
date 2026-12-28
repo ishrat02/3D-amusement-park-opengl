@@ -16,6 +16,17 @@ int countLines(const std::string& s) {
     return n;
 }
 
+// Inserts line breaks between words so that no line is longer than 'letters'. The number of
+// characters stays the same, so a text can be shown letter by letter without moving.
+std::string wrapText(std::string s, int letters) {
+    int lineStart = 0, space = -1;
+    for (int i = 0; i < (int)s.size(); ++i) {
+        if (s[i] == ' ') space = i;
+        if (i - lineStart >= letters && space > lineStart) { s[space] = '\n'; lineStart = space + 1; }
+    }
+    return s;
+}
+
 // Panel with a list of lines; returns the panel height
 float panel(TextRenderer& t, float x, float y, const std::string& title, const std::string& body,
             float scale, const vec4& titleColor, float minWidth = 0.0f) {
@@ -59,7 +70,7 @@ void HUD::draw(TextRenderer& t, const HudInfo& in) const {
         panel(t, margin, margin, "AMUSEMENT PARK",
               "WASD   move          SHIFT  run\n"
               "Mouse  look          Wheel  field of view\n"
-              "E      interact      F      start / stop ride\n"
+              "E      use/sit/talk  F      start / stop ride\n"
               "Q      leave ride    LEFT/RIGHT  select cabin\n"
               "1      Gouraud       2      Phong shading\n"
               "N      day / night   C      walk / fly camera\n"
@@ -102,6 +113,59 @@ void HUD::draw(TextRenderer& t, const HudInfo& in) const {
         t.rect(x, y, w, h, PANEL);
         t.rect(x, y + h - 1.0f * s, w, 1.0f * s, vec4(GOLD.x, GOLD.y, GOLD.z, 0.9f));
         t.textShadowed(x + pad, y + pad, in.prompt, WHITE, s);
+        bottom = y;
+    }
+
+    // ---------------- conversation ----------------
+    if (in.talking && !in.paused) {
+        const float pad = 6.0f * s, line = t.lineHeight(s);
+        const int letters = (int)clampf((W * 0.92f - 2.0f * pad) / (6.0f * s), 24.0f, 64.0f);
+        const std::string all = wrapText(in.speech, letters);
+        const bool asked = !in.playerLine.empty();
+        const float w = letters * 6.0f * s + pad * 2.0f, rows = (float)maxi(2, countLines(all));
+        const float choices = in.replies.empty() ? 0.0f : (in.typing ? 1.6f : in.replies.size() + 2.0f);      // + typing + leaving
+        const float h = pad * 2.0f + line * ((asked ? 1.2f : 0.0f) + 1.4f + rows + 0.6f + choices + 0.2f) + t.lineHeight(small);
+        const float x = (W - w) * 0.5f, y = bottom - h;
+        t.rect(x, y, w, h, vec4(PANEL.x, PANEL.y, PANEL.z, 0.80f));
+        t.rect(x, y, w, 1.0f * s, vec4(GOLD.x, GOLD.y, GOLD.z, 0.9f));
+        float ty = y + pad;
+        if (asked) {
+            std::string you = "You: " + in.playerLine;
+            if ((int)you.size() > letters) you = you.substr(0, (size_t)letters - 3) + "...";
+            t.text(x + pad, ty, you, CYAN, s);
+            ty += line * 1.2f;
+        }
+        t.textShadowed(x + pad, ty, in.speaker, GOLD, s);
+        ty += line * 1.4f;
+        t.text(x + pad, ty, all.substr(0, (size_t)in.visibleLetters), WHITE, s);
+        ty += line * (rows + 0.6f);
+        const char* keys = "";
+        if (in.typing) {
+            // text field; a long question scrolls to the left
+            const size_t room = (size_t)letters - 4;
+            std::string shown = in.question.size() > room ? in.question.substr(in.question.size() - room) : in.question;
+            t.rect(x + pad * 0.5f, ty - 2.5f * s, w - pad, line * 1.15f, vec4(0.0f, 0.0f, 0.0f, 0.65f));
+            t.rect(x + pad * 0.5f, ty - 2.5f * s + line * 1.15f, w - pad, 1.0f * s, CYAN);
+            t.text(x + pad, ty, "> " + shown + (in.cursorVisible ? "_" : ""), WHITE, s);
+            keys = "Type your question   ENTER: ask   ESC: back";
+        } else if (!in.replies.empty()) {
+            // The replies are there from the first moment: choosing one interrupts the visitor.
+            const float fade = in.speechFinished ? 1.0f : 0.65f;
+            for (size_t i = 0; i < in.replies.size(); ++i) {
+                const bool selected = (int)i == in.selectedReply;
+                if (selected) t.rect(x + pad * 0.5f, ty - 2.0f * s, w - pad, line, vec4(CYAN.x, CYAN.y, CYAN.z, 0.20f * fade));
+                char number[8];
+                std::snprintf(number, sizeof(number), "%d  ", (int)i + 1);
+                const vec4& c = selected ? CYAN : DIM;
+                t.text(x + pad, ty, number + in.replies[i], vec4(c.x, c.y, c.z, fade), s);
+                ty += line;
+            }
+            t.text(x + pad, ty, "T  Ask something else (type it)", vec4(GREEN.x, GREEN.y, GREEN.z, fade), s);
+            ty += line;
+            t.text(x + pad, ty, "Q  Stop talking", vec4(GOLD.x, GOLD.y, GOLD.z, fade), s);
+            keys = in.speechFinished ? "UP / DOWN and E also choose an answer" : "E: show everything   any other choice interrupts";
+        }
+        t.text(x + pad, y + h - pad - 4.0f * small, keys, vec4(DIM.x, DIM.y, DIM.z, 0.7f), small);
         bottom = y;
     }
 

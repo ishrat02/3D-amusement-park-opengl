@@ -7,6 +7,7 @@
 #include <map>
 #include <string>
 #include "core/Config.h"
+#include "math/MathLib.h"
 
 class Ride;
 
@@ -48,6 +49,11 @@ struct GameContext {
     PlayerState player;
     // Puts the camera into a ride seat (implemented by the Application)
     std::function<void(Ride*, int)> boardRide;
+    // Sits down on a bench; eye = matrix of the head of a sitting person (looks along -Z)
+    std::function<void(const mat4&)> sitDown;
+    // Starts a conversation with the popcorn seller
+    std::function<void()> talkToSeller;
+    vec3 playerEye;                     // where the player looks from; people look back at this point
     bool playerIsRiding = false;
     const Ride* playerRide = nullptr;   // ride and seat occupied by the player
     int  playerSeat = 0;

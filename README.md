@@ -39,6 +39,8 @@ and Phong shading, day and night, and a separate ray-tracing demo.
 * **User interaction**: proximity-based prompts; tickets, gate, ride start/stop, boarding, cabin selection
 * **Ray tracing (optional)**: real-time Whitted-style ray tracer in a fragment shader (key `R`)
 * **Visitors**: smoothly shaped people of different build and age, with faces, hands and clothes, who walk the paths, step aside for each other and for you, sit on benches and ride the rides
+* **Conversations**: walk up to any visitor and press `E`. They stop, turn to you, move their lips while they speak, use their hands and point to the rides. The answers depend on the person and on what happens in the park (prices, running rides, day or night). Interrupt them whenever you like, or press `T` and type your own question
+* **Benches**: sit down next to the visitors and look around
 * **Procedural surface detail**: wood grain, planks, paving, stone blocks, bark, grass, foliage, asphalt and more, computed in the shader with bump mapping (no image textures)
 * **Glow (bloom)**: lamps, bulbs and lit signs have a soft halo at night (multi-pass post-processing, `BLOOM` in `config.ini`)
 * **Ambient occlusion**: corners and contact areas are darker (screen-space, `AMBIENT_OCCLUSION`)
@@ -54,7 +56,10 @@ and Phong shading, day and night, and a separate ray-tracing demo.
 | `W A S D` | Move |
 | Mouse | Look around |
 | `SHIFT` | Run (or fly faster) |
-| `E` | Interact (open gate, buy ticket, board ride, buy popcorn ...) |
+| `E` | Interact (open gate, buy ticket, board ride, buy popcorn, **sit down on a bench** and get up again, **talk to a visitor** ...) |
+| `1`-`4` or `Up`/`Down` + `E` | Choose an answer during a conversation; this also interrupts the visitor |
+| `T` | Type any question during a conversation (`Enter` asks it, `Esc` goes back) |
+| `Q`, `Esc` or walking away | End a conversation at any time |
 | `F` | Start / stop the ride (at its entrance, or while riding) |
 | `Q` | Leave the ride |
 | `LEFT` / `RIGHT` | Select a Ferris-wheel cabin (at the platform), or switch cabin while riding |
@@ -147,6 +152,7 @@ src/
   people/PersonShape.cpp      body, clothes, face and hair as smooth solids
   people/Sculpt.h             distance functions -> triangle mesh (surface nets)
   people/Crowd.*              visitors: way points, steering, riders, level of detail
+  people/Conversation.*       talking to visitors: topics, answers, lip movement
   ui/TextRenderer.*  HUD.*    2D overlay
   raytracing/RayTracer.*      ray-tracing demo (camera + shader driver)
 shaders/
@@ -240,10 +246,11 @@ appears at the bottom of the screen. All interactables are defined in `park/Park
 
 ## 13. Camera system
 `scene/Camera.h` holds the position, forward and up vectors and computes `V = lookAt(...)` and
-`P = perspective(...)`. `Application` provides three camera modes:
+`P = perspective(...)`. `Application` provides four camera modes:
 * **WALK**: yaw/pitch from the mouse, WASD on the ground plane, collision with a circle-vs-box/circle test, smooth steps onto platforms
 * **FLY** (`C`): free movement without collision, as an alternate view
 * **RIDE**: every frame the camera takes the world matrix of a seat (`Ride::seatMatrix`), using its position, forward and up. The camera therefore inherits the cabin/car orientation (roll in banked coaster turns, pirate-ship swing). The mouse adds a relative head rotation.
+* **SIT** (`E` at a bench): the camera glides from the standing to the sitting eye position (smoothstep; the turn takes the shorter way round) and the mouse turns the head within ±125°. `E` or a movement key gets up in front of the bench. One place per bench is always free.
 
 ## 14. Perspective projection
 `perspective(fovY, aspect, near, far)` in `MathLib.h` builds the standard OpenGL matrix

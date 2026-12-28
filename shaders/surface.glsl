@@ -233,7 +233,7 @@ void surfaceDetail(int type, vec3 q, float px, out vec3 tint, out float height, 
         // the cloth hangs in soft creases, mostly upright ones
         float creases = 0.65 * layer(q, vec3(19.0, 6.0, 19.0), px) + 0.35 * layer(ROTATE * q, vec3(24.0, 17.0, 24.0), px);
         float worn = layer(q, vec3(9.0), px);
-        height = (kind == CLOTH_KNIT ? 0.0030 : 0.0040) * creases;
+        height = (kind == CLOTH_KNIT ? 0.0040 : 0.0056) * creases;
         tint = vec3(1.0 + 0.04 * worn + 0.10 * creases);
         float around = abs(q.x) - abs(q.z);                       // way around the body
         if (kind == CLOTH_DENIM) {

@@ -266,7 +266,7 @@ void Park::buildPlaza() {
         // bench front (+Z) must face the centre: yaw so that R_y(yaw)*(0,0,1) = -dir
         float yaw = std::atan2(-std::cos(a), -std::sin(a));
         Props::bench(b, p, yaw);
-        BenchPlace place = {p, yaw};
+        BenchPlace place = {p, yaw, 0.0f};
         m_benches.push_back(place);
         m_collision.addCircle(p, 0.8f, 1.0f);
         vec3 f = c + vec3(std::cos(a) * 10.0f, 0.0f, std::sin(a) * 10.0f);
@@ -632,7 +632,7 @@ void Park::buildScenery() {
     for (size_t i = 0; i < sizeof(benches) / sizeof(benches[0]); ++i) {
         vec3 p(benches[i].x, 0.0f, benches[i].z);
         Props::bench(m_static.at(p), p, benches[i].yaw);
-        BenchPlace place = {p, benches[i].yaw};
+        BenchPlace place = {p, benches[i].yaw, 0.0f};
         m_benches.push_back(place);
         m_collision.addCircle(p, 0.8f, 1.0f);
         vec3 bin = p + transformVector(rotateY(benches[i].yaw), vec3(1.4f, 0.0f, 0.0f));
@@ -777,12 +777,20 @@ void Park::buildPeople() {
     c.populate((int)clampf(cfg.visitors, 0.0f, 150.0f));
     if (cfg.visitors > 0.0f) {
         // ---- people on some of the benches (seat height 0.47 m, bench front = +Z) and the popcorn seller ----
+        // One place always stays free for the player.
         for (size_t i = 0; i < m_benches.size(); ++i) {
-            mat4 M = translate(m_benches[i].pos + vec3(0.0f, pathHeight(m_benches[i].pos.x, m_benches[i].pos.z), 0.0f)) * rotateY(m_benches[i].yaw + PI);
-            if (i % 2 == 0) c.addSitting(M * translate(0.42f, 1.21f, 0.04f));
-            if (i % 3 == 0) c.addSitting(M * translate(-0.38f, 1.21f, 0.04f));
+            float x = i % 2 == 0 ? 0.42f : (i % 3 == 0 ? -0.42f : 0.0f);
+            if (x == 0.0f) continue;
+            c.addSitting(benchMatrix(m_benches[i]) * translate(x, 1.21f, 0.04f));
+            m_benches[i].freeX = -x;
         }
         c.addStanding(vec3(12.0f, 0.15f, 32.9f), 0.0f);
+    }
+
+    // the benches on the station platform of the train
+    for (size_t i = 0; i < m_train->benches.size(); ++i) {
+        BenchPlace place = {m_train->benches[i], PI, 0.0f};
+        m_benches.push_back(place);
     }
 
     // ---- passengers (seat height correction, legs visible, may raise their arms) ----

@@ -22,6 +22,22 @@
 class Renderer;
 class Ride;
 
+// Somebody the player can talk to
+struct Visitor {
+    int  id = -1;
+    bool female = false, child = false, elder = false, seller = false, sitting = false;
+    int  company = 0, childrenAlong = 0;                // people walking together with this visitor
+};
+
+// What the partner of the player is doing at the moment (see Conversation)
+struct Speech {
+    int   person = -1;
+    float mouth = 0.0f, mood = 0.0f;                    // 0 = closed .. 1 = open; 0 = serious .. 1 = laughing
+    bool  speaking = false, pointing = false;
+    vec3  target;                                       // the place shown to the player
+    float since = 0.0f;                                 // seconds since the start of the sentence
+};
+
 class Crowd {
 public:
     explicit Crowd(const GameContext& ctx) : m_ctx(ctx) {}
@@ -43,6 +59,15 @@ public:
     void draw(Renderer& r) const;
     // Pushes the player out of the people standing in the way.
     vec3 resolvePlayer(const vec3& pos, float radius) const;
+
+    // ---- conversations ----
+    // Person in the middle of the view within 'reach' metres, or -1. The popcorn seller stands
+    // behind the counter and is addressed by seller().
+    int  personInView(const vec3& eye, const vec3& view, float reach) const;
+    int  seller() const { return m_seller; }
+    Visitor visitor(int id) const;
+    vec3 facePosition(int id) const;
+    void setSpeech(const Speech& s);
 
     int walkerCount() const { return (int)m_walkers.size(); }
     vec3 walkerPosition(int i) const { return m_walkers[i].pos; }
@@ -76,7 +101,10 @@ private:
     int  nextModel(bool child = false);
     static int detailFor(const Renderer& r, float dist);
     mat4 walkerMatrix(const Walker& w) const;
-    void bringToLife(Pose& p, Attention& a, const vec3& eye, float bodyYaw, float habit, bool canWave, float dt) const;
+    void bringToLife(Pose& p, Attention& a, const vec3& eye, float bodyYaw, float habit, bool canWave, bool listens, float dt) const;
+    bool looksAway() const;                             // glances at the place shown to the player
+    void chat(Pose& p, size_t walker) const;
+    void converse(Pose& p, Attention& a, int id, const vec3& eye, float bodyYaw, float dt);
     void updatePoses(float dt);                         // bones of all people close enough to be seen
 
     const GameContext& m_ctx;
@@ -87,6 +115,13 @@ private:
     std::vector<Walker> m_walkers;
     std::vector<Fixed> m_fixed;
     std::vector<Rider> m_riders;
+    struct Traits { bool female, elder; };
+    std::vector<Traits> m_traits;                       // of every model
+    int    m_seller = -1;                               // person numbers: first the walkers, then the others
+    Speech m_speech;                                    // of the partner of the player ...
+    int    m_partner = -1;                              // ... who stays the partner until the arms are down again
+    float  m_talk = 0.0f, m_gesture = 0.0f, m_point = 0.0f;       // fade in and out, 0..1
+    float  m_bearing = 0.0f;
     PosedBones m_riderBones[2];                         // [arms up], the same for all passengers
     std::function<float(float, float)> m_ground;
     Random m_rng{4711};

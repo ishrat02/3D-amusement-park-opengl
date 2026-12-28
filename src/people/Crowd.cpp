@@ -13,6 +13,7 @@ const float DRAW_DISTANCE = 120.0f;
 const float SHADOW_DISTANCE = 40.0f;
 
 float wrapAngle(float a) { return wrapf(a + PI, TWO_PI) - PI; }
+float side01In(float dist) { return 1.0f - smoothstep(1.3f, 1.9f, dist); }      // close enough for a chat
 float yawOf(const vec3& d) { return std::atan2(-d.x, -d.z); }     // rotateY(yaw) * (0,0,-1) = d
 }
 
@@ -47,12 +48,18 @@ void Crowd::buildModels() {
     };
     const int count = (int)(sizeof(styles) / sizeof(styles[0]));
     // Sculpting takes time, so the figures are computed on all processor cores.
-    std::vector<PersonShape> shapes(count * PersonModel::DETAIL_LEVELS);
-    parallelFor(count, [&](int i) { PersonModel::sculpt(styles[i], &shapes[i * PersonModel::DETAIL_LEVELS]); });
+    const int LEVELS = PersonModel::DETAIL_LEVELS;
+    std::vector<PersonShape> shapes(2 * count * LEVELS);              // first all standing, then the sitting ones
+    parallelFor(2 * count, [&](int i) {
+        const bool seated = i >= count;
+        if (!seated || PersonModel::needsSeatedShape(styles[i - count])) PersonModel::sculpt(styles[i % count], &shapes[i * LEVELS], seated);
+    });
     for (int i = 0; i < count; ++i) {
         m_models.push_back(std::unique_ptr<PersonModel>(new PersonModel()));
-        m_models.back()->upload(&shapes[i * PersonModel::DETAIL_LEVELS]);
+        m_models.back()->upload(&shapes[i * LEVELS], PersonModel::needsSeatedShape(styles[i]) ? &shapes[(count + i) * LEVELS] : nullptr);
         if (!styles[i].child) ++m_adults;
+        Traits t = {styles[i].female, styles[i].hair == P::Thin};
+        m_traits.push_back(t);
     }
 }
 
@@ -101,6 +108,7 @@ void Crowd::addStanding(const vec3& pos, float yaw) {
     if (m_models.empty()) buildModels();
     Fixed f = {translate(pos) * rotateY(yaw), pos, nextModel(), false, m_rng.range(0.0f, 10.0f), PosedBones(), Attention(), yaw};
     m_fixed.push_back(f);
+    if (m_seller < 0) m_seller = (int)(m_walkers.size() + m_fixed.size()) - 1;
 }
 
 void Crowd::addRiders(const Ride* ride, float seatOffsetY, bool shins, bool raiseArms) {
@@ -176,13 +184,20 @@ void Crowd::chooseNext(Walker& w) {
 void Crowd::update(float dt, const vec3& playerPos) {
     m_time += dt;
     m_viewer = playerPos;
+    // the partner of the player stops, and so does everybody walking in the same group
+    int group = -1;
+    if (m_speech.person >= 0 && m_speech.person < (int)m_walkers.size())
+        group = m_walkers[m_speech.person].leader >= 0 ? m_walkers[m_speech.person].leader : m_speech.person;
     const bool playerOnFoot = !m_ctx.playerIsRiding && playerPos.y < 4.0f;
 
     for (size_t i = 0; i < m_walkers.size(); ++i) {
         Walker& w = m_walkers[i];
         vec3 wish(0.0f);
         float idleYaw = w.yaw;
-        if (w.leader >= 0) {
+        const bool talks = group >= 0 && ((int)i == group || w.leader == group);
+        if (talks) {
+            idleYaw = yawOf(m_ctx.playerEye - w.pos);
+        } else if (w.leader >= 0) {
             // companion: keep the place beside the leader
             const Walker& l = m_walkers[w.leader];
             vec3 place = l.pos + transformVector(rotateY(l.yaw), vec3(w.side, 0.0f, 0.15f));
@@ -207,7 +222,7 @@ void Crowd::update(float dt, const vec3& playerPos) {
         // separation: move away from close people and slightly to one side, so that two
         // people walking towards each other do not block each other
         vec3 push(0.0f);
-        for (size_t k = 0; k <= m_walkers.size(); ++k) {
+        for (size_t k = 0; k <= m_walkers.size() && !talks; ++k) {
             if (k == i || (k == m_walkers.size() && !playerOnFoot)) continue;
             bool isPlayer = k == m_walkers.size();
             vec3 d = w.pos - (isPlayer ? playerPos : m_walkers[k].pos); d.y = 0.0f;
@@ -242,14 +257,14 @@ void Crowd::update(float dt, const vec3& playerPos) {
 
 // Adds blinking and eye movements to a pose. Somebody who comes close to the player looks
 // at them - first the eyes, then the head follows - and may raise a hand to say hello.
-void Crowd::bringToLife(Pose& p, Attention& a, const vec3& eye, float bodyYaw, float habit, bool canWave, float dt) const {
-    vec3 d = m_viewer - eye;
+void Crowd::bringToLife(Pose& p, Attention& a, const vec3& eye, float bodyYaw, float habit, bool canWave, bool listens, float dt) const {
+    vec3 d = m_ctx.playerEye - eye;
     float dist = length(d), flat = std::sqrt(d.x * d.x + d.z * d.z);
     float yaw = wrapAngle(yawOf(d) - bodyYaw), pitch = std::atan2(d.y, maxf(flat, 0.3f));
-    bool sees = !m_ctx.playerIsRiding && dist < (a.interest > 0.5f ? 6.0f : 4.8f) && std::fabs(yaw) < 1.35f;
+    bool sees = !m_ctx.playerIsRiding && dist < (a.interest > 0.5f ? 6.0f : 4.8f) && std::fabs(yaw) < 1.65f;           // also somebody on the same bench
     // nobody stares: the glance goes away from time to time
     float glance = std::sin(0.55f * m_time + 5.0f * habit) > -0.45f ? 1.0f : 0.0f;
-    a.interest = expApproach(a.interest, sees ? glance : 0.0f, 4.0f, dt);
+    a.interest = expApproach(a.interest, listens ? 1.0f : (sees ? glance : 0.0f), 4.0f, dt);
 
     // eyes jump from one point to the next and rest there
     float step = std::floor(0.8f * m_time + habit), seed = step * 12.9898f + habit * 78.233f;
@@ -264,20 +279,121 @@ void Crowd::bringToLife(Pose& p, Attention& a, const vec3& eye, float bodyYaw, f
     p.headPitch = a.pitch;
     p.eyeYaw = a.eyeYaw;
     p.eyePitch = a.eyePitch;
-    p.brows += 0.0020f * a.interest;
+    p.brows += 0.0015f * a.interest;
+    p.smile = maxf(p.smile, 0.20f + 0.35f * a.interest);
 
     // one blink every three to five seconds, lids follow the eyes when they look down
     float period = 3.0f + 2.0f * std::fabs(std::sin(habit * 4.7f)), t = wrapf(m_time + habit * 7.0f, period);
     p.blink = clampf((t < 0.20f ? std::sin(PI * t / 0.20f) : 0.0f) + 0.10f - 0.55f * minf(0.0f, a.eyePitch), 0.0f, 1.0f);
 
     a.pause -= dt;
-    if (canWave && a.wave < 0.0f && a.pause <= 0.0f && a.interest > 0.8f && dist < 4.2f) {
+    if (canWave && a.wave < 0.0f && a.pause <= 0.0f && a.interest > 0.8f && dist > 1.5f && dist < 4.2f) {
         a.wave = 0.0f;
         a.pause = 25.0f + 6.0f * std::sin(m_time);
     }
     if (a.wave >= 0.0f) {
         waveHand(p, a.wave);
         a.wave = a.wave > WAVE_TIME ? -1.0f : a.wave + dt;
+    }
+}
+
+// ----------------------------------------------------------- conversations --
+int Crowd::personInView(const vec3& eye, const vec3& view, float reach) const {
+    int best = -1;
+    float bestScore = 0.90f;                                          // cosine of the largest angle from the middle
+    const int count = (int)(m_walkers.size() + m_fixed.size());
+    for (int id = 0; id < count; ++id) {
+        if (id == m_seller) continue;
+        vec3 d = facePosition(id) - eye;
+        float dist = length(d);
+        if (dist > reach || dist < 0.1f) continue;
+        // looking at the chest instead of the face counts as well
+        float score = maxf(dot(d / dist, view), dot(normalize(d - vec3(0.0f, 0.35f, 0.0f)), view));
+        if (score > bestScore) { bestScore = score; best = id; }
+    }
+    return best;
+}
+
+vec3 Crowd::facePosition(int id) const {
+    if (id < (int)m_walkers.size()) return m_walkers[id].pos + vec3(0.0f, 1.58f * m_walkers[id].size, 0.0f);
+    const Fixed& f = m_fixed[id - m_walkers.size()];
+    return f.sitting ? f.pos : f.pos + vec3(0.0f, 1.58f, 0.0f);
+}
+
+Visitor Crowd::visitor(int id) const {
+    Visitor v;
+    v.id = id;
+    const bool walks = id < (int)m_walkers.size();
+    const int model = walks ? m_walkers[id].model : m_fixed[id - m_walkers.size()].model;
+    v.female = m_traits[model].female;
+    v.elder = m_traits[model].elder;
+    v.child = model >= m_adults;
+    v.seller = id == m_seller;
+    v.sitting = !walks && m_fixed[id - m_walkers.size()].sitting;
+    if (walks) {
+        const int group = m_walkers[id].leader >= 0 ? m_walkers[id].leader : id;
+        for (int i = 0; i < (int)m_walkers.size(); ++i) {
+            if (i == id || (i != group && m_walkers[i].leader != group)) continue;
+            ++v.company;
+            if (m_walkers[i].model >= m_adults) ++v.childrenAlong;
+        }
+    }
+    return v;
+}
+
+void Crowd::setSpeech(const Speech& s) {
+    if (s.person >= 0 && s.person != m_partner) {
+        m_partner = s.person;
+        m_talk = m_gesture = m_point = 0.0f;
+    }
+    m_speech = s;
+}
+
+// Movements of the partner of the player: a quiet stance, gestures while speaking, showing the way.
+void Crowd::converse(Pose& p, Attention& a, int id, const vec3& place, float bodyYaw, float dt) {
+    const bool active = m_speech.person == id;
+    m_talk = expApproach(m_talk, active ? 1.0f : 0.0f, 5.0f, dt);
+    m_gesture = expApproach(m_gesture, active && m_speech.speaking ? 1.0f : 0.0f, 3.5f, dt);
+    m_point = expApproach(m_point, active && m_speech.pointing ? 1.0f : 0.0f, 5.0f, dt);
+    if (!active && m_talk < 0.01f) { m_partner = -1; return; }
+    const bool sits = id >= (int)m_walkers.size() && m_fixed[id - m_walkers.size()].sitting;
+    if (!sits) p = mix(p, idlePose(m_time, 1.5f), m_talk);            // a person with quiet hands
+    talkingHands(p, m_time, m_gesture * (1.0f - m_point) * (sits ? 0.45f : 0.85f));
+    if (active && m_speech.pointing) m_bearing = -wrapAngle(yawOf(m_speech.target - place) - bodyYaw);
+    if (m_point > 0.01f) pointTo(p, m_bearing, m_point);
+    if (looksAway()) p.headYaw = clampf(-m_bearing, -1.0f, 1.0f);     // first a look at the place, then back
+    p.mouth = active ? m_speech.mouth : 0.0f;
+    p.smile = m_talk * (0.35f + 0.65f * m_speech.mood);
+    a.wave = -1.0f;
+}
+
+bool Crowd::looksAway() const { return m_speech.pointing && m_speech.since > 0.3f && m_speech.since < 2.0f; }
+
+// People who walk together talk to each other: they take turns, with pauses.
+void Crowd::chat(Pose& p, size_t i) const {
+    const Walker& w = m_walkers[i];
+    if (w.model >= m_adults && w.leader < 0) return;
+    size_t other = m_walkers.size();
+    if (w.leader >= 0) other = (size_t)w.leader;
+    else if (i + 1 < m_walkers.size() && m_walkers[i + 1].leader == (int)i) other = i + 1;
+    if (other == m_walkers.size() || (w.leader >= 0 && (int)i != w.leader + 1)) return;
+    const size_t first = w.leader >= 0 ? other : i;
+    float clock = m_time / 3.5f + 1.7f * (float)first, part = clock - std::floor(clock);
+    int turn = (int)std::floor(clock) % 4;                            // 0, 1 = one of the two speaks, 2, 3 = silence
+    float near = side01In(distance(w.pos, m_walkers[other].pos));
+    float now = smoothstep(0.0f, 0.12f, part) * (1.0f - smoothstep(0.85f, 1.0f, part)) * near;
+    if (turn > 1) return;
+    const bool speaks = (turn == 0) == (i == first);
+    vec3 d = m_walkers[other].pos - w.pos;
+    float yaw = clampf(wrapAngle(yawOf(d) - w.yaw), -0.95f, 0.95f);
+    p.headYaw = lerpf(p.headYaw, (speaks ? 0.75f : 0.9f) * yaw, now);
+    if (speaks) {
+        float t = m_time + w.gaze;
+        p.mouth = now * maxf(0.0f, 0.38f * std::sin(17.0f * t) + 0.30f * std::sin(10.3f * t) + 0.12f);
+        talkingHands(p, t, 0.40f * now);
+    } else {
+        p.headPitch += 0.05f * now * std::sin(5.0f * m_time);         // nods
+        p.smile = 0.6f * now;
     }
 }
 
@@ -288,8 +404,10 @@ void Crowd::updatePoses(float dt) {
         Pose p = walkPose(w.phase, w.amount);
         if (w.amount < 0.98f) p = mix(idlePose(m_time, w.gaze), p, w.amount);
         else p.headYaw += 0.40f * std::sin(0.45f * m_time + w.gaze) * std::sin(0.17f * m_time + 2.0f * w.gaze);
+        if ((int)i == m_partner) converse(p, w.mind, (int)i, w.pos, w.yaw, dt);
+        else chat(p, i);
         // about every third person waves
-        bringToLife(p, w.mind, w.pos + vec3(0.0f, 1.55f * w.size, 0.0f), w.yaw, w.gaze, i % 3 == 0, dt);
+        bringToLife(p, w.mind, w.pos + vec3(0.0f, 1.55f * w.size, 0.0f), w.yaw, w.gaze, i % 3 == 0 && (int)i != m_partner, (int)i == m_speech.person && !looksAway(), dt);
         w.bones.set(p, w.model >= m_adults);
     }
     for (size_t i = 0; i < m_fixed.size(); ++i) {
@@ -300,7 +418,9 @@ void Crowd::updatePoses(float dt) {
             p.headYaw = 0.6f * std::sin(0.31f * m_time + f.gaze) * std::sin(0.13f * m_time + 2.0f * f.gaze);
             p.lean = 0.02f * std::sin(1.4f * m_time + f.gaze);
         }
-        bringToLife(p, f.mind, f.pos + vec3(0.0f, f.sitting ? 0.0f : 1.55f, 0.0f), f.yaw, f.gaze, i % 2 == 0, dt);
+        const int id = (int)(m_walkers.size() + i);
+        if (id == m_partner) converse(p, f.mind, id, f.pos, f.yaw, dt);
+        bringToLife(p, f.mind, f.pos + vec3(0.0f, f.sitting ? 0.0f : 1.55f, 0.0f), f.yaw, f.gaze, i % 2 == 0 && id != m_partner, id == m_speech.person && !looksAway(), dt);
         f.bones.set(p, f.model >= m_adults);
     }
     m_riderBones[0].set(sittingPose());

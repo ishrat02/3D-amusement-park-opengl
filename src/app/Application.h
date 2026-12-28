@@ -18,12 +18,13 @@
 #include "gfx/PostProcess.h"
 #include "gfx/Renderer.h"
 #include "park/Park.h"
+#include "people/Conversation.h"
 #include "raytracing/RayTracer.h"
 #include "scene/Camera.h"
 #include "ui/HUD.h"
 #include "ui/TextRenderer.h"
 
-enum class CameraMode { Walk, Fly, Ride };
+enum class CameraMode { Walk, Fly, Ride, Sit };
 
 class Application {
 public:
@@ -45,6 +46,13 @@ private:
 
     void boardRide(Ride* ride, int seat);
     void leaveRide();
+    void sitDown(const mat4& eye);
+    void standUp();
+    void updateSitting(float dt);
+    void talkTo(int person);
+    void updateConversation(float dt);
+    void handleTalkKeys();
+    ParkKnowledge parkKnowledge() const;
     void setPaused(bool paused);
 
     Platform      m_platform;
@@ -69,6 +77,19 @@ private:
     Ride* m_ride = nullptr;
     int   m_seat = 0;
     float m_rideYaw = 0.0f, m_ridePitch = 0.0f;
+
+    // sitting on a bench: the camera glides between the standing and the sitting position
+    mat4  m_benchEye;
+    vec3  m_standEye;             // eye position before sitting down / after getting up
+    float m_standYaw = 0.0f, m_standPitch = 0.0f;
+    float m_seated = 0.0f;        // 0 = standing .. 1 = sitting
+    bool  m_gettingUp = false;
+
+    Conversation m_talk;
+    int   m_personInView = -1;    // somebody close enough to talk to
+    bool  m_typing = false;       // the keyboard writes a question instead of moving the player
+    std::string m_question;
+    float m_faceTimer = 0.0f;     // the view turns to the face of the partner at the beginning
 
     // walking: progress in steps (1 = one step), how much the view moves, footsteps so far
     float m_stride = 0.0f, m_walkAmount = 0.0f;

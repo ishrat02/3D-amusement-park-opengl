@@ -62,6 +62,7 @@ Park::Park(GameContext& context) : m_ctx(context), m_crowd(context) {
     buildStreetLights();
     buildScenery();                            // last: fills the remaining free space
     buildPeople();
+    addBenchSeats();
 
     m_static.upload();
     m_flat.upload();
@@ -162,6 +163,26 @@ void Park::addTicketBooth(Ride* ride, const vec3& pos, float yaw, const vec3& ro
     m_interactions.add(it);
 }
 
+mat4 Park::benchMatrix(const BenchPlace& p) const {
+    float ground = maxf(p.pos.y, pathHeight(p.pos.x, p.pos.z));
+    return translate(vec3(p.pos.x, ground, p.pos.z)) * rotateY(p.yaw + PI);
+}
+
+// Every bench has a free place: walk up to it and press E.
+void Park::addBenchSeats() {
+    GameContext* ctx = &m_ctx;
+    for (size_t i = 0; i < m_benches.size(); ++i) {
+        const mat4 eye = benchMatrix(m_benches[i]) * translate(m_benches[i].freeX, 1.21f, 0.02f);
+        Interactable it;
+        it.name = "Bench";
+        it.position = m_benches[i].pos;
+        it.radius = 2.0f;
+        it.prompt = []() { return std::string("BENCH\nPress E to sit down"); };
+        it.onPrimary = [ctx, eye]() { if (ctx->sitDown) ctx->sitDown(eye); };
+        m_interactions.add(it);
+    }
+}
+
 void Park::addBoardingPoint(Ride* ride) {
     Interactable it;
     it.name = ride->name() + " ENTRANCE";
@@ -258,11 +279,12 @@ void Park::registerInteractions() {
     {
         Interactable it;
         it.name = "POPCORN";
-        it.position = vec3(13.0f, 0.0f, 30.2f);
+        it.position = popcornShopPosition();
         it.radius = 2.8f;
         it.prompt = []() {
-            return format("POPCORN SHOP\nFresh popcorn: %d credits\nPress E to buy", (int)cfg.pricePopcorn);
+            return format("POPCORN SHOP\nFresh popcorn: %d credits\nPress E to buy   F to talk", (int)cfg.pricePopcorn);
         };
+        it.onSecondary = [ctx]() { if (ctx->talkToSeller) ctx->talkToSeller(); };
         it.onPrimary = [ctx]() {
             int price = (int)cfg.pricePopcorn;
             if (ctx->player.balance < price) { ctx->player.notify("Not enough credits!", 2.5f); return; }

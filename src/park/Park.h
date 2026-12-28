@@ -53,6 +53,7 @@ public:
     RollerCoaster* rollerCoaster() const { return m_coaster.get(); }
     PirateShip* pirateShip() const { return m_pirate.get(); }
     TrainRide* train() const { return m_train.get(); }
+    vec3 popcornShopPosition() const { return vec3(13.0f, 0.0f, 30.2f); }
     const vec3& fountainPosition() const { return m_fountainPos; }
     bool isPaved(float x, float z) const { return pathHeight(x, z) > 0.0f || m_collision.groundHeight(x, z) > 0.0f; }
 
@@ -63,6 +64,8 @@ public:
     int   staticCellCount() const { return m_static.cellCount() + m_flat.cellCount(); }
 
 private:
+    struct BenchPlace { vec3 pos; float yaw; float freeX; };      // freeX = place for the player, from the middle
+
     // ---- layout (ParkLayout.cpp) ----
     void buildGround();
     void buildPaths();
@@ -86,6 +89,8 @@ private:
     void registerInteractions();
     void addTicketBooth(Ride* ride, const vec3& pos, float yaw, const vec3& roofColor);
     void addBoardingPoint(Ride* ride);
+    void addBenchSeats();
+    mat4 benchMatrix(const BenchPlace& p) const;      // -Z = direction in which people look
 
     GameContext& m_ctx;
     StaticBatch m_static;
@@ -120,7 +125,6 @@ private:
     std::vector<Rect> m_reserved;            // areas where no trees may be placed
     struct PathArea { Rect area; float y; };
     std::vector<PathArea> m_paths;
-    struct BenchPlace { vec3 pos; float yaw; };
     std::vector<BenchPlace> m_benches;
     float m_time = 0.0f;
 };

@@ -4,6 +4,7 @@
 // =============================================================================
 #pragma once
 #include <string>
+#include <vector>
 #include "math/MathLib.h"
 
 class TextRenderer;
@@ -16,6 +17,12 @@ struct HudInfo {
     const char* cameraMode = "WALK";
     int   balance = 0, tickets = 0;
     std::string prompt;
+    // conversation with a visitor
+    bool  talking = false, speechFinished = false, typing = false, cursorVisible = false;
+    std::string speaker, speech, playerLine, question;      // playerLine = question asked, question = being typed
+    int   visibleLetters = 0, selectedReply = 0;
+    std::vector<std::string> replies;
+
     std::string message;
     float messageAlpha = 0.0f;
 

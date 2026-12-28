@@ -29,6 +29,8 @@ bool Application::init() {
     if (!m_text.init()) return false;
 
     m_ctx.boardRide = [this](Ride* ride, int seat) { boardRide(ride, seat); };
+    m_ctx.talkToSeller = [this]() { talkTo(m_park->crowd().seller()); };
+    m_ctx.sitDown = [this](const mat4& eye) { sitDown(eye); };
     createPark();
     if (cfg.soundVolume > 0.0f) m_audio.start();
 
@@ -44,6 +46,8 @@ void Application::createPark() {
     m_feet = m_park->playerStart();
     m_yaw = m_park->playerStartYaw();
     m_pitch = 4.0f;
+    m_talk.forgetEverybody();
+    m_personInView = -1;
     m_mode = CameraMode::Walk;
     m_ride = nullptr;
     m_ctx.playerIsRiding = false;
@@ -108,8 +112,11 @@ int Application::run() {
             } else {
                 m_dayNight.update(dt);
                 vec3 playerPos = (m_mode == CameraMode::Ride) ? m_camera.position : m_feet;
+                m_ctx.playerEye = m_camera.position;
+                updateConversation(dt);
                 m_park->update(dt, playerPos);           // rides animate first ...
                 if (m_mode == CameraMode::Ride) updateRideCamera();   // ... then the camera follows
+                else if (m_mode == CameraMode::Sit) updateSitting(dt);
                 else updateWalkOrFly(dt);
                 handleInteractionKeys();
             }
@@ -135,7 +142,12 @@ void Application::handleGlobalKeys() {
     if (m_hadFocus && !in.hasFocus() && !m_paused) setPaused(true);
     m_hadFocus = in.hasFocus();
 
-    if (in.keyPressed(Key::Escape)) setPaused(!m_paused);
+    // ESC first leaves the text field, then the conversation, then opens the menu
+    if (in.keyPressed(Key::Escape)) {
+        if (m_paused || !m_talk.active()) setPaused(!m_paused);
+        else if (m_typing) m_typing = false;
+        else m_talk.end();
+    }
     if (m_paused) {
         if (in.leftClicked()) setPaused(false);
         if (in.keyPressed('X')) m_quit = true;
@@ -144,6 +156,7 @@ void Application::handleGlobalKeys() {
     if (in.leftClicked() && !in.isMouseCaptured()) in.setMouseCaptured(true);
 
     if (in.keyPressed(Key::F11)) in.toggleFullscreen();
+    if (m_typing) return;                                             // letters belong to the question
     if (in.keyPressed(Key::F1)) m_showDebug = !m_showDebug;
     if (in.keyPressed('H')) m_showHelp = !m_showHelp;
     if (in.keyPressed('M')) {
@@ -161,11 +174,11 @@ void Application::handleGlobalKeys() {
     }
 
     // ---- shading model switch (Gouraud <-> Phong) ----
-    if (in.keyPressed('1')) {
+    if (in.keyPressed('1') && !m_talk.active()) {
         m_renderer.shadingMode = ShadingMode::Gouraud;
         m_ctx.player.notify("GOURAUD shading: lighting per VERTEX, colour interpolated", 3.0f);
     }
-    if (in.keyPressed('2')) {
+    if (in.keyPressed('2') && !m_talk.active()) {
         m_renderer.shadingMode = ShadingMode::Phong;
         m_ctx.player.notify("PHONG shading: normal interpolated, lighting per PIXEL", 3.0f);
     }
@@ -175,7 +188,7 @@ void Application::handleGlobalKeys() {
         m_ctx.player.notify(m_dayNight.isNight() ? "Night: street lights and ride lights on" : "Day", 2.5f);
     }
     // ---- alternate camera (free fly) ----
-    if (in.keyPressed('C') && m_mode != CameraMode::Ride) {
+    if (in.keyPressed('C') && !m_talk.active() && (m_mode == CameraMode::Walk || m_mode == CameraMode::Fly)) {
         if (m_mode == CameraMode::Walk) {
             m_mode = CameraMode::Fly;
             m_ctx.player.notify("Free-fly camera (SPACE up, CTRL down)", 2.5f);
@@ -199,10 +212,19 @@ void Application::updateWalkOrFly(float dt) {
     Platform& in = m_platform;
     m_yaw += in.mouseDeltaX() * cfg.mouseSensitivity;
     m_pitch = clampf(m_pitch - in.mouseDeltaY() * cfg.mouseSensitivity, -89.0f, 89.0f);
+    if (m_faceTimer > 0.0f && m_talk.active()) {                      // look at the person
+        m_faceTimer -= dt;
+        vec3 d = m_park->crowd().facePosition(m_talk.person()) - m_camera.position;
+        float yaw = degrees(std::atan2(d.z, d.x)), pitch = degrees(std::atan2(d.y - 0.06f, maxf(0.2f, std::sqrt(d.x * d.x + d.z * d.z))));
+        float follow = 1.0f - std::exp(-6.0f * dt);
+        m_yaw += (wrapf(yaw - m_yaw + 180.0f, 360.0f) - 180.0f) * follow;
+        m_pitch += (pitch - m_pitch) * follow;
+    }
     vec3 look = Camera::directionFromYawPitch(m_yaw, m_pitch);
 
     float forwardInput = (in.keyDown('W') ? 1.0f : 0.0f) - (in.keyDown('S') ? 1.0f : 0.0f);
     float strafeInput = (in.keyDown('D') ? 1.0f : 0.0f) - (in.keyDown('A') ? 1.0f : 0.0f);
+    if (m_typing) forwardInput = strafeInput = 0.0f;
     bool sprint = in.keyDown(Key::Shift);
 
     if (m_mode == CameraMode::Fly) {
@@ -303,9 +325,119 @@ void Application::leaveRide() {
     m_camera.up = vec3(0, 1, 0);
 }
 
+void Application::sitDown(const mat4& eye) {
+    m_benchEye = eye;
+    m_standEye = m_camera.position;
+    m_standYaw = m_yaw;
+    m_standPitch = m_pitch;
+    m_rideYaw = m_ridePitch = 0.0f;
+    m_seated = 0.0f;
+    m_gettingUp = false;
+    m_mode = CameraMode::Sit;
+    // the feet rest in front of the bench, where the player stands up again
+    m_feet = transformPoint(eye, vec3(0.0f, 0.0f, -1.15f));
+    m_feet.y = m_park->collision().groundHeight(m_feet.x, m_feet.z);
+    m_feet = m_park->collision().resolve(m_feet, cfg.playerRadius, m_feet.y);
+    m_walkAmount = 0.0f;
+}
+
+void Application::standUp() {
+    if (m_gettingUp) return;
+    m_gettingUp = true;
+    m_feet.y = m_park->collision().groundHeight(m_feet.x, m_feet.z);
+    m_standEye = m_feet + vec3(0.0f, cfg.playerEyeHeight, 0.0f);
+    // keep the direction of view
+    vec3 bench = transformVector(m_benchEye, vec3(0.0f, 0.0f, -1.0f));
+    m_standYaw = degrees(std::atan2(bench.z, bench.x)) + m_rideYaw;
+    m_standPitch = m_ridePitch;
+}
+
+void Application::updateSitting(float dt) {
+    Platform& in = m_platform;
+    const float DURATION = 0.9f;
+    m_seated = clampf(m_seated + (m_gettingUp ? -dt : dt) / DURATION, 0.0f, 1.0f);
+    m_rideYaw = clampf(m_rideYaw + in.mouseDeltaX() * cfg.mouseSensitivity, -125.0f, 125.0f);
+    m_ridePitch = clampf(m_ridePitch - in.mouseDeltaY() * cfg.mouseSensitivity, -75.0f, 80.0f);
+
+    const vec3 bench = transformVector(m_benchEye, vec3(0.0f, 0.0f, -1.0f));
+    const float seatYaw = degrees(std::atan2(bench.z, bench.x)) + m_rideYaw;
+    // Forwards or backwards first, then down: nobody sinks straight into the seat.
+    const float level = smoothstep01(m_seated), height = smoothstep01(clampf(m_seated * 1.35f - 0.35f, 0.0f, 1.0f));
+    vec3 seat = m_benchEye.translation() + vec3(0.0f, 0.004f * std::sin(1.4f * m_time), 0.0f);      // breathing
+    m_camera.position = mix(m_standEye, seat, level);
+    m_camera.position.y = lerpf(m_standEye.y, seat.y, height);
+    float turn = wrapf(seatYaw - m_standYaw + 180.0f, 360.0f) - 180.0f;      // the shorter way round
+    m_yaw = m_standYaw + turn * level;
+    m_pitch = lerpf(m_standPitch, m_ridePitch, level);
+    m_camera.forward = Camera::directionFromYawPitch(m_yaw, m_pitch);
+    m_camera.up = vec3(0.0f, 1.0f, 0.0f);
+    if (m_gettingUp && m_seated <= 0.0f) m_mode = CameraMode::Walk;
+}
+
+// ========================================================= conversations ===
+
+ParkKnowledge Application::parkKnowledge() const {
+    ParkKnowledge k;
+    k.rides = m_park->rides();
+    k.popcornShop = m_park->popcornShopPosition();
+    k.entrance = vec3(0.0f, 0.0f, 46.0f);
+    k.checkIn = vec3(10.5f, 0.0f, 48.5f);
+    k.fountain = m_park->fountainPosition();
+    k.popcornPrice = (int)cfg.pricePopcorn;
+    k.credits = m_ctx.player.balance;
+    k.ticketsOwned = m_ctx.player.totalTickets();
+    k.night = m_dayNight.isNight();
+    k.playerPos = m_feet;
+    k.playerView = m_camera.forward;
+    return k;
+}
+
+void Application::talkTo(int person) {
+    if (person < 0) return;
+    m_talk.begin(m_park->crowd().visitor(person), parkKnowledge());
+    m_faceTimer = 0.9f;
+    m_typing = false;
+}
+
+void Application::updateConversation(float dt) {
+    if (m_talk.active()) {
+        m_talk.update(dt, parkKnowledge());
+        // walking away is a way to say goodbye, too
+        if (distance(m_park->crowd().facePosition(m_talk.person()), m_camera.position) > 4.2f) m_talk.end();
+    }
+    if (!m_talk.active()) m_typing = false;
+    m_park->crowd().setSpeech(m_talk.speech());
+}
+
+void Application::handleTalkKeys() {
+    Platform& in = m_platform;
+    if (m_typing) {
+        const std::string& typed = in.typedText();
+        for (size_t i = 0; i < typed.size(); ++i) {
+            if (typed[i] == 8) { if (!m_question.empty()) m_question.erase(m_question.size() - 1); }
+            else if (m_question.size() < 90) m_question += typed[i];
+        }
+        if (in.keyPressed(Key::Enter)) {
+            m_typing = false;
+            m_talk.ask(m_question);
+        }
+        return;
+    }
+    // Everything works while the visitor is still speaking, too.
+    if (in.keyPressed('Q')) { m_talk.end(); return; }
+    if (in.keyPressed('T')) { m_typing = true; m_question.clear(); m_talk.interrupt(); return; }
+    if (in.keyPressed(Key::Up)) m_talk.moveSelection(-1);
+    if (in.keyPressed(Key::Down)) m_talk.moveSelection(1);
+    if (in.keyPressed('E') || in.keyPressed(Key::Enter)) { m_talk.confirm(); return; }
+    for (int i = 0; i < 4; ++i)
+        if (in.keyPressed('1' + i)) { m_talk.choose(i); return; }
+}
+
 void Application::handleInteractionKeys() {
     Platform& in = m_platform;
     InteractionSystem& interactions = m_park->interactions();
+    m_personInView = -1;
+    if (m_talk.active()) { handleTalkKeys(); return; }
 
     if (m_mode == CameraMode::Ride) {
         if (in.keyPressed('Q')) { leaveRide(); return; }
@@ -321,9 +453,21 @@ void Application::handleInteractionKeys() {
         return;
     }
 
+    if (m_mode == CameraMode::Sit) {
+        bool walks = in.keyPressed('W') || in.keyPressed('A') || in.keyPressed('S') || in.keyPressed('D');
+        if (m_seated >= 1.0f && !m_gettingUp) m_personInView = m_park->crowd().personInView(m_camera.position, m_camera.forward, 2.6f);
+        if (m_personInView >= 0 && in.keyPressed('E')) { talkTo(m_personInView); return; }
+        if (m_seated >= 1.0f && (walks || in.keyPressed('E') || in.keyPressed('Q') || in.keyPressed(Key::Space))) standUp();
+        return;
+    }
+
     vec3 probe = (m_mode == CameraMode::Fly) ? vec3(m_camera.position.x, 0.0f, m_camera.position.z) : m_feet;
     interactions.update(probe, m_camera.forward);
-    if (in.keyPressed('E')) interactions.primary();
+    if (m_mode == CameraMode::Walk) m_personInView = m_park->crowd().personInView(m_camera.position, m_camera.forward, 2.6f);
+    if (in.keyPressed('E')) {
+        if (m_personInView >= 0) { talkTo(m_personInView); return; }
+        interactions.primary();
+    }
     if (in.keyPressed('F')) interactions.secondary();
     if (in.keyPressed(Key::Left)) interactions.cycle(-1);
     if (in.keyPressed(Key::Right)) interactions.cycle(1);
@@ -458,7 +602,7 @@ void Application::fillHud(HudInfo& in) const {
     in.rayTracing = m_rayTracing;
     in.shadingMode = m_renderer.shadingModeName();
     in.lightingMode = m_dayNight.isNight() ? "NIGHT" : "DAY";
-    in.cameraMode = m_mode == CameraMode::Walk ? "WALK" : (m_mode == CameraMode::Fly ? "FREE FLY" : "RIDE");
+    in.cameraMode = m_mode == CameraMode::Walk ? "WALK" : (m_mode == CameraMode::Fly ? "FREE FLY" : (m_mode == CameraMode::Sit ? "SITTING" : "RIDE"));
     in.balance = m_ctx.player.balance;
     in.tickets = m_ctx.player.totalTickets();
     in.message = m_ctx.player.message;
@@ -474,6 +618,25 @@ void Application::fillHud(HudInfo& in) const {
             std::snprintf(buf, sizeof(buf), "\nCabin #%d   LEFT / RIGHT: switch to another cabin", m_seat + 1);
             in.prompt += buf;
         }
+    } else if (m_talk.active()) {
+        in.talking = true;
+        in.speaker = m_talk.name();
+        in.speech = m_talk.text();
+        in.visibleLetters = m_talk.visibleLetters();
+        in.speechFinished = !m_talk.speaking();
+        in.playerLine = m_talk.playerLine();
+        in.typing = m_typing;
+        in.question = m_question;
+        in.cursorVisible = std::fmod(m_time, 1.0f) < 0.6f;
+        in.replies = m_talk.replies();
+        in.selectedReply = m_talk.selected();
+    } else if (m_personInView >= 0) {
+        const Visitor who = m_park->crowd().visitor(m_personInView);
+        std::string name = m_talk.hasMet(who.id) ? Conversation::nameOf(who) : (who.child ? "CHILD" : "VISITOR");
+        in.prompt = name + "\nPress E to talk";
+        if (m_mode == CameraMode::Sit) in.prompt += "   Q: stand up";
+    } else if (m_mode == CameraMode::Sit) {
+        if (m_seated >= 1.0f) in.prompt = "Sitting on the bench\nMouse: look around   E: stand up";
     } else if (focus && focus->prompt) {
         in.prompt = focus->prompt();
     }

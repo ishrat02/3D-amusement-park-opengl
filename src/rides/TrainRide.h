@@ -34,6 +34,7 @@ public:
     void requestStop() override;
     void collectLights(std::vector<PointLight>& out, float night) const override;
     int lapsRemaining() const;
+    std::vector<vec3> benches;       // on the platform, facing the track
 
 private:
     void buildTrack(StaticBatch& batch, CollisionWorld& col);

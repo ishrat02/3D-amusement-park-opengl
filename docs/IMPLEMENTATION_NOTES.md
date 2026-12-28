@@ -375,16 +375,18 @@ limbs are melted together with a smooth minimum:
 ```
 h = max(k - |a - b|, 0) / k          smoothUnion(a, b) = min(a, b) - h² k / 4
 ```
-The clothes are the same body made 5 to 12 mm thicker, with folds added and cut off at the hem. `sculpt()`
+The clothes are the same body made 5 to 12 mm thicker, with folds added and cut off at the hem. People with a skirt have a second
+shape for sitting, because a skirt that lies on the lap and hangs down from the knees cannot be bent out of a standing one. `sculpt()`
 turns d into triangles with the *surface nets* method: one vertex per grid cell that the surface crosses,
 one quad per grid edge with a change of sign; the normal is the gradient of d. The grid is finer at the
 eyes, the mouth and the fingers. The 17 figures (13 adults, 4 children) are computed on all processor cores when the
 program starts (`core/Parallel.h`).
 
-**Proportions** follow animated films instead of anatomy: a larger head, large eyes, a small round nose and soft
-cheeks. A face that is almost but not quite real looks lifeless ("uncanny valley"), a stylised one looks friendly.
+**Proportions** are those of real people: the eyes lie in the middle of the head, the head is about 1/7 of the height
+(children: 1/5 to 1/6). The upper lid covers the top of the iris; an iris that is visible all around looks frightened.
+`PersonStyle::feature(k)` gives every person their own jaw, chin, nose, lips, brows and hair line.
 
-**Joint hierarchy** (`src/people/Person.cpp::boneMatrices`): 18 bones (4 of them for eyes, eyelids and eyebrows), every bone hangs on its parent, e.g.
+**Joint hierarchy** (`src/people/Person.cpp::boneMatrices`): 20 bones (6 of them for eyes, eyelids, eyebrows, lower jaw and corners of the mouth), every bone hangs on its parent, e.g.
 `M_forearm = M_root · M_pelvis · M_chest · T(shoulder) · R(swing) · T(elbow) · R(bend)`.
 
 **Skinning** (`shaders/motion.glsl::skin`): every vertex follows up to four bones with weights that add up to 1,
@@ -407,6 +409,17 @@ people and from the player, slightly to one side, so that people pass each other
 Somebody within about 5 m looks at the player: first the eyes, then the head follows more slowly; some raise a hand
 and wave. All angles are smoothed exponentially, `x += (goal - x)(1 - e^(-k dt))`.
 
+**Speaking** (`src/people/Conversation.cpp`): the text appears letter by letter, and every letter has an opening of the
+mouth (a = 1.0, o = 0.85, e = 0.65 ... m, b, p = 0), smoothed over time. It turns the bone of the lower jaw. The points of
+the skin follow it below the line between the lips, less towards the corners. A strip between the lips is closed at rest;
+its lower edge follows the jaw, so it opens and shows teeth and tongue. The dialogue is a graph of topics: each has a
+question, an answer computed from the person and the state of the park, and topics that may follow. Topics already
+discussed are not offered again. A **typed question** (`Conversation::ask`) is split into words and compared with key words
+and phrases in a fixed order: the ride it is about ("it" = the ride mentioned before), then what is asked (place, price,
+speed, state ...), then small talk. This is pattern matching, no language model: a question outside this
+vocabulary gets an honest "I don't know much about that". To show the way, the arm is lifted by 90° and turned by the bearing of the ride,
+`atan2` of its position relative to the body. Visitors who walk together take turns in talking as well (`Crowd::chat`).
+
 **Hair** is a stack of 6 to 11 thin shells above the scalp. The fragment shader keeps only those points of a shell that
 belong to a strand (`hairGap` in `surface.glsl`), and the shine follows Kajiya and Kay: a strand T reflects like a
 thin cylinder, `spec = (1 - (T·H)²)^(n/2)`. Strands exist only in the closest level of detail and use a shader variant
@@ -416,7 +429,7 @@ pattern: stripes, checks, denim or knitwear.
 
 **Level of detail:** four meshes per figure (about 58 000, 13 000, 3 400 and 1 500 triangles) for distances up to 4.5, 13,
 35 and 120 m; shadows use the last two. One draw call per person; the bones are computed once per frame.
-**Demo:** walk up to a visitor: they look at you, blink and may wave; walk towards somebody and they step aside;
+**Demo:** walk up to a visitor: they look at you, blink and may wave; press `E` and ask for a ride and the way to it; walk towards somebody and they step aside;
 start the coaster and some passengers raise their arms. `VISITORS`, `RIDER_FILL` in `config.ini`.
 
 ---

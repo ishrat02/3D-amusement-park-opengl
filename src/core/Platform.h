@@ -4,6 +4,7 @@
 //  no third-party dependencies at all.
 // =============================================================================
 #pragma once
+#include <string>
 
 // Virtual-key codes (same values as the Win32 VK_* constants)
 namespace Key {
@@ -32,6 +33,9 @@ public:
     bool keyDown(int key) const;      // held this frame
     bool keyPressed(int key) const;   // went down this frame
 
+    // Characters typed since the last frame (letters, digits, punctuation; 8 = backspace)
+    const std::string& typedText() const { return m_typed; }
+
     // ---- mouse ----
     float mouseDeltaX() const { return m_mouseDX; }
     float mouseDeltaY() const { return m_mouseDY; }
@@ -51,6 +55,7 @@ public:
 
     // ---- internal (called from the window procedure) ----
     void onKey(int vk, bool down, bool repeat);
+    void onCharacter(unsigned int c) { if (c == 8 || (c >= 32 && c < 127)) m_typed += (char)c; }
     void onResize(int w, int h) { if (w > 0 && h > 0) { m_width = w; m_height = h; } }
     void onScroll(float d) { m_scroll += d; }
     void onLeftClick() { m_leftClicked = true; }
@@ -72,6 +77,7 @@ private:
     long  m_savedStyle = 0;
     bool  m_keys[256] = {};
     bool  m_pressed[256] = {};
+    std::string m_typed;
     float m_mouseDX = 0, m_mouseDY = 0, m_scroll = 0;
     bool  m_leftClicked = false;
     long long m_timerFreq = 1, m_timerStart = 0;
