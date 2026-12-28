@@ -27,10 +27,11 @@ public:
     void build();
     // M = middle of the bottom, fill = 0 .. 1, dist = distance to the camera
     void drawBox(Renderer& r, const mat4& M, float fill, float dist) const;
+    void drawCup(Renderer& r, const mat4& M, float dist) const;                  // soda, see Soda.h
     void drawPiece(Renderer& r, const vec3& p, float size = 1.0f) const;         // between two fingers
     // Kernels that burst in the kettle and fall onto the heap
     void drawPopping(Renderer& r, const mat4& kettle, float time) const;
 private:
     static const int LEVELS = 3, SINGLES = 4;
-    Mesh m_box, m_filling[LEVELS], m_single[SINGLES];
+    Mesh m_box, m_filling[LEVELS], m_single[SINGLES], m_cup[2];
 };

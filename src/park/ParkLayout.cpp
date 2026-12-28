@@ -5,6 +5,7 @@
 // =============================================================================
 #include "park/Park.h"
 #include "park/Popcorn.h"
+#include "park/Soda.h"
 #include "core/Config.h"
 #include "rides/BumperCars.h"
 #include "rides/Carousel.h"
@@ -523,16 +524,33 @@ void Park::buildPopcornShop() {
                 Popcorn::kernel(b, K, vec3(x, y, z), size, rng, 1);
             }
     // filled boxes on the counter
-    for (int i = 0; i < 7; ++i) {
-        const mat4 B = M * translate(-0.55f + i * 0.42f + rng.range(-0.05f, 0.05f), 1.28f, 2.42f + rng.range(-0.05f, 0.05f)) * rotateY(rng.range(-0.4f, 0.4f));
+    for (int i = 0; i < 4; ++i) {
+        const mat4 B = M * translate(-0.60f + i * 0.40f + rng.range(-0.05f, 0.05f), 1.28f, 2.42f + rng.range(-0.05f, 0.05f)) * rotateY(rng.range(-0.4f, 0.4f));
         Popcorn::box(b, B);
         Popcorn::filling(b, B, 1);
     }
+    // soda machine with two taps, a drip tray and cups in front of it
+    const mat4 D = M * translate(2.30f, 1.28f, 2.14f);
+    const Material blue = painted(rgb(24, 92, 176));
+    b.addBox(D * translate(0, 0.03f, 0.055f) * scale(0.66f, 0.06f, 0.53f), metal(steel()));
+    b.addBox(D * translate(0, 0.40f, -0.09f) * scale(0.62f, 0.72f, 0.22f), blue);
+    b.addBox(D * translate(0, 0.62f, 0.09f) * scale(0.62f, 0.28f, 0.22f), blue);
+    b.addBox(D * translate(0, 0.77f, 0.03f) * scale(0.66f, 0.03f, 0.38f), metal(steel()));
+    b.addBox(D * translate(0, 0.63f, 0.203f) * scale(0.52f, 0.18f, 0.012f), white);
+    Props::text(b, "SODA", D * translate(0, 0.63f, 0.212f), 0.020f, 0.010f, painted(rgb(200, 26, 36)));
+    b.addBox(D * translate(0, 0.064f, 0.17f) * scale(0.54f, 0.008f, 0.22f), metal(rgb(70, 74, 82)));
+    for (int side = -1; side <= 1; side += 2) {
+        b.addTube(transformPoint(D, vec3(side * 0.15f, 0.50f, 0.14f)), transformPoint(D, vec3(side * 0.15f, 0.40f, 0.14f)), 0.018f, metal(steel()), 12, true);
+        b.addBox(D * translate(side * 0.15f, 0.445f, 0.185f) * rotateX(-0.25f) * scale(0.045f, 0.11f, 0.014f), side < 0 ? red : painted(rgb(240, 150, 30)));      // lever
+        Soda::cup(b, D * translate(side * 0.15f, 0.068f, 0.17f) * rotateY(0.6f * side), 0);
+    }
+    for (int i = 0; i < 4; ++i)
+        Soda::cup(b, M * translate(1.10f + i * 0.20f, 1.28f, 2.44f - 0.10f * (i % 2)) * rotateY(rng.range(-0.6f, 0.6f)), 0);
     // menu board inside
     b.addBox(M * translate(0, 2.2f, -2.1f) * scale(2.4f, 1.0f, 0.05f), painted(rgb(30, 30, 35)));
     Props::text(b, "MENU", M * translate(0, 2.5f, -2.06f), 0.05f, 0.02f, emissive(rgb(255, 220, 120), 1.5f));
-    Props::text(b, "POPCORN 20", M * translate(0, 2.15f, -2.06f), 0.035f, 0.02f, emissive(rgb(255, 255, 255), 1.0f));
-    Props::text(b, "SODA 15", M * translate(0, 1.9f, -2.06f), 0.035f, 0.02f, emissive(rgb(255, 255, 255), 1.0f));
+    Props::text(b, ("POPCORN " + std::to_string((int)cfg.pricePopcorn)).c_str(), M * translate(0, 2.15f, -2.06f), 0.035f, 0.02f, emissive(rgb(255, 255, 255), 1.0f));
+    Props::text(b, ("SODA " + std::to_string((int)cfg.priceSoda)).c_str(), M * translate(0, 1.9f, -2.06f), 0.035f, 0.02f, emissive(rgb(255, 255, 255), 1.0f));
 
     m_collision.addBoxCentered(pos, 6.6f, 4.8f, 3.5f);
     reserve(pos.x - 4.0f, pos.z - 3.0f, pos.x + 4.0f, pos.z + 3.5f);

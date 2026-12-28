@@ -30,7 +30,7 @@ struct ParkKnowledge {
     vec3 entrance, checkIn, fountain, canToss, balloons;
     int  canTossPrice = 0, balloonPrice = 0;
     bool fireworks = false;          // a show is running
-    int  popcornPrice = 0, credits = 0, ticketsOwned = 0;
+    int  popcornPrice = 0, sodaPrice = 0, credits = 0, ticketsOwned = 0;
     bool night = false;
     vec3 playerPos, playerView;
 };

@@ -32,6 +32,17 @@ bool Application::init() {
     if (!m_text.init()) return false;
 
     m_ctx.boardRide = [this](Ride* ride, int seat) { boardRide(ride, seat); };
+    m_ctx.buySnack = [this](bool soda) {
+        PlayerState& p = m_ctx.player;
+        const int price = (int)(soda ? cfg.priceSoda : cfg.pricePopcorn);
+        if (p.snack > 0.0f && p.soda != soda) { p.notify(p.soda ? "Finish your soda first.  Left mouse button: drink" : "Finish your popcorn first.  Left mouse button: eat", 3.5f); return; }
+        if (p.balance < price) { p.notify("Not enough credits!", 2.5f); return; }
+        p.balance -= price;
+        ++p.chimes;
+        p.snack = 1.0f;                                       // the seller takes back an empty box or cup
+        p.soda = soda;
+        p.notify(soda ? "Enjoy your cold soda!  Left mouse button: drink" : "Enjoy your popcorn!  Left mouse button: eat", 4.0f);
+    };
     m_ctx.talkToSeller = [this]() { talkTo(m_park->crowd().seller()); };
     m_ctx.playCanToss = [this]() { playCanToss(); };
     m_ctx.sitDown = [this](const mat4& eye) { sitDown(eye); };
@@ -516,20 +527,21 @@ void Application::updateBalloon() {
     }
 }
 
-// Every click takes a handful out of the box.
+// Every click takes a handful out of the box or a sip from the cup.
 void Application::updatePopcorn(float dt) {
     const bool free = (m_mode == CameraMode::Walk || m_mode == CameraMode::Sit) && !m_showMap;      // hands are needed in the rides
-    float& fill = m_ctx.player.popcorn;
+    float& fill = m_ctx.player.snack;
+    const bool soda = m_ctx.player.soda;
     if (free && m_platform.leftClicked() && !m_clickUsed) {
         Crowd& crowd = m_park->crowd();
         const int bin = fill == 0.0f && m_hands.idle() ? crowd.binNear(m_camera.position, 2.6f) : -1;
         if (bin >= 0) {
-            crowd.throwBox(m_hands.boxPosition(m_camera), bin);
+            crowd.throwBox(m_hands.boxPosition(m_camera), bin, soda);
             m_hands.letGo();
             fill = -1.0f;
             m_ctx.player.notify("Thank you for keeping the park clean!", 2.5f);
         } else if (fill == 0.0f && m_hands.idle()) {
-            m_ctx.player.notify("The box is empty. Go to a litter bin and click to throw it away.", 3.5f);
+            m_ctx.player.notify(std::string(soda ? "The cup" : "The box") + " is empty. Go to a litter bin and click to throw it away.", 3.5f);
         } else {
             m_hands.eat();
         }
@@ -543,7 +555,7 @@ void Application::updatePopcorn(float dt) {
     }
     const bool won = m_mode == CameraMode::Play && m_park->canToss().phase() == CanToss::Phase::Finished;
     const int bear = p.teddies > 0 ? (p.teddies - 1) % Teddy::COLORS : -1;
-    if (m_hands.update(dt, fill, free, bear, p.teddyInHand && (free || won))) m_ctx.player.notify("All gone! Click next to a litter bin to throw the box away.", 4.5f);
+    if (m_hands.update(dt, fill, soda, free, bear, p.teddyInHand && (free || won))) m_ctx.player.notify(std::string("All gone! Click next to a litter bin to throw the ") + (soda ? "cup" : "box") + " away.", 4.5f);
 }
 
 void Application::travelTo(int place) {
@@ -589,6 +601,7 @@ ParkKnowledge Application::parkKnowledge() const {
     k.balloonPrice = (int)cfg.priceBalloon;
     k.fireworks = m_park->fireworks().running();
     k.popcornPrice = (int)cfg.pricePopcorn;
+    k.sodaPrice = (int)cfg.priceSoda;
     k.credits = m_ctx.player.balance;
     k.ticketsOwned = m_ctx.player.totalTickets();
     k.night = m_dayNight.isNight();
@@ -680,6 +693,7 @@ void Application::handleInteractionKeys() {
         interactions.primary();
     }
     if (in.keyPressed('F')) interactions.secondary();
+    if (in.keyPressed('X')) interactions.extra();
     if (in.keyPressed(Key::Left)) interactions.cycle(-1);
     if (in.keyPressed(Key::Right)) interactions.cycle(1);
 }
@@ -831,7 +845,8 @@ void Application::fillHud(HudInfo& in) const {
     in.balance = m_ctx.player.balance;
     in.tickets = m_ctx.player.totalTickets();
     in.teddies = m_ctx.player.teddies;
-    in.popcorn = m_ctx.player.popcorn > 0.0f ? (int)std::ceil(m_ctx.player.popcorn / PlayerHands::BITE - 0.1f) : 0;
+    in.soda = m_ctx.player.soda;
+    in.snack = m_ctx.player.snack > 0.0f ? (int)std::ceil(m_ctx.player.snack / (in.soda ? PlayerHands::SIP : PlayerHands::BITE) - 0.1f) : 0;
     in.ridesTaken = (int)m_ctx.player.stamps.size();
     in.ridesTotal = (int)m_park->rides().size();
     in.photoFlash = m_photoFlash;

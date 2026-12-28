@@ -142,6 +142,7 @@ struct Config {
     float priceTeaCups       = 70;
     float priceBalloon       = 10;
     float pricePopcorn       = 20;
+    float priceSoda          = 15;
     float priceCanToss       = 20;
     float topUpAmount        = 500;
 

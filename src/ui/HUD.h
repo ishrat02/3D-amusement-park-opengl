@@ -25,7 +25,8 @@ struct HudInfo {
     int   visibleLetters = 0, selectedReply = 0;
     std::vector<std::string> replies;
 
-    int   popcorn = 0, teddies = 0, ridesTaken = 0, ridesTotal = 0;
+    bool  soda = false;           // the snack is soda, otherwise popcorn
+    int   snack = 0, teddies = 0, ridesTaken = 0, ridesTotal = 0;
     bool  aiming = false;                                   // can toss: bar with the power of the throw
     float power = 0.0f, idealPower = 0.5f;
     float photoFlash = 0.0f;

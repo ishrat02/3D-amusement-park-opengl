@@ -493,7 +493,11 @@ the closest litter bin within 9 m, stretches the arm over it and lets go; compan
 **Player** (`PlayerHands`). The arms are the triangles of a figure that follow the arm bones, drawn with
 `M = V⁻¹ · T(eye → hips)`, so they stay in front of the camera.
 
-**Demo:** buy popcorn with `E`, click a few times, then watch the visitors at the counter and on the benches.
+**Soda** (`src/park/Soda.cpp`). The cup is a profile turned around its axis, the straw a bent pipe. Only the left hand is
+needed: inverse kinematics finds the position in which the end of the straw touches the lips. A cup is round, so it may turn in the
+hand and the straw always points to the person (`PosedBones::cup`).
+
+**Demo:** buy popcorn with `E` or soda with `X`, click a few times, then watch the visitors at the counter and on the benches.
 
 ---
 
@@ -517,7 +521,7 @@ function, onPrimary (E), onSecondary (F), onCycle (arrows)). All objects are reg
 | Check-in booths | top up +500 credits | | |
 | 9 ride ticket booths | buy ticket ("Ticket Purchased!") | | |
 | 5 ride entrances | board the ride (uses 1 ticket) | start / stop | cabin selection (Ferris) |
-| Popcorn counter | buy popcorn | | |
+| Popcorn counter | buy popcorn (`X`: soda) | talk to the seller | |
 | Shading demo | freeze / resume the orbiting light | | |
 
 **Tickets.** `PlayerState` (`src/app/GameContext.h`): a balance and a ticket count per ride. The

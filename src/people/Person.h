@@ -79,8 +79,10 @@ struct Snacking {
     float order = 0.0f;           // 0 .. 1: the left hand reaches over the counter
     float over = 0.0f;            // 0 .. 1: ... holds the empty box over a litter bin
     bool  sideways = false;       // the bin stands beside the bench, not in front
+    bool  drink = false;          // a cup with a straw: the left hand lifts it to the mouth, the right hand stays free
 };
 const float BITE_TIME = 2.3f, BITE_AT_BOX = 0.60f, BITE_AT_MOUTH = 1.35f;
+const float SIP_BEGIN = 0.70f, SIP_END = 1.65f;                  // the straw is between the lips
 void snackArms(Pose& p, const Snacking& s, Snacking::Who who);
 
 // ---------------------------------------------------------------- skeleton --
@@ -121,6 +123,7 @@ struct PosedBones {
     vec4  bone[2 * skeleton::BONE_COUNT];          // dual quaternions, see Renderer::drawSkinned
     float hipHeight = 0.0f;                        // puts the lower shoe exactly on the ground
     mat4  box;                                     // place of a box in the left hand: origin where it is held, +X away from the palm
+    mat4  cup;                                     // the same for a cup: +Z = towards the person
     vec3  tips;                                    // ends of the fingers of the right hand
     void set(const Pose& pose, bool child = false);
 };

@@ -8,7 +8,7 @@
 //      distance = |playerPos.xz - object.xz|          (proximity test)
 //      score    = distance - 1.5 * dot(viewDir, dirToObject)
 //
-//  Its prompt text is shown on screen; E calls onPrimary, F calls onSecondary.
+//  Its prompt text is shown on screen; E calls onPrimary, F calls onSecondary, X calls onExtra.
 // =============================================================================
 #pragma once
 #include <functional>
@@ -25,6 +25,7 @@ struct Interactable {
     std::function<std::string()> prompt;   // text shown when in range (may contain '\n')
     std::function<void()> onPrimary;       // key E
     std::function<void()> onSecondary;     // key F (optional)
+    std::function<void()> onExtra;         // key X (optional)
     std::function<void(int)> onCycle;      // LEFT / RIGHT arrow keys (optional, e.g. cabin selection)
     Ride* ride = nullptr;                  // ride this object belongs to (HUD info)
 };
@@ -37,6 +38,7 @@ public:
     const Interactable* focus() const { return m_focus >= 0 ? &m_items[m_focus] : nullptr; }
     bool primary();     // returns true if something was triggered
     bool secondary();
+    bool extra();
     bool cycle(int direction);
     int count() const { return (int)m_items.size(); }
 

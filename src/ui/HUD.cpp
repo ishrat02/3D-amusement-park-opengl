@@ -80,7 +80,7 @@ void HUD::draw(TextRenderer& t, const HudInfo& in) const {
               "F5     reload config F11    fullscreen\n"
               "TAB    map of park   P      take a photo\n"
               "G      fireworks     B      let balloon fly\n"
-              "CLICK  eat popcorn   V      teddy in hand / bag\n"
+              "CLICK  eat / drink   V      teddy in hand / bag\n"
               "M      sound on/off  H      hide help\n"
               "ESC    pause / menu",
               small, GOLD);
@@ -97,9 +97,9 @@ void HUD::draw(TextRenderer& t, const HudInfo& in) const {
         size_t used = std::strlen(status);
         std::snprintf(status + used, sizeof(status) - used, "\nRide pass: %d of %d", in.ridesTaken, in.ridesTotal);
     }
-    if (in.popcorn > 0) {
+    if (in.snack > 0) {
         size_t used = std::strlen(status);
-        std::snprintf(status + used, sizeof(status) - used, "\nPopcorn : %d bites", in.popcorn);
+        std::snprintf(status + used, sizeof(status) - used, in.soda ? "\nSoda    : %d sips" : "\nPopcorn : %d bites", in.snack);
     }
     if (in.teddies > 0) {
         size_t used = std::strlen(status);

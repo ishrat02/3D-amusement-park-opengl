@@ -1,10 +1,12 @@
 #include "people/PlayerHands.h"
 #include "gfx/Renderer.h"
 #include "park/Popcorn.h"
+#include "park/Soda.h"
 #include "park/Teddy.h"
 #include "scene/Camera.h"
 
 constexpr float PlayerHands::BITE;
+constexpr float PlayerHands::SIP;
 
 namespace {
 const float DROP = 0.42f;                                    // how far things sink when they are put away
@@ -63,27 +65,29 @@ void PlayerHands::init() {
     m_arms.uploadBones(weights);
 }
 
-bool PlayerHands::update(float dt, float& fill, bool visible, int teddy, bool showTeddy) {
+bool PlayerHands::update(float dt, float& fill, bool soda, bool visible, int teddy, bool showTeddy) {
     bool finished = false;
+    if (fill >= 0.0f && m_snack.drink != soda) { m_snack.drink = soda; m_snack.bite = -1.0f; m_shown = 0.0f; m_wanted = false; }      // the other thing comes up
     const bool has = fill >= 0.0f;                           // an empty box is still in the hand
     m_shown = clampf(m_shown + (has && visible ? 2.4f : -2.8f) * dt, 0.0f, 1.0f);
     if (!visible || (fill <= 0.0f && m_snack.bite < 0.0f)) m_wanted = false;
-    // the bear is tucked under the arm while the right hand takes popcorn
+    // the bear is tucked under the arm while the right hand takes popcorn; drinking needs the left hand only
     if (teddy >= 0 && teddy != m_bearColor) {
         MeshBuilder b;
         Teddy::build(b, mat4(), teddy, 0.008f);
         m_bearMesh.upload(b);
         m_bearColor = teddy;
     }
-    const bool holdsBear = teddy >= 0 && showTeddy && m_snack.bite < 0.0f && !m_wanted;
+    const bool holdsBear = teddy >= 0 && showTeddy && (m_snack.drink || (m_snack.bite < 0.0f && !m_wanted));
     m_bear = clampf(m_bear + (holdsBear ? 2.4f : -4.0f) * dt, 0.0f, 1.0f);
-    if (m_wanted && m_snack.bite < 0.0f && m_shown >= 1.0f && m_bear <= 0.0f) { m_snack.bite = 0.0f; m_wanted = false; }
+    if (m_wanted && m_snack.bite < 0.0f && m_shown >= 1.0f && (m_bear <= 0.0f || m_snack.drink)) { m_snack.bite = 0.0f; m_wanted = false; }
     if (m_snack.bite >= 0.0f) {
         const float before = m_snack.bite;
-        m_snack.bite += 1.7f * dt;
-        if (before < BITE_AT_BOX && m_snack.bite >= BITE_AT_BOX && fill > 0.0f) {
-            fill -= BITE;
-            if (fill < 0.5f * BITE) { fill = 0.0f; finished = true; }
+        m_snack.bite += (m_snack.drink ? 1.3f : 1.7f) * dt;
+        const float moment = m_snack.drink ? BITE_AT_MOUTH : BITE_AT_BOX, portion = m_snack.drink ? SIP : BITE;
+        if (before < moment && m_snack.bite >= moment && fill > 0.0f) {
+            fill -= portion;
+            if (fill < 0.5f * portion) { fill = 0.0f; finished = true; }
         }
         if (m_snack.bite > BITE_TIME) m_snack.bite = -1.0f;
     }
@@ -114,6 +118,7 @@ void PlayerHands::draw(Renderer& r, const Camera& camera, const PopcornModel& po
         r.draw(m_bearMesh, M * translate(BEAR_WAIST - vec3(0.0f, sink, 0.0f)) * rotateY(-0.35f) * rotateX(-0.22f) * scale(BEAR_SIZE) * translate(0.0f, -0.125f, 0.0f));
     }
     if (!box) return;
+    if (m_snack.drink) { popcorn.drawCup(r, M * m_bones.cup * translate(0.0f, -Soda::GRIP_HEIGHT, 0.0f), 0.5f); return; }
     popcorn.drawBox(r, M * m_bones.box * translate(0.0f, -Popcorn::GRIP_HEIGHT, 0.0f), m_fill, 0.5f);
     if (m_snack.bite > BITE_AT_BOX && m_snack.bite < BITE_AT_MOUTH + 0.05f) popcorn.drawPiece(r, transformPoint(M, m_bones.tips));
 }

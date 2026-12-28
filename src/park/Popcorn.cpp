@@ -1,6 +1,7 @@
 #include "park/Popcorn.h"
 #include <cmath>
 #include "gfx/Renderer.h"
+#include "park/Soda.h"
 
 namespace {
 const float BOTTOM = 0.036f, TOP = 0.052f;                   // half widths of the box
@@ -118,6 +119,11 @@ void PopcornModel::build() {
         Popcorn::filling(f, mat4(), i);
         m_filling[i].upload(f);
     }
+    for (int i = 0; i < 2; ++i) {
+        MeshBuilder c;
+        Soda::cup(c, mat4(), i);
+        m_cup[i].upload(c);
+    }
     Random rng(17);
     for (int i = 0; i < SINGLES; ++i) {
         MeshBuilder k;
@@ -132,6 +138,10 @@ void PopcornModel::drawBox(Renderer& r, const mat4& M, float fill, float dist) c
     // the heap sinks and becomes narrower, as the box does
     const float level = Popcorn::BOX_HEIGHT * (0.18f + 0.82f * minf(fill, 1.0f)), narrow = (halfWidth(level) - 0.001f) / TOP;
     r.draw(m_filling[r.isShadowPass() || dist > 12.0f ? 2 : (dist > 3.0f ? 1 : 0)], M * translate(0.0f, level - Popcorn::BOX_HEIGHT, 0.0f) * scale(narrow, 1.0f, narrow));
+}
+
+void PopcornModel::drawCup(Renderer& r, const mat4& M, float dist) const {
+    if (dist < 45.0f) r.draw(m_cup[r.isShadowPass() || dist > 4.0f ? 1 : 0], M);
 }
 
 void PopcornModel::drawPiece(Renderer& r, const vec3& p, float size) const {

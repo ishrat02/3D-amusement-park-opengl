@@ -344,16 +344,12 @@ void Park::registerInteractions() {
         it.position = popcornShopPosition();
         it.radius = 2.8f;
         it.prompt = []() {
-            return format("POPCORN SHOP\nFresh popcorn: %d credits\nPress E to buy   F to talk", (int)cfg.pricePopcorn);
+            return format("POPCORN SHOP\nE: popcorn (%d credits)   X: soda (%d credits)   F: talk", (int)cfg.pricePopcorn, (int)cfg.priceSoda);
         };
         it.onSecondary = [ctx]() { if (ctx->talkToSeller) ctx->talkToSeller(); };
-        it.onPrimary = [ctx]() {
-            int price = (int)cfg.pricePopcorn;
-            if (ctx->player.balance < price) { ctx->player.notify("Not enough credits!", 2.5f); return; }
-            ctx->player.balance -= price;
-            ++ctx->player.chimes;
-            ctx->player.popcorn = 1.0f;
-            ctx->player.notify("Enjoy your popcorn!  Left mouse button: eat", 4.0f);
+        it.onPrimary = [ctx]() { if (ctx->buySnack) ctx->buySnack(false); };
+        it.onExtra = [ctx]() {
+            if (ctx->buySnack) ctx->buySnack(true);
         };
         m_interactions.add(it);
     }

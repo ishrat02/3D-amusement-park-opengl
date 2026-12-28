@@ -291,10 +291,10 @@ std::string Conversation::answer(Topic topic) {
             return child ? "Yes! And I didn't even need my jacket!" : (elder ? "It is. Just right for my old bones." : "Perfect, isn't it? Not too hot, just a few white clouds.");
 
         case FOOD:
-            if (seller) return format("Popcorn, freshly made! One bag is %d credits. Just step up to the counter and press E.", m_park.popcornPrice);
+            if (seller) return format("Popcorn, freshly made, for %d credits: press E at the counter. And cold soda for %d: press X.", m_park.popcornPrice, m_park.sodaPrice);
             m_pointing = true;
             m_target = m_park.popcornShop;
-            return format("Yes, popcorn! The shop with the red and white stripes is %s. A bag costs %d credits.", direction(m_target).c_str(), m_park.popcornPrice);
+            return format("Yes, popcorn! The shop with the red and white stripes is %s. A bag costs %d credits, a soda %d.", direction(m_target).c_str(), m_park.popcornPrice, m_park.sodaPrice);
 
         case JOKE: {
             m_mood = 1.0f;
@@ -418,7 +418,7 @@ void Conversation::ask(const std::string& typed) {
 
     const bool where = q.has("where wheres") || q.says("how do i get") || q.says("how can i get") || q.says("way to") || q.says("how far") || q.has("direction directions");
     const bool price = q.has("cost* price* expensive cheap* fee") || q.says("how much") || q.says("pay for");
-    const bool food = q.has("eat* food hungry popcorn* snack* drink* thirsty ice burger pizza lunch dinner");
+    const bool food = q.has("eat* food hungry popcorn* snack* drink* thirsty soda* cola coke lemonade ice burger pizza lunch dinner");
 
     // ---- the person ----
     if (q.has("bye goodbye cya farewell") || q.says("see you") || q.says("have to go") || q.says("got to go") || q.says("good night")) return say(BYE);

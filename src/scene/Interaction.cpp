@@ -28,6 +28,12 @@ bool InteractionSystem::cycle(int direction) {
     return true;
 }
 
+bool InteractionSystem::extra() {
+    if (m_focus < 0 || !m_items[m_focus].onExtra) return false;
+    m_items[m_focus].onExtra();
+    return true;
+}
+
 bool InteractionSystem::secondary() {
     if (m_focus < 0 || !m_items[m_focus].onSecondary) return false;
     m_items[m_focus].onSecondary();

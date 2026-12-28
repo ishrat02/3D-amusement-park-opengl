@@ -30,7 +30,7 @@ and Phong shading, day and night, and a separate ray-tracing demo.
 | Bumper cars | Hall with 9 cars: **you drive one yourself**, visitors drive the others, every hit is computed |
 | Tea cups | Nine cups on three turntables on one platform; spin your own cup |
 | Balloons | Balloon seller near the plaza, three hot-air balloons in the sky |
-| Popcorn shop | Striped kiosk, machine with a kettle and jumping corn, filled boxes on the counter, giant popcorn box on the roof, sign with bulbs |
+| Popcorn shop | Striped kiosk, machine with a kettle and jumping corn, filled boxes on the counter, soda machine with cups, giant popcorn box on the roof, sign with bulbs |
 | Can toss | Fairground booth with teddy bears: five balls, a pyramid of ten cans, **rigid-body physics**, prizes |
 | Fireworks | 45-second show behind the park every evening, five kinds of bursts that light up the park |
 | Shading demo | 3 low-poly spheres (metal / plastic / matte) on a deliberately coarse floor under a spotlight, plus an orbiting point light: the best spot to compare Gouraud and Phong |
@@ -47,7 +47,7 @@ and Phong shading, day and night, and a separate ray-tracing demo.
 * **Ray tracing (optional)**: real-time Whitted-style ray tracer in a fragment shader (key `R`)
 * **Visitors**: smoothly shaped people of different build and age, with faces, hands and clothes, who walk the paths, step aside for each other and for you, sit on benches and ride the rides
 * **Conversations**: walk up to any visitor and press `E`. They stop, turn to you, move their lips while they speak, use their hands and point to the rides. The answers depend on the person and on what happens in the park (prices, running rides, day or night). Interrupt them whenever you like, or press `T` and type your own question
-* **Popcorn**: buy a box and it is in your hand; every click takes a handful until it is empty. Visitors fetch boxes from the counter too, eat while they walk or sit, then go to the next litter bin and drop the empty box in. You can do the same: click next to a bin
+* **Popcorn**: buy a box and it is in your hand; every click takes a handful until it is empty. Visitors fetch boxes from the counter too, eat while they walk or sit, then go to the next litter bin and drop the empty box in. You can do the same: click next to a bin. **Soda** (`X` at the counter): a cup with a straw, every click is a sip; about a third of the visitors choose it too
 * **Can toss**: aim with the mouse, hold the button to set the power, let go to throw. Every can and ball collides, tumbles and rolls by itself; throw all cans off the table to win a teddy bear, which you then carry with you, and credits
 * **Fireworks**: start by themselves after sunset, or with `G` at night; thousands of glowing sparks moved in the vertex shader, and the bang arrives later than the light
 * **Rides you control**: drive a bumper car with `W A S D`, spin your tea cup with `A` / `D`
@@ -84,7 +84,8 @@ and Phong shading, day and night, and a separate ray-tracing demo.
 | `W A S D` in a bumper car | Drive, brake / reverse and steer |
 | `A` / `D` in a tea cup | Spin the cup |
 | `B` | Let your balloon fly away |
-| Left mouse button | Eat from your box of popcorn; next to a litter bin: throw the empty box away |
+| Left mouse button | Eat your popcorn or drink your soda; next to a litter bin: throw the empty box or cup away |
+| `X` | Buy a soda at the popcorn shop (`E` buys popcorn, `F` talks to the seller) |
 | `V` | Put the teddy bear you have won into your bag, or take it out again |
 | `TAB` | Map of the park; `UP` / `DOWN` + `ENTER` or `1`-`9` go to a place while it is open |
 | `P` | Take a photo (saved as `photos/photo_001.bmp` ...) |
@@ -184,12 +185,13 @@ src/
   park/Teddy.*                the teddy bears: prizes of the can toss
   park/Fireworks.*            show in the night sky
   park/Popcorn.*              popped kernels, boxes, corn jumping in the machine
+  park/Soda.*                 paper cup with lid and straw
   park/Balloons.*             balloon stand, the player's balloon, hot-air balloons
   people/Person.*             figure: skeleton, walk cycle, standing and sitting poses
   people/PersonShape.cpp      body, clothes, face and hair as smooth solids
   people/Sculpt.h             distance functions -> triangle mesh (surface nets)
   people/Crowd.*              visitors: way points, steering, riders, level of detail
-  people/PlayerHands.*        the player's own arms with the popcorn
+  people/PlayerHands.*        the player's own arms with popcorn, soda or teddy bear
   people/Conversation.*       talking to visitors: topics, answers, lip movement
   ui/TextRenderer.*  HUD.*    2D overlay
   raytracing/RayTracer.*      ray-tracing demo (camera + shader driver)

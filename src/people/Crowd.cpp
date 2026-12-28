@@ -3,6 +3,7 @@
 #include "core/Config.h"
 #include "core/Parallel.h"
 #include "gfx/Renderer.h"
+#include "park/Soda.h"
 #include "rides/Ride.h"
 
 namespace {
@@ -12,6 +13,7 @@ const float CLOSE_DISTANCE = 4.5f;       // full detail: face, fingers, laces
 const float MIDDLE_DISTANCE = 13.0f, FAR_DISTANCE = 35.0f;
 const float DRAW_DISTANCE = 120.0f;
 const float SHADOW_DISTANCE = 40.0f;
+const float SODA_SHARE = 0.35f;            // so many people take soda instead of popcorn
 
 float wrapAngle(float a) { return wrapf(a + PI, TWO_PI) - PI; }
 float side01In(float dist) { return 1.0f - smoothstep(1.3f, 1.9f, dist); }      // close enough for a chat
@@ -104,6 +106,7 @@ void Crowd::addSitting(const mat4& eye) {
     f.yaw = yawOf(transformVector(eye, vec3(0.0f, 0.0f, -1.0f)));
     if (m_fixed.size() % 2 == 1) f.bin = binNear(f.pos, 2.4f);        // eats here if the box can be thrown away without getting up
     if (f.bin >= 0) f.snack.fill = m_rng.range(0.4f, 1.0f);
+    f.snack.arms.drink = m_rng.next01() < SODA_SHARE;
     m_fixed.push_back(f);
 }
 
@@ -177,6 +180,7 @@ void Crowd::populate(int count) {
         w.phase = m_rng.range(0.0f, TWO_PI);
         w.gaze = m_rng.range(0.0f, 20.0f);
         if (m_rng.next01() < 0.22f) w.snack.fill = m_rng.range(0.3f, 1.0f);           // has been at the shop already
+        w.snack.arms.drink = m_rng.next01() < SODA_SHARE;
         m_walkers.push_back(w);
         int companions = m_rng.next01() < 0.45f ? 0 : (m_rng.next01() < 0.7f ? 1 : 2);
         for (int i = 0; i < companions && (int)m_walkers.size() < count; ++i) {
@@ -189,6 +193,7 @@ void Crowd::populate(int count) {
             c.phase = m_rng.range(0.0f, TWO_PI);
             c.gaze = m_rng.range(0.0f, 20.0f);
             c.snack.fill = w.snack.fill >= 0.0f && (child || m_rng.next01() < 0.5f) ? m_rng.range(0.3f, 1.0f) : -1.0f;
+            c.snack.arms.drink = m_rng.next01() < SODA_SHARE;
             c.pos = w.pos + transformVector(rotateY(w.yaw), vec3(c.side, 0.0f, 0.0f));
             m_walkers.push_back(c);
         }
@@ -261,6 +266,7 @@ void Crowd::update(float dt, const vec3& playerPos) {
                         Walker& g = m_walkers[k];
                         if ((k != i && g.leader != (int)i) || g.snack.fill > 0.3f) continue;
                         if (k != i && g.model < m_adults && m_rng.next01() < 0.3f) continue;      // is not hungry
+                        if (g.snack.fill < 0.0f) g.snack.arms.drink = m_rng.next01() < SODA_SHARE;
                         g.snack.order = -0.55f * turn++;
                     }
                 }
@@ -488,11 +494,11 @@ void Crowd::snack(Pose& p, Snack& s, bool child, bool mayBite, float dt) {
         const float before = s.arms.bite;
         s.arms.bite += dt;
         if (before < BITE_AT_MOUTH && s.arms.bite >= BITE_AT_MOUTH) {
-            s.chew = 2.8f;
-            s.fill -= 0.045f;
+            if (!s.arms.drink) s.chew = 2.8f;
+            s.fill -= s.arms.drink ? 0.08f : 0.045f;
             if (s.fill < 0.03f) s.fill = 0.0f;
         }
-        if (s.arms.bite > BITE_TIME) { s.arms.bite = -1.0f; s.pause = m_rng.range(0.8f, 5.0f); }
+        if (s.arms.bite > BITE_TIME) { s.arms.bite = -1.0f; s.pause = s.arms.drink ? m_rng.range(3.0f, 9.0f) : m_rng.range(0.8f, 5.0f); }
     }
     if (s.chew > 0.0f) {
         s.chew -= dt;
@@ -510,8 +516,8 @@ int Crowd::binNear(const vec3& pos, float reach) const {
     return best;
 }
 
-void Crowd::throwBox(const vec3& from, int bin) {
-    Flight f = {from, m_bins[bin] + vec3(0.0f, 0.74f, 0.0f), 0.0f, 0.30f + 0.25f * horizontalDistance(from, m_bins[bin])};
+void Crowd::throwBox(const vec3& from, int bin, bool cup) {
+    Flight f = {from, m_bins[bin] + vec3(0.0f, 0.74f, 0.0f), 0.0f, 0.30f + 0.25f * horizontalDistance(from, m_bins[bin]), cup};
     m_flights.push_back(f);
 }
 
@@ -546,6 +552,7 @@ vec3 Crowd::walkToBin(Walker& w, float& idleYaw, float dt) {
 
 void Crowd::drawSnack(Renderer& r, const mat4& root, const PosedBones& bones, const Snack& s, float dist) const {
     if (s.fill < 0.0f) return;
+    if (s.arms.drink) { m_popcorn.drawCup(r, root * bones.cup * translate(0.0f, -Soda::GRIP_HEIGHT, 0.0f), dist); return; }
     m_popcorn.drawBox(r, root * bones.box * translate(0.0f, -Popcorn::GRIP_HEIGHT, 0.0f), s.fill, dist);
     if (s.arms.bite > BITE_AT_BOX && s.arms.bite < BITE_AT_MOUTH + 0.04f && dist < 12.0f) m_popcorn.drawPiece(r, transformPoint(root, bones.tips), 0.8f);
 }
@@ -576,7 +583,7 @@ void Crowd::updatePoses(float dt) {
         bringToLife(p, w.mind, w.pos + vec3(0.0f, 1.55f * w.size, 0.0f), w.yaw, w.gaze, i % 3 == 0 && (int)i != m_partner && w.snack.arms.bite < 0.0f, (int)i == m_speech.person && !looksAway(), dt);
         snack(p, w.snack, w.model >= m_adults, w.mind.wave < 0.0f && !((int)i == m_partner && m_gesture + m_point > 0.05f), dt);
         w.bones.set(p, w.model >= m_adults);
-        if (w.snack.released && w.bin >= 0) throwBox(transformPoint(walkerMatrix(w), w.bones.box.translation() + vec3(0.0f, w.bones.hipHeight, 0.0f)), w.bin);
+        if (w.snack.released && w.bin >= 0) throwBox(transformPoint(walkerMatrix(w), w.bones.box.translation() + vec3(0.0f, w.bones.hipHeight, 0.0f)), w.bin, w.snack.arms.drink);
     }
     for (size_t i = 0; i < m_fixed.size(); ++i) {
         Fixed& f = m_fixed[i];
@@ -595,7 +602,7 @@ void Crowd::updatePoses(float dt) {
         f.snack.arms.sideways = f.sitting;
         snack(p, f.snack, false, f.mind.wave < 0.0f && !(id == m_partner && m_gesture + m_point > 0.05f), dt);
         f.bones.set(p, f.model >= m_adults);
-        if (f.snack.released) throwBox(transformPoint(f.root, f.bones.box.translation()), f.bin);
+        if (f.snack.released) throwBox(transformPoint(f.root, f.bones.box.translation()), f.bin, f.snack.arms.drink);
     }
     for (size_t i = 0; i < m_riderPoses.size(); ++i) {
         RidingPose& r = m_riderPoses[i];
@@ -637,7 +644,9 @@ void Crowd::draw(Renderer& r) const {
         const Flight& f = m_flights[i];
         const float t = f.t, high = 0.12f + 0.30f * horizontalDistance(f.from, f.to);
         const vec3 p = mix(f.from, f.to, t) + vec3(0.0f, 4.0f * high * t * (1.0f - t), 0.0f);
-        m_popcorn.drawBox(r, translate(p) * rotateX(2.6f * t) * rotateZ(1.2f * t) * translate(0.0f, -Popcorn::GRIP_HEIGHT, 0.0f), 0.0f, distance(p, m_viewer));
+        const mat4 M = translate(p) * rotateX(2.6f * t) * rotateZ(1.2f * t);
+        if (f.cup) m_popcorn.drawCup(r, M * translate(0.0f, -Soda::GRIP_HEIGHT, 0.0f), distance(p, m_viewer));
+        else       m_popcorn.drawBox(r, M * translate(0.0f, -Popcorn::GRIP_HEIGHT, 0.0f), 0.0f, distance(p, m_viewer));
     }
     for (size_t i = 0; i < m_fixed.size(); ++i) {
         const Fixed& f = m_fixed[i];

@@ -1,5 +1,6 @@
 #include "people/Person.h"
 #include "gfx/Renderer.h"
+#include "park/Soda.h"
 
 using namespace skeleton;
 
@@ -266,24 +267,34 @@ void reachFor(Pose& p, int side, const vec3& handPoint, const vec3& target, cons
 // Eating is a sequence of three positions of the right hand (at rest, in the box, at the mouth).
 // They are calculated once; in between the joint angles are blended.
 void snackArms(Pose& p, const Snacking& s, Snacking::Who who) {
-    struct Arms { Pose hold, order, aside, pick, mouth; };
-    static Arms arms[Snacking::WHO_COUNT];
+    struct Arms { Pose hold, order, aside, pick, mouth, sip; };
+    static Arms arms[Snacking::WHO_COUNT][2];                // [1] = cup
     static bool ready = false;
     if (!ready) {
-        for (int k = 0; k < Snacking::WHO_COUNT; ++k) {
-            const bool player = k == Snacking::Player;
+        for (int n = 0; n < 2 * Snacking::WHO_COUNT; ++n) {
+            const int k = n / 2;
+            const bool player = k == Snacking::Player, cup = n % 2 == 1;
             const float head = k == Snacking::Child ? CHILD_HEAD_SIZE : HEAD_SIZE;
             // the player looks over the box, so it is held higher
             const vec3 box = player ? vec3(-0.105f, 0.465f, -0.50f) : vec3(-0.050f, 0.275f, -0.275f);
             const vec3 mouth = player ? vec3(0.030f, 0.535f, -0.24f) : vec3(0.004f, NECK_Y + head * 0.054f, -0.105f * head - 0.004f);
-            Arms& a = arms[k];
+            Arms& a = arms[k][cup ? 1 : 0];
             a.hold.shoulder[0] = 0.25f; a.hold.elbow[0] = 1.4f; a.hold.armTurn[0] = 0.2f; a.hold.palm[0] = 0.0f;
             a.hold.fingers[0] = player ? 0.0f : 0.20f; a.hold.thumb[0] = 0.60f; a.hold.boxGap = player ? 0.068f : 0.058f;
+            if (cup) { a.hold.fingers[0] = 0.62f; a.hold.boxGap = 0.051f; }                       // the fingers go around it
             a.order = a.aside = a.hold;
             a.aside.armSpread[0] = 0.9f; a.aside.elbow[0] = 0.5f;
             reachFor(a.aside, 0, boxPoint(0, a.hold.boxGap), vec3(-0.56f, 0.36f, -0.20f), normalize(vec3(0.6f, 0.0f, -0.8f)));
             reachFor(a.hold, 0, boxPoint(0, a.hold.boxGap), box, vec3(1.0f, 0.0f, 0.0f), 0.4f);
             reachFor(a.order, 0, boxPoint(0, a.hold.boxGap), vec3(-0.08f, 0.33f, -0.52f), vec3(1.0f, 0.0f, 0.0f));
+            if (cup) {
+                // the end of the straw touches the lips
+                const vec3 lips = player ? vec3(-0.045f, 0.640f, -0.290f) : mouth + vec3(-0.004f, 0.002f, -0.004f);
+                a.sip = a.hold;
+                a.sip.elbow[0] = 2.0f; a.sip.armSpread[0] = 0.35f;
+                reachFor(a.sip, 0, boxPoint(0, a.hold.boxGap), lips - vec3(0.0f, Soda::STRAW_Y - Soda::GRIP_HEIGHT, Soda::STRAW_Z), vec3(1.0f, 0.0f, 0.0f), player ? 0.60f : 0.10f);
+                continue;
+            }
             a.pick.shoulder[1] = 0.4f; a.pick.elbow[1] = 1.4f; a.pick.armTurn[1] = 0.6f; a.pick.armSpread[1] = 0.25f;
             a.pick.fingers[1] = 0.25f;
             a.mouth = a.pick;
@@ -294,7 +305,7 @@ void snackArms(Pose& p, const Snacking& s, Snacking::Who who) {
         }
         ready = true;
     }
-    const Arms& a = arms[who];
+    const Arms& a = arms[who][s.drink ? 1 : 0];
     auto blend = [&](const Pose& to, int side, float t) {
         p.shoulder[side] = lerpf(p.shoulder[side], to.shoulder[side], t);
         p.armSpread[side] = lerpf(p.armSpread[side], to.armSpread[side], t);
@@ -309,6 +320,15 @@ void snackArms(Pose& p, const Snacking& s, Snacking::Who who) {
     if (s.order > 0.0f) blend(a.order, 0, smoothstep01(s.order));
     if (s.over > 0.0f) blend(s.sideways ? a.aside : a.order, 0, s.over);
     if (s.bite < 0.0f || s.bite > BITE_TIME) return;
+    if (s.drink) {
+        const float near = smoothstep(0.0f, SIP_BEGIN, s.bite) * (1.0f - smoothstep(SIP_END, BITE_TIME, s.bite));
+        p.headYaw *= 1.0f - near; p.headRoll *= 1.0f - near; p.headPitch *= 1.0f - near;
+        p.chestYaw *= 1.0f - near; p.chestRoll *= 1.0f - near;
+        p.eyePitch = lerpf(p.eyePitch, -0.12f, near);
+        blend(a.sip, 0, near);
+        p.mouth = lerpf(p.mouth, 0.10f, smoothstep(0.85f, 1.0f, near));
+        return;
+    }
     const float up = smoothstep(BITE_AT_BOX + 0.12f, BITE_AT_MOUTH - 0.05f, s.bite), down = smoothstep(BITE_AT_MOUTH + 0.18f, BITE_TIME, s.bite);
     const float away = smoothstep(0.0f, BITE_AT_BOX, s.bite) * (1.0f - down);
     const float near = up * (1.0f - down);
@@ -419,6 +439,9 @@ void PosedBones::set(const Pose& pose, bool child) {
     const vec3 across = transformVector(now[FOREARM_L], vec3(1.0f, 0.0f, 0.0f));
     const vec3 up = normalize(vec3(0.0f, 1.0f, 0.0f) - across * minf(across.y, 0.95f));
     box = frameMatrix(transformPoint(now[FOREARM_L], boxPoint(0, pose.boxGap)), across, up, cross(up, across));
+    // a cup is round: it may turn in the hand, so its straw always points to the person
+    const vec3 right = normalize(cross(up, vec3(0.0f, 0.0f, 1.0f)));
+    cup = frameMatrix(box.translation(), right, up, cross(up, right));
     tips = transformPoint(now[FINGERS_R], fingerTips(1) + vec3(0.0f, FOREARM + KNUCKLES, 0.0f));
     // the lowest point of both shoes touches the ground
     float lowest = 0.0f;

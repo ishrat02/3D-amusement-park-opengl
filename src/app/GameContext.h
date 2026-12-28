@@ -17,7 +17,8 @@ struct PlayerState {
     std::map<std::string, int> tickets;
     std::string message;
     float messageTimer = 0.0f;
-    float popcorn = -1.0f;        // box in the hand: < 0 = none, 0 .. 1 = popcorn left
+    float snack = -1.0f;          // box or cup in the hand: < 0 = none, 0 .. 1 = what is left
+    bool  soda = false;           // it is a cup of soda, otherwise popcorn
     int teddies = 0, bestThrow = 0;   // won at the can toss, most cans knocked down
     bool teddyInHand = true;      // false = in the bag
     std::set<std::string> stamps; // ride pass: rides taken so far
@@ -57,6 +58,8 @@ struct GameContext {
     std::function<void(Ride*, int)> boardRide;
     // Sits down on a bench; eye = matrix of the head of a sitting person (looks along -Z)
     std::function<void(const mat4&)> sitDown;
+    // Buys popcorn or soda; both are held in the left hand, so only one at a time
+    std::function<void(bool)> buySnack;
     // Starts a conversation with the popcorn seller
     std::function<void()> talkToSeller;
     // Starts a round of the can toss (takes the money)

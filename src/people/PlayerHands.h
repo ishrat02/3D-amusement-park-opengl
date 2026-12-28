@@ -1,5 +1,5 @@
 // =============================================================================
-//  PlayerHands.h  -  The arms of the player, seen while popcorn or a teddy bear is held
+//  PlayerHands.h  -  The arms of the player, seen while popcorn, soda or a teddy bear is held
 // -----------------------------------------------------------------------------
 //  The arms are cut out of the figure of a visitor (all triangles that follow the bones
 //  of the arms), so they bend with the same skeleton and the same skinning. The body hangs
@@ -15,12 +15,12 @@ class Camera;
 
 class PlayerHands {
 public:
-    static constexpr float BITE = 1.0f / 12.0f;            // twelve handfuls in a box
+    static constexpr float BITE = 1.0f / 12.0f, SIP = 1.0f / 8.0f;            // twelve handfuls in a box, eight sips in a cup
 
     void init();
-    // fill: < 0 = no box, 0 .. 1 = popcorn left. Returns true when the last piece has been eaten.
+    // fill: < 0 = no box, 0 .. 1 = what is left. soda: a cup instead of the box. Returns true when nothing is left.
     // teddy: number of the colour, < 0 = no bear; showTeddy: it is held, otherwise it is in the bag.
-    bool update(float dt, float& fill, bool visible, int teddy = -1, bool showTeddy = false);
+    bool update(float dt, float& fill, bool soda, bool visible, int teddy = -1, bool showTeddy = false);
     void eat() { m_wanted = true; }
     bool idle() const { return m_snack.bite < 0.0f && m_shown >= 1.0f; }
     void letGo() { m_shown = 0.0f; m_fill = -1.0f; }        // the box has left the hand

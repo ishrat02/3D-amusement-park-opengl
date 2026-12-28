@@ -59,7 +59,7 @@ public:
     void setPopcornShop(int node, const vec3& counter) { m_shop = node; m_counter = counter; }
     void addBin(const vec3& pos) { m_bins.push_back(pos); }
     int  binNear(const vec3& pos, float reach) const;   // closest litter bin or -1
-    void throwBox(const vec3& from, int bin);           // an empty box flies in an arc into the bin
+    void throwBox(const vec3& from, int bin, bool cup = false);         // an empty box flies in an arc into the bin
 
     // ---- per frame ----
     void update(float dt, const vec3& playerPos);
@@ -88,7 +88,7 @@ private:
         float interest = 0.0f;                          // 0 = looks around, 1 = looks at the player
         float wave = -1.0f, pause = 0.0f;               // time since the start of the wave, time until the next one
     };
-    // Box of popcorn
+    // Box of popcorn or cup of soda
     struct Snack {
         float fill = -1.0f;                             // < 0 = no box, 0 .. 1 = popcorn left
         Snacking arms;
@@ -144,7 +144,7 @@ private:
     std::vector<Rider> m_riders;
     PopcornModel m_popcorn;
     std::vector<vec3> m_bins;
-    struct Flight { vec3 from, to; float t, duration; };
+    struct Flight { vec3 from, to; float t, duration; bool cup; };
     std::vector<Flight> m_flights;                      // empty boxes in the air
     int  m_shop = -1;                                   // way point in front of the popcorn counter
     vec3 m_counter;
