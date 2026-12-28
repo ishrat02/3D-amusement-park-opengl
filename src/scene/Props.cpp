@@ -143,6 +143,57 @@ vec3 streetLight(MeshBuilder& b, const vec3& pos, float yaw) {
     return transformPoint(M, vec3(0, 4.1f, 0.85f));
 }
 
+// ------------------------------------------------------------- floodlight ---
+vec3 floodlight(MeshBuilder& b, const vec3& pos, const vec3& target) {
+    const float PIVOT = 0.68f;
+    const vec3 d = target - (pos + vec3(0, PIVOT, 0));
+    const mat4 M = place(pos, std::atan2(-d.x, -d.z));                       // -Z points at the target, seen from above
+    const mat4 H = M * translate(0, PIVOT, 0) * rotateX(std::atan2(d.y, std::sqrt(d.x * d.x + d.z * d.z)));   // tilted housing
+    const mat4 lying = rotateX(PI * 0.5f);                                   // cylinder axis along Z
+    Material body = painted(rgb(74, 79, 86)), bracket = metal(rgb(120, 125, 132)), bolt = metal(steel()), rim = metal(rgb(150, 155, 162));
+
+    // concrete foot with a mounting plate and four bolts
+    b.addCylinder(M * translate(0, 0.06f, 0) * scale(0.78f, 0.12f, 0.78f), concrete(concreteGray()), 24, true);
+    b.addCylinder(M * translate(0, 0.14f, 0) * scale(0.70f, 0.04f, 0.70f), concrete(concreteGray()), 24, true);
+    b.addCylinder(M * translate(0, 0.17f, 0) * scale(0.40f, 0.025f, 0.40f), bracket, 20, true);
+    for (int i = 0; i < 4; ++i)
+        b.addCylinder(M * rotateY(PI * (0.25f + 0.5f * i)) * translate(0.155f, 0.195f, 0) * scale(0.035f, 0.03f, 0.035f), bolt, 6, true);
+
+    // U-shaped bracket; the housing turns around the two knobs
+    b.addBox(M * translate(0, 0.205f, 0) * scale(0.66f, 0.03f, 0.09f), bracket);
+    for (int side = -1; side <= 1; side += 2) {
+        b.addBox(M * translate(side * 0.318f, 0.46f, 0) * scale(0.025f, 0.52f, 0.09f), bracket);
+        b.addCylinder(M * translate(side * 0.318f, 0.72f, 0) * rotateZ(PI * 0.5f) * scale(0.09f, 0.025f, 0.09f), bracket, 14, true);
+        b.addCylinder(M * translate(side * 0.345f, PIVOT, 0) * rotateZ(PI * 0.5f) * scale(0.085f, 0.04f, 0.085f), plastic(black()), 10, true);
+        b.addCylinder(M * translate(side * 0.285f, PIVOT, 0) * rotateZ(PI * 0.5f) * scale(0.05f, 0.07f, 0.05f), bolt, 10, true);
+    }
+
+    // housing: drum, rounded back, cooling ribs
+    b.addCylinder(H * translate(0, 0, -0.02f) * lying * scale(0.50f, 0.28f, 0.50f), body, 28, false);
+    b.addHemisphere(H * translate(0, 0, 0.12f) * lying * scale(0.50f, 0.26f, 0.50f), body, 28, 7);
+    for (int i = 0; i < 5; ++i)
+        b.addCylinder(H * translate(0, 0, 0.115f - i * 0.036f) * lying * scale(0.545f, 0.012f, 0.545f), body, 28, true);
+
+    // front: metal ring, reflector, glowing lens behind the glass, short hood against glare
+    b.addTorus(H * translate(0, 0, -0.165f) * lying, rim, 0.250f, 0.020f, 32, 8);
+    b.addDisc(H * translate(0, 0, -0.150f) * rotateX(-PI * 0.5f) * scale(0.49f), emissive(rgb(112, 104, 90), 1.2f), 28);
+    b.addDisc(H * translate(0, 0, -0.154f) * rotateX(-PI * 0.5f) * scale(0.33f), emissive(rgb(158, 152, 136), 2.6f), 24);
+    for (int i = -4; i < 4; ++i) {                                           // hood: the upper part of a tube
+        float a0 = PI * 0.5f + i * 0.21f, a1 = a0 + 0.21f, r = 0.262f;
+        vec3 p0 = transformPoint(H, vec3(std::cos(a0) * r, std::sin(a0) * r, -0.23f)), p1 = transformPoint(H, vec3(std::cos(a1) * r, std::sin(a1) * r, -0.23f));
+        b.addBeam(p0, p1, 0.012f, 0.13f, body, transformVector(H, vec3(0, 0, 1)));
+    }
+
+    // cable from the back of the housing to the foot
+    vec3 cable[5] = {transformPoint(H, vec3(0, -0.10f, 0.215f)), transformPoint(H, vec3(0, -0.15f, 0.30f)), transformPoint(M, vec3(0, 0.30f, 0.36f)),
+                     transformPoint(M, vec3(0, 0.19f, 0.31f)), transformPoint(M, vec3(0, 0.165f, 0.18f))};
+    for (int i = 0; i < 4; ++i) {
+        b.addTube(cable[i], cable[i + 1], 0.013f, plastic(black()), 7, false);
+        b.addSphere(translate(cable[i + 1]) * scale(0.026f), plastic(black()), 7, 5);
+    }
+    return transformPoint(H, vec3(0, 0, -0.18f));
+}
+
 // ------------------------------------------------------------------ fence ---
 void fence(MeshBuilder& b, const vec3& from, const vec3& to, const vec3& color) {
     vec3 d = to - from;

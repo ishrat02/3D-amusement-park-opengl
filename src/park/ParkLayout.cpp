@@ -176,14 +176,14 @@ void Park::buildEntrance() {
     Props::bulbString(b, vec3(-7.4f, 7.95f, z + 0.72f), vec3(7.4f, 7.95f, z + 0.72f), 28, rgb(255, 120, 120), 0.08f);
     for (int side = -1; side <= 1; side += 2)
         Props::bulbString(b, vec3(side * 5.42f, 0.6f, z + 1.02f), vec3(side * 5.42f, 8.6f, z + 1.02f), 14, rgb(255, 240, 200), 0.08f);
-    // lamp housings for the sign spotlights
+    // two floodlights on the ground light the sign at night
     for (int side = -1; side <= 1; side += 2) {
         vec3 p(side * 9.0f, 0.0f, z + 7.0f);
-        b.addCylinder(translate(p + vec3(0, 0.3f, 0)) * scale(0.6f, 0.6f, 0.6f), metal(rgb(50, 50, 55)), 12, true);
-        b.addCylinder(translate(p + vec3(0, 0.75f, 0)) * rotateX(0.9f) * rotateZ(side * 0.4f) * scale(0.45f, 0.6f, 0.45f), metal(rgb(50, 50, 55)), 12, true);
+        const vec3 sign(0.0f, 9.4f, z + 0.7f);
         SpotLight s;
-        s.position = p + vec3(0, 0.9f, 0);
-        s.direction = normalize(vec3(0, 9.4f, z + 0.7f) - s.position);
+        s.position = Props::floodlight(m_static.at(p), p, sign);
+        s.direction = normalize(sign - s.position);
+        m_collision.addCircle(p, 0.42f, 1.0f);
         s.color = vec3(1.0f, 0.95f, 0.85f);
         s.intensity = cfg.spotLightIntensity;
         s.radius = 22.0f;

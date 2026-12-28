@@ -20,6 +20,8 @@ void bench(MeshBuilder& b, const vec3& pos, float yaw);
 void trashBin(MeshBuilder& b, const vec3& pos);
 // Returns the world position of the lamp (for its point light)
 vec3 streetLight(MeshBuilder& b, const vec3& pos, float yaw);
+// Floodlight on the ground that points at 'target'. Returns the middle of its glass.
+vec3 floodlight(MeshBuilder& b, const vec3& pos, const vec3& target);
 void fence(MeshBuilder& b, const vec3& from, const vec3& to, const vec3& color);
 void queueBarrier(MeshBuilder& b, const vec3& from, const vec3& to);
 // Ticket booth facing +Z rotated by yaw. Returns the world position in front of the window.
