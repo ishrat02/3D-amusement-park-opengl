@@ -752,6 +752,8 @@ private:
             float dense = maxf(low, moustache) * side01(0.95f, 1.15f, mouth);
             m.color = mix(m.color, st.hairColor, 0.80f * dense);
         }
+        // fine short hair softens the border between skin and hair
+        if (lod < 2 && !st.cap && p.y > 0.055f) m.color = mix(m.color, mix(st.skin, st.hairColor, 0.8f) * 0.85f, 0.60f * side01(0.0085f, 0.0005f, hairShape(p)));
         return m;
     }
 
@@ -782,13 +784,12 @@ private:
             d = maxf(d, lowest - p.y);
             faceHole = minf(faceHole, ellipsoid(p, vec3(0, 0.225f, -0.050f), vec3(0.052f, 0.060f, 0.080f)));                    // receding
         } else {
-            d += 0.0014f * std::sin(std::atan2(p.z, p.x) * 34.0f + 6.0f * p.y);
             d = maxf(d, lowest - 0.012f - p.y);
             // side parting: two locks frame the forehead
             float part = 0.022f;
-            float bang = limb(p, vec3(part - 0.004f, 0.222f, -0.056f), vec3(-0.066f, 0.150f, -0.050f), 0.013f, 0.010f);
-            bang = minf(bang, limb(p, vec3(part + 0.004f, 0.222f, -0.056f), vec3(0.074f, 0.158f, -0.036f), 0.012f, 0.009f));
-            if (!st.cap) d = smoothUnion(d, bang, 0.020f);
+            float bang = limb(p, vec3(part - 0.004f, 0.219f, -0.052f), vec3(-0.066f, 0.150f, -0.050f), 0.011f, 0.010f);
+            bang = minf(bang, limb(p, vec3(part + 0.004f, 0.219f, -0.052f), vec3(0.074f, 0.158f, -0.036f), 0.010f, 0.009f));
+            if (!st.cap && !tidy) d = smoothUnion(d, bang, 0.030f);
             if (st.hair == PersonStyle::Long) {
                 // falls over the ears down to the shoulder blades, ends curl inwards
                 float wave = 0.007f * std::sin(p.y * 34.0f + 3.0f * p.x);
@@ -798,17 +799,15 @@ private:
                 fall = smoothUnion(fall, limb(q, vec3(0.071f, 0.165f, -0.006f), vec3(0.077f, -0.030f, 0.036f), 0.016f, 0.012f), 0.025f);
                 d = smoothUnion(d, fall, 0.030f);
             } else if (st.hair == PersonStyle::Ponytail) {
-                float tail = limb(p, vec3(0, 0.180f, 0.112f), vec3(0, 0.110f, 0.158f), 0.019f, 0.030f);
-                tail = smoothUnion(tail, limb(p, vec3(0, 0.110f, 0.158f), vec3(0, -0.055f, 0.138f), 0.030f, 0.008f), 0.02f);
-                tail += 0.0025f * std::sin(p.x * 220.0f + 9.0f * p.y);
-                d = smoothUnion(d, tail, 0.010f);
-            } else {
-                d = smoothUnion(d, sphere(p, vec3(0, 0.226f, 0.080f), 0.040f) + 0.0022f * std::sin(p.y * 200.0f + 140.0f * p.x), 0.008f);   // bun
+                d = smoothUnion(d, limb(p, tiePoint() * 0.90f + vec3(0, 0.016f, 0), tiePoint(), 0.020f, 0.011f), 0.030f);   // gathered at the back
             }
         }
         d = smoothCut(d, faceHole, 0.010f);
         return smoothCut(d, st.hair == PersonStyle::Long ? 1.0f : ellipsoid(q, vec3(0.088f, 0.101f, 0.002f), vec3(0.016f, 0.036f, 0.022f)), 0.008f);
     }
+
+    // Where combed back hair is tied together
+    vec3 tiePoint() const { return st.hair == PersonStyle::Bun ? vec3(0, 0.222f, 0.072f) : vec3(0, 0.182f, 0.112f); }
 
     float strandLength() const {
         if (st.cap) return 0.005f;
@@ -816,7 +815,8 @@ private:
             case PersonStyle::Short: return 0.010f;
             case PersonStyle::Curly: return 0.018f;
             case PersonStyle::Thin:  return 0.006f;
-            default:                 return 0.007f;
+            case PersonStyle::Long:  return 0.007f;
+            default:                 return 0.0045f;                   // combed back tightly
         }
     }
 
@@ -827,18 +827,23 @@ private:
     void strands(size_t firstVertex, size_t firstIndex) {
         const vec3 middle(0.0f, 0.152f, 0.012f);
         const bool curly = st.hair == PersonStyle::Curly;
+        const bool tidy = st.hair == PersonStyle::Ponytail || st.hair == PersonStyle::Bun;
+        const vec3 pole = tidy ? normalize(tiePoint() - middle) : vec3(0, 1, 0);        // the strands start (or meet) here
+        const vec3 poleBack = tidy ? normalize(cross(vec3(1, 0, 0), pole)) : vec3(0, 0, 1);
         const size_t endVertex = o.mesh.vertices.size(), endIndex = o.mesh.indices.size();
         std::vector<vec3> flow(endVertex - firstVertex);
         for (size_t i = firstVertex; i < endVertex; ++i) {
             Vertex& v = o.mesh.vertices[i];
             vec3 c = v.position - middle;
+            if (tidy) c = vec3(c.x, dot(c, pole), dot(c, poleBack));
             float r = maxf(0.004f, std::sqrt(c.x * c.x + c.z * c.z));
-            float along = c.y > 0.0f ? 0.09f * std::atan2(r, c.y) : 0.1414f - c.y;
+            float along = tidy || c.y > 0.0f ? 0.09f * std::atan2(r, c.y) : 0.1414f - c.y;
             vec3 q(0.09f * c.x / r, along, 0.09f * c.z / r);
             if (curly) q = v.position * vec3(1.0f, 14.0f, 1.0f);     // curls have no direction
             v.surface.x = q.x; v.surface.y = q.y; v.surface.z = q.z;
             // the strands lie down in this direction: away from the crown, later straight down
             vec3 away = normalize(mix(vec3(c.x, 0.0f, c.z) / r + vec3(0, -0.25f, 0), vec3(0, -1, 0), smoothstep(0.06f, -0.03f, c.y)));
+            if (tidy) away = (pole * away.y + poleBack * away.z + vec3(away.x, 0, 0)) * -1.0f;      // towards the tie
             away = away - v.normal * dot(away, v.normal);
             if (st.hair == PersonStyle::Short) {                     // the fringe is combed up and to one side
                 float front = smoothstep(-0.010f, -0.055f, c.z) * smoothstep(0.02f, 0.05f, c.y);
@@ -864,6 +869,82 @@ private:
             for (size_t i = firstIndex; i < endIndex; ++i) {
                 strandTriangles.push_back(o.mesh.indices[i] + shift);
             }
+        }
+    }
+
+    // One lock of hair: a tube along path(t) with the radius thickness(t), 0 <= t <= 1.
+    // 'middle(t)' = axis of the whole bundle; the light treats the bundle partly as one body.
+    template <class Path, class Thick, class Middle, class Weigh>
+    void lock(int sides, int rings, const Path& path, const Thick& thickness, const Middle& middle, float number, float tone, const Weigh& weigh) {
+        const size_t first = o.mesh.vertices.size();
+        Material m = hair;
+        m.emissive = -tone;                                          // negative = closed surface, size = brightness
+        vec3 side(1, 0, 0);
+        float along = 0.0f;
+        for (int i = 0; i <= rings; ++i) {
+            const float t = (float)i / rings, r = thickness(t);
+            const vec3 p = path(t), dir = normalize(path(minf(1.0f, t + 0.01f)) - path(maxf(0.0f, t - 0.01f)));
+            side = normalize(side - dir * dot(side, dir));
+            const vec3 other = cross(dir, side);
+            if (i > 0) along += distance(p, path((float)(i - 1) / rings));
+            for (int k = 0; k <= sides; ++k) {
+                const float a = TWO_PI * k / sides;
+                const vec3 n = side * std::cos(a) + other * std::sin(a), at = p + n * r;
+                vec3 bundle = at - middle(t);
+                bundle = bundle - dir * dot(bundle, dir);
+                o.mesh.addVertex(at, normalize(n * 0.55f + normalize(bundle + n * 0.002f) * 0.65f), m,
+                                 vec3(number * 0.137f + 0.016f * std::cos(a), along, number * 0.071f + 0.016f * std::sin(a)));
+                o.weights.push_back(weigh(at));
+            }
+        }
+        for (int i = 0; i < rings; ++i)
+            for (int k = 0; k < sides; ++k) {
+                unsigned int a = (unsigned int)first + i * (sides + 1) + k, b = a + sides + 1;
+                o.mesh.addTriangle(a, a + 1, b + 1);
+                o.mesh.addTriangle(a, b + 1, b);
+            }
+    }
+
+    // Ponytail: a bundle of locks that hangs from an elastic band and thins out at the end
+    template <class Weigh> void ponytail(const Weigh& weigh) {
+        const vec3 a = tiePoint(), b = a + vec3(0, 0.026f, 0.048f), c(0, 0.085f, 0.196f), e(0, -0.070f, 0.136f);
+        auto middle = [&](float t) {
+            const float s = 1.0f - t;
+            return a * (s * s * s) + b * (3.0f * s * s * t) + c * (3.0f * s * t * t) + e * (t * t * t);
+        };
+        auto width = [](float t) { return lerpf(0.0085f, 0.0235f, smoothstep(0.0f, 0.30f, t)) * lerpf(1.0f, 0.42f, smoothstep(0.35f, 1.0f, t)); };
+        const int count = (int)pick(22, 11, 5), sides = (int)pick(7, 5, 4), rings = (int)pick(18, 11, 6);
+        Random rng(77);
+        for (int i = 0; i < count; ++i) {
+            const float place = std::sqrt((i + 0.5f) / count), angle = 2.39996f * i, end = rng.range(0.80f, 1.0f), phase = rng.range(0.0f, TWO_PI);
+            const float size = pick(0.40f, 0.52f, 0.72f) * rng.range(0.85f, 1.15f), tone = rng.range(0.50f, 0.85f);
+            lock(sides, rings, [&](float t) {
+                    t *= end;
+                    const float r = width(t) * place * (1.0f - 0.45f * size) * (1.0f + 0.25f * t * t), turn = angle + 0.5f * t;
+                    const float wave = 0.0016f * t * std::sin(9.0f * t + phase);
+                    return middle(t) + vec3(r * std::cos(turn) + wave, 0.35f * r * std::sin(turn), r * std::sin(turn) + wave);
+                 }, [&](float t) { return width(t * end) * size * std::sqrt(maxf(0.0f, 1.0f - std::pow(t, 5.0f))) + 0.0002f; },
+                 [&](float t) { return middle(t * end); }, (float)i, tone, weigh);
+        }
+        // elastic band
+        const vec3 axis = normalize(middle(0.06f) - middle(0.0f)), e1(1, 0, 0), e2 = cross(axis, e1), center = middle(0.03f);
+        sheet((int)pick(20, 12, 7), (int)pick(8, 6, 4), [&](float u, float v) {
+            const vec3 out = e1 * std::cos(TWO_PI * u) + e2 * std::sin(TWO_PI * u);
+            return center + out * (0.0125f + 0.0045f * std::cos(TWO_PI * v)) - axis * (0.0060f * std::sin(TWO_PI * v));
+        }, cloth(mix(st.bottomColor, st.shirt, 0.5f)), weigh);
+    }
+
+    // Bun: hair wound up in a spiral
+    template <class Weigh> void bun(const Weigh& weigh) {
+        const vec3 axis = normalize(tiePoint() - vec3(0.0f, 0.152f, 0.012f)), e1(1, 0, 0), e2 = cross(axis, e1), base = tiePoint() - axis * 0.004f;
+        const int count = (int)pick(5, 3, 1);
+        for (int i = 0; i < count; ++i) {
+            const float shift = count > 1 ? (float)i / count : 0.0f, spread = count > 1 ? 0.0060f : 0.0f;
+            lock((int)pick(8, 6, 5), (int)pick(44, 26, 14), [&](float t) {
+                    const float a = TWO_PI * 2.1f * t, r = lerpf(0.0270f, 0.0035f, t * t), twist = TWO_PI * (shift + 1.5f * t);
+                    return base + (e1 * std::cos(a) + e2 * std::sin(a)) * (r + spread * std::cos(twist)) + axis * (0.034f * t + 0.004f + spread * std::sin(twist));
+                 }, [&](float t) { return (count > 1 ? 0.0092f : 0.0150f) * std::sqrt(maxf(0.0f, 1.0f - std::pow(t, 9.0f))) + 0.0002f; },
+                 [&](float t) { return base + axis * (0.034f * t); }, (float)i, 0.55f + 0.08f * i, weigh);
         }
     }
 
@@ -901,12 +982,14 @@ private:
                  [&](const vec3& p) { return facePaint(p); }, faceWeights);
         }
         float s = pick(0.0088f, 0.0160f, 0.028f);
-        bool longHair = st.hair == PersonStyle::Long || st.hair == PersonStyle::Ponytail;
+        bool longHair = st.hair == PersonStyle::Long;
         auto h = [&](const vec3& p) { return st.cap ? maxf(hairShape(p), p.y - 0.175f) : hairShape(p); };
         const size_t hairVertex = o.mesh.vertices.size(), hairIndex = o.mesh.indices.size();
         part(Axis(-0.13f).to(0.13f, s), Axis(longHair ? -0.17f : 0.02f).to(0.28f, s * (longHair ? 1.3f : 1.0f)), Axis(-0.14f).to(0.20f, s), h,
              [&](const vec3&) { return hair; }, headWeights);
         strands(hairVertex, hairIndex);
+        if (st.hair == PersonStyle::Ponytail) ponytail(headWeights);
+        if (st.hair == PersonStyle::Bun) bun(headWeights);
         if (st.cap) capPart(headWeights, s);
         if (lod < 3) eyes();
         if (lod < 3) eyebrows();

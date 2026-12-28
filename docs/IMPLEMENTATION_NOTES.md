@@ -427,6 +427,11 @@ of their own (`CUTOUT`), because `discard` slows down everything that is drawn w
 **Skin** gets a warm, soft border between light and shadow (`skinGlow` in `phong.frag`), **clothes** creases and a
 pattern: stripes, checks, denim or knitwear.
 
+**Tied hair**: the strands of combed back hair run to the hair tie (`tiePoint`). The ponytail is a bundle of up to 22 tapered
+tubes along one Bezier curve, each with its own length and brightness; the bun is five tubes wound up in a spiral
+(`ponytail`, `bun`, `lock` in `PersonShape.cpp`). The normals are a mix of the tube and the whole bundle, so that the light
+treats the hair as one body and not as single ropes.
+
 **Level of detail:** four meshes per figure (about 58 000, 13 000, 3 400 and 1 500 triangles) for distances up to 4.5, 13,
 35 and 120 m; shadows use the last two. One draw call per person; the bones are computed once per frame.
 **Demo:** walk up to a visitor: they look at you, blink and may wave; press `E` and ask for a ride and the way to it; walk towards somebody and they step aside;
