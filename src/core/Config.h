@@ -29,8 +29,8 @@ struct Config {
     float interactDistance   = 3.5f;   // default interaction radius (m)
 
     // -------------------------------------------------------- lighting -------
-    float sunIntensity       = 2.8f;   // I_l of the directional sun light
-    float ambientIntensity   = 0.85f;  // I_a during the day
+    float sunIntensity       = 2.2f;   // I_l of the directional sun light
+    float ambientIntensity   = 0.72f;  // I_a during the day
     float moonIntensity      = 0.30f;  // directional light at night
     float nightAmbient       = 0.22f;  // I_a at night
     float sunAzimuth         = 215.0f; // compass direction of the sun (degrees)
@@ -43,6 +43,9 @@ struct Config {
     float exposure           = 1.0f;   // tone-mapping exposure
     float fogDensityDay      = 0.0040f;
     float fogDensityNight    = 0.0070f;
+    float bloom              = 1.4f;   // strength of the glow around lights (0 = off)
+    float ambientOcclusion   = 1.0f;   // darkening of corners and contact areas (0 = off)
+    float wind               = 1.0f;   // movement of trees and flags (0 = calm)
     float dayNightTransition = 2.5f;   // seconds for the day <-> night blend
 
     // --------------------------------------------------------- shadows -------

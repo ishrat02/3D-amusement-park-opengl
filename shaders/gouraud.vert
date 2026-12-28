@@ -8,6 +8,7 @@
 // =============================================================================
 
 #include "lighting.glsl"
+#include "motion.glsl"
 
 layout(location = 0) in vec3 aPosition;
 layout(location = 1) in vec3 aNormal;
@@ -25,15 +26,19 @@ uniform float uShadowNormalOffset;
 // Per-vertex lighting results (interpolated linearly across the triangle)
 out vec3 vAmbientLocal;   // ambient + point + spot light colour
 out vec3 vSunLight;       // directional light colour (shadow applied per pixel)
-out vec3 vEmissive;
+out vec4 vEmissive;       // rgb = emitted colour, a = strength
 out vec3 vWorldPos;
 out vec4 vLightSpacePos;
 out vec3 vSurfaceCoords;
 flat out int vSurfaceType;
 
 void main() {
-    vec4 worldPos = uModel * vec4(aPosition, 1.0);
-    vec3 N = normalize(uNormalMatrix * aNormal);
+    // wind and fountain drops move the vertex before it is transformed
+    vec3 position = aPosition, normal = aNormal;
+    animateObject(position, normal, aSurface, aMaterial.w * 0.01);
+    vec4 worldPos = uModel * vec4(position, 1.0);
+    worldPos.xyz += windOffset(worldPos.xyz, int(aSurface.w + 0.5));
+    vec3 N = normalize(uNormalMatrix * normal);
     vec3 albedo = srgbToLinear(aColor.rgb);
 
     // ---- the Phong illumination model, evaluated at the VERTEX ----
@@ -41,7 +46,7 @@ void main() {
 
     vAmbientLocal = light.ambient + light.local;
     vSunLight     = light.sun;
-    vEmissive     = albedo * aColor.a;
+    vEmissive     = vec4(albedo * aColor.a, aColor.a);
     vWorldPos     = worldPos.xyz;
     vSurfaceCoords = aSurface.xyz;
     vSurfaceType   = int(aSurface.w + 0.5);

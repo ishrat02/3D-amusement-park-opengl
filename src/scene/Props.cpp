@@ -10,6 +10,28 @@ void text(MeshBuilder& b, const char* str, const mat4& M, float px, float depth,
     b.addText(str, M * scale(px, px, depth), mat, 1.0f, true);
 }
 
+// The surface coordinates carry the distance from the pole, the height and the side.
+void flag(MeshBuilder& b, const mat4& M, float x0, float x1, float y0, float y1, const Material& mat, float offset) {
+    const int NX = 14, NY = 3;
+    Material cloth = withSurface(mat, SurfaceType::Flag);
+    for (int s = 0; s < 2; ++s) {
+        float side = s == 0 ? 1.0f : -1.0f;
+        vec3 n = normalMatrix(M) * vec3(0, 0, side);
+        unsigned int base = (unsigned int)b.vertices.size();
+        for (int j = 0; j <= NY; ++j)
+            for (int i = 0; i <= NX; ++i) {
+                float x = lerpf(x0, x1, (float)i / NX), y = lerpf(y0, y1, (float)j / NY);
+                b.addVertex(transformPoint(M, vec3(x, y, side * (offset + 0.004f))), n, cloth, vec3(x, y, side));
+            }
+        for (int j = 0; j < NY; ++j)
+            for (int i = 0; i < NX; ++i) {
+                unsigned int a = base + j * (NX + 1) + i, c = a + NX + 1;
+                b.addTriangle(a, a + 1, c + 1);
+                b.addTriangle(a, c + 1, c);
+            }
+    }
+}
+
 // ------------------------------------------------------------------ trees ----
 void tree(MeshBuilder& b, const vec3& pos, float s, Random& rng) {
     float trunkH = 2.4f * s;
@@ -19,7 +41,7 @@ void tree(MeshBuilder& b, const vec3& pos, float s, Random& rng) {
     b.addTube(pos + vec3(0, trunkH * 0.65f, 0), pos + vec3(0.7f * s, trunkH * 1.0f, 0.2f * s), 0.07f * s, bark, 6, false);
     b.addTube(pos + vec3(0, trunkH * 0.55f, 0), pos + vec3(-0.6f * s, trunkH * 0.95f, -0.3f * s), 0.07f * s, bark, 6, false);
 
-    vec3 baseGreen = mix(rgb(52, 120, 45), rgb(85, 145, 50), rng.next01());
+    vec3 baseGreen = mix(rgb(56, 102, 42), rgb(88, 124, 50), rng.next01());
     int blobs = 4 + (int)(rng.next01() * 3.0f);
     for (int i = 0; i < blobs; ++i) {
         float a = rng.range(0.0f, TWO_PI);
@@ -34,7 +56,7 @@ void tree(MeshBuilder& b, const vec3& pos, float s, Random& rng) {
 void conifer(MeshBuilder& b, const vec3& pos, float s, Random& rng) {
     Material bark = Materials::bark(rgb(85, 60, 40));
     b.addCylinder(translate(pos + vec3(0, 0.8f * s, 0)) * scale(0.3f * s, 1.6f * s, 0.3f * s), bark, 8, false);
-    vec3 green = mix(rgb(30, 85, 50), rgb(45, 105, 60), rng.next01());
+    vec3 green = mix(rgb(34, 74, 46), rgb(48, 90, 54), rng.next01());
     for (int i = 0; i < 3; ++i) {
         float w = (2.6f - i * 0.65f) * s;
         float h = (2.4f - i * 0.3f) * s;
@@ -58,7 +80,7 @@ void deadTree(MeshBuilder& b, const vec3& pos, float s, Random& rng) {
 }
 
 void bush(MeshBuilder& b, const vec3& pos, float s, Random& rng) {
-    vec3 green = mix(rgb(45, 110, 45), rgb(70, 130, 50), rng.next01());
+    vec3 green = mix(rgb(50, 94, 42), rgb(74, 112, 48), rng.next01());
     for (int i = 0; i < 3; ++i) {
         vec3 o(rng.range(-0.4f, 0.4f) * s, 0.35f * s, rng.range(-0.4f, 0.4f) * s);
         float d = rng.range(0.8f, 1.2f) * s;
@@ -200,12 +222,12 @@ void signBoard(MeshBuilder& b, const vec3& pos, float yaw, const char* str,
     Material post = metal(rgb(60, 60, 65));
     for (int side = -1; side <= 1; side += 2) {
         float x = side * (width * 0.5f - 0.15f);
-        b.addBox(M * translate(x, (boardHeight + boardH * 0.5f) * 0.5f, 0) * scale(0.14f, boardHeight + boardH * 0.5f, 0.14f), post);
+        b.addBox(M * translate(x, (boardHeight + boardH * 0.5f) * 0.5f, 0) * scale(0.12f, boardHeight + boardH * 0.5f, 0.12f), post);
     }
     b.addBox(M * translate(0, boardHeight, 0) * scale(width, boardH, 0.14f), painted(boardColor));
     b.addBox(M * translate(0, boardHeight, 0) * scale(width + 0.12f, boardH + 0.12f, 0.08f), painted(Materials::gold()));
-    text(b, str, M * translate(0, boardHeight, 0.09f), px, 0.06f, emissive(textColor, 1.2f));
-    text(b, str, M * rotateY(PI) * translate(0, boardHeight, 0.09f), px, 0.06f, emissive(textColor, 1.2f));
+    text(b, str, M * translate(0, boardHeight, 0.09f), px, 0.06f, emissive(textColor, 0.7f));
+    text(b, str, M * rotateY(PI) * translate(0, boardHeight, 0.09f), px, 0.06f, emissive(textColor, 0.7f));
 }
 
 void bulbString(MeshBuilder& b, const vec3& from, const vec3& to, int count, const vec3& color, float radius) {

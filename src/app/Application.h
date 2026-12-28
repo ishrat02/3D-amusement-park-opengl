@@ -14,6 +14,7 @@
 #include "app/GameContext.h"
 #include "core/Platform.h"
 #include "gfx/Lighting.h"
+#include "gfx/PostProcess.h"
 #include "gfx/Renderer.h"
 #include "park/Park.h"
 #include "raytracing/RayTracer.h"
@@ -46,6 +47,7 @@ private:
 
     Platform      m_platform;
     Renderer      m_renderer;
+    PostProcess   m_post;
     TextRenderer  m_text;
     HUD           m_hud;
     RayTracer     m_rayTracer;

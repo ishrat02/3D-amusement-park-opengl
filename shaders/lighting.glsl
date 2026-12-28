@@ -9,7 +9,7 @@
 //                      (pixel) using the interpolated normal and position.
 //
 //  For every light:
-//      I_ambient  = k_a * I_a                      (times the surface colour)
+//      I_ambient  = k_a * I_a(N)                   (times the surface colour)
 //      I_diffuse  = k_d * I_l * max(N . L, 0)      (times the surface colour)
 //      I_specular = k_s * I_l * max(R . V, 0)^n    with R = reflect(-L, N)
 //      I = I_ambient + sum over lights (I_diffuse + I_specular) * attenuation
@@ -90,8 +90,10 @@ LightingResult computeLighting(vec3 P, vec3 N, vec3 albedo, vec4 material) {
 
     LightingResult r;
 
-    // ---- ambient ----
-    r.ambient = ka * uAmbientLight * albedo;
+    // ---- ambient ----  (hemisphere: surfaces facing up see the bright bluish sky,
+    // surfaces facing down see the darker, warmer ground)
+    vec3 hemisphere = mix(vec3(0.62, 0.56, 0.46), vec3(1.08, 1.12, 1.18), 0.5 + 0.5 * N.y);
+    r.ambient = ka * uAmbientLight * hemisphere * albedo;
 
     // ---- directional (sun / moon) ----
     r.sun = phongDiffuseSpecular(N, normalize(uSunDirection), V, uSunColor, albedo, kd, ks, shininess);

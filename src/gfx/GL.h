@@ -92,6 +92,13 @@ typedef std::ptrdiff_t GLintptr;
 #define GL_FRAMEBUFFER_COMPLETE     0x8CD5
 #define GL_DEPTH_ATTACHMENT         0x8D00
 #define GL_FRAMEBUFFER              0x8D40
+#define GL_READ_FRAMEBUFFER         0x8CA8
+#define GL_DRAW_FRAMEBUFFER         0x8CA9
+#define GL_RENDERBUFFER             0x8D41
+#define GL_COLOR_ATTACHMENT0        0x8CE0
+#define GL_RGBA16F                  0x881A
+#define GL_RG                       0x8227
+#define GL_RG16F                    0x822F
 
 // ---- function list: X(returnType, name, (parameters)) ----
 #define GL_FUNCTION_LIST(X) \
@@ -154,6 +161,12 @@ typedef std::ptrdiff_t GLintptr;
     X(void, glBindFramebuffer, (GLenum target, GLuint framebuffer)) \
     X(void, glFramebufferTexture2D, (GLenum target, GLenum attachment, GLenum textarget, GLuint texture, GLint level)) \
     X(GLenum, glCheckFramebufferStatus, (GLenum target)) \
+    X(void, glBlitFramebuffer, (GLint srcX0, GLint srcY0, GLint srcX1, GLint srcY1, GLint dstX0, GLint dstY0, GLint dstX1, GLint dstY1, GLbitfield mask, GLenum filter)) \
+    X(void, glGenRenderbuffers, (GLsizei n, GLuint* renderbuffers)) \
+    X(void, glDeleteRenderbuffers, (GLsizei n, const GLuint* renderbuffers)) \
+    X(void, glBindRenderbuffer, (GLenum target, GLuint renderbuffer)) \
+    X(void, glRenderbufferStorageMultisample, (GLenum target, GLsizei samples, GLenum internalformat, GLsizei width, GLsizei height)) \
+    X(void, glFramebufferRenderbuffer, (GLenum target, GLenum attachment, GLenum renderbuffertarget, GLuint renderbuffer)) \
     X(void, glDrawBuffer, (GLenum buf)) \
     X(void, glReadBuffer, (GLenum src))
 

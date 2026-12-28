@@ -31,6 +31,9 @@ void signBoard(MeshBuilder& b, const vec3& pos, float yaw, const char* text,
 void bulbString(MeshBuilder& b, const vec3& from, const vec3& to, int count, const vec3& color, float radius = 0.07f);
 void gravestone(MeshBuilder& b, const vec3& pos, float yaw, Random& rng);
 // Simple 3D text helper: centred text at world transform, pixel size in metres
+// Cloth that waves in the wind (shaders/motion.glsl). M places the end of the pole at the
+// origin, the cloth extends along +X from x0 to x1 and is vertical; offset = shift along Z.
+void flag(MeshBuilder& b, const mat4& M, float x0, float x1, float y0, float y1, const Material& mat, float offset = 0.0f);
 void text(MeshBuilder& b, const char* str, const mat4& M, float pixelSize, float depth, const Material& mat);
 
 }

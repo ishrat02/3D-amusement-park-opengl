@@ -69,6 +69,8 @@ void Renderer::beginShadowPass(const mat4& lightSpace) {
     m_active = &m_shadow;
     m_shadow.use();
     m_shadow.setMat4("uLightSpace", lightSpace);
+    m_shadow.setFloat("uTime", time);
+    m_shadow.setFloat("uWind", cfg.wind);
     m_inShadowPass = true;
 }
 
@@ -80,7 +82,7 @@ void Renderer::endShadowPass(int w, int h) {
 }
 
 // --------------------------------------------------------------------- sky --
-void Renderer::drawSky(const mat4& view, const mat4& proj, const vec3& camPos, const FrameLighting& L, float time) {
+void Renderer::drawSky(const mat4& view, const mat4& proj, const vec3& camPos, const FrameLighting& L) {
     glDisable(GL_DEPTH_TEST);
     glDepthMask(GL_FALSE);
     m_sky.use();
@@ -153,6 +155,11 @@ void Renderer::uploadLighting(Shader& s, const FrameLighting& L, const vec3& cam
     s.setFloat("uShininessScale", cfg.shininessScale);
     s.setFloat("uSurfaceDetail", cfg.surfaceDetail);
     s.setFloat("uSurfaceBump", cfg.surfaceBump);
+    s.setFloat("uTime", time);
+    s.setFloat("uWind", cfg.wind);
+    s.setVec3("uSkyZenith", L.skyZenith);      // reflections in water and glass
+    s.setVec3("uSkyHorizon", L.skyHorizon);
+    s.setFloat("uNight", L.night);
     s.setVec3("uFogColor", L.fogColor);
     s.setFloat("uFogDensity", L.fogDensity);
     s.setFloat("uEmissiveScale", L.emissiveScale);

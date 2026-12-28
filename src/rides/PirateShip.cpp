@@ -184,8 +184,13 @@ void PirateShip::buildShip() {
     b.addBox(translate(0.12f, -L + 3.3f, 0) * scale(0.04f, 2.6f, 3.2f), fabric(rgb(235, 225, 200)));
     b.addBox(translate(0.15f, -L + 3.3f, 0) * scale(0.02f, 0.5f, 3.2f), fabric(rgb(170, 25, 30)));
     b.addCylinder(translate(0, -L + 5.2f, 0) * scale(0.9f, 0.4f, 0.9f), wood(rgb(110, 70, 40)), 12, true);
-    b.addBox(translate(0, -L + 6.2f, 0.45f) * scale(0.03f, 0.55f, 0.9f), fabric(rgb(20, 20, 22)));
-    b.addSphere(translate(0.03f, -L + 6.25f, 0.45f) * scale(0.06f, 0.22f, 0.22f), fabric(rgb(240, 240, 240)), 8, 6);
+    b.addTube(mastBase + vec3(0, 5.5f, 0), mastBase + vec3(0, 6.6f, 0), 0.03f, wood(rgb(90, 60, 35)), 6, true);
+    mat4 flagPole = translate(0, -L + 6.2f, 0) * rotateY(-PI * 0.5f);      // the cloth extends along +Z
+    Props::flag(b, flagPole, 0.0f, 1.0f, -0.30f, 0.30f, fabric(rgb(20, 20, 22)));
+    Material bone = fabric(rgb(240, 240, 240));                            // skull and crossed bones
+    Props::flag(b, flagPole, 0.38f, 0.62f, -0.02f, 0.18f, bone, 0.012f);
+    Props::flag(b, flagPole, 0.44f, 0.56f, -0.08f, -0.02f, bone, 0.012f);
+    Props::flag(b, flagPole, 0.28f, 0.72f, -0.19f, -0.13f, bone, 0.012f);
     float bowY = deckHeight(1.0f) - L;
     b.addTube(vec3(HULL_HALF_LENGTH - 0.3f, bowY - 0.1f, 0), vec3(HULL_HALF_LENGTH + 1.4f, bowY + 1.2f, 0), 0.08f, wood(rgb(90, 60, 35)), 8, true);
     b.addSphere(translate(HULL_HALF_LENGTH + 0.1f, bowY + 0.05f, 0) * scale(0.6f, 0.8f, 0.6f), goldTrim, 12, 8);

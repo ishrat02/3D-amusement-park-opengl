@@ -30,6 +30,8 @@ int buildTable(ConfigEntry* t) {
     ENTRY("SPECULAR_SCALE", specularScale)        ENTRY("SHININESS_SCALE", shininessScale)
     ENTRY("EXPOSURE", exposure)
     ENTRY("FOG_DENSITY_DAY", fogDensityDay)       ENTRY("FOG_DENSITY_NIGHT", fogDensityNight)
+    ENTRY("BLOOM", bloom)                         ENTRY("AMBIENT_OCCLUSION", ambientOcclusion)
+    ENTRY("WIND", wind)
     ENTRY("DAY_NIGHT_TRANSITION", dayNightTransition)
     ENTRY("SHADOW_MAP_SIZE", shadowMapSize)       ENTRY("SHADOW_BIAS", shadowBias)
     ENTRY("SHADOW_NORMAL_OFFSET", shadowNormalOffset)

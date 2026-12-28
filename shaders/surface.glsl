@@ -32,6 +32,10 @@
 #define SURF_ASPHALT  11
 #define SURF_GRANULAR 12
 #define SURF_STONE    13
+#define SURF_WATER    14
+#define SURF_GLASS    15
+#define SURF_FLAG     16   // moves in the wind, see motion.glsl
+#define SURF_DROPLET  17   // fountain drop, see motion.glsl
 
 uniform float uSurfaceDetail;   // 0 = plain colours, 1 = full pattern
 uniform float uSurfaceBump;     // scale of the bump height
@@ -69,6 +73,10 @@ const mat3 ROTATE = mat3( 0.00,  0.80,  0.60,
                          -0.80,  0.36, -0.48,
                          -0.60, -0.48,  0.64);
 
+// Joints are only a few pixels wide: their bump must fade out earlier than their
+// colour, otherwise the per-pixel normals turn them into dotted lines.
+float grooveDepth(float width, float px) { return 1.0 - smoothstep(0.12, 0.40, px / width); }
+
 // ---- running-bond tiles (paving, stone blocks) --------------------------------
 // Returns the joint mask (1 in the joint); id = random number of the tile.
 float tiles(vec2 uv, vec2 size, float jointWidth, float px, out float id) {
@@ -97,7 +105,7 @@ void surfaceDetail(int type, vec3 q, float px, out vec3 tint, out float height, 
     tint = vec3(1.0);
     height = 0.0;
     gloss = 1.0;
-    if (type == SURF_PLAIN || uSurfaceDetail <= 0.0) return;
+    if (type == SURF_PLAIN || type >= SURF_WATER || uSurfaceDetail <= 0.0) return;
 
     if (type == SURF_GRASS) {
         float patches = layer(q, vec3(0.22), px) * 0.6 + layer(q, vec3(1.3), px) * 0.4;
@@ -123,7 +131,7 @@ void surfaceDetail(int type, vec3 q, float px, out vec3 tint, out float height, 
         vec3 stoneTone = 1.0 + keep * id * vec3(0.10, 0.12, 0.15);     // every slab slightly different
         tint = stoneTone * (1.0 + 0.08 * dirt + 0.08 * grain);
         tint = mix(tint, vec3(0.50, 0.48, 0.44), joint);
-        height = 0.0005 * grain * (1.0 - joint) - 0.005 * joint;
+        height = 0.0005 * grain * (1.0 - joint) - 0.005 * joint * grooveDepth(0.014, px);
     } else if (type == SURF_STONE) {
         float id;
         float joint = tiles(q.xy, vec2(0.90, 0.45), 0.022, px, id);
@@ -132,7 +140,7 @@ void surfaceDetail(int type, vec3 q, float px, out vec3 tint, out float height, 
         float grain = layer(q, vec3(50.0), px);
         tint = (1.0 + keep * id * vec3(0.10, 0.12, 0.14)) * (1.0 + 0.10 * rough + 0.08 * grain);
         tint = mix(tint, vec3(0.55), joint);
-        height = (0.004 * rough + 0.0006 * grain) * (1.0 - joint) - 0.010 * joint;
+        height = (0.004 * rough + 0.0006 * grain) * (1.0 - joint) - 0.010 * joint * grooveDepth(0.022, px);
     } else if (type == SURF_WOOD) {
         float tone;
         woodGrain(q, px, tone, height);
@@ -153,7 +161,7 @@ void surfaceDetail(int type, vec3 q, float px, out vec3 tint, out float height, 
         woodGrain(vec3(q.x, q.y, id * 13.0), px, tone, height);
         tint = (1.0 + tone * vec3(0.9, 1.05, 1.2)) * (1.0 + 0.14 * id * resolved(WIDTH, px));
         tint = mix(tint, vec3(0.22), gap);
-        height = height * (1.0 - gap) - 0.004 * gap;
+        height = height * (1.0 - gap) - 0.004 * gap * grooveDepth(0.008, px);
     } else if (type == SURF_BARK) {
         float ridges = layer(q, vec3(2.5, 17.0, 17.0), px);
         float cracks = layer(q, vec3(9.0, 48.0, 48.0), px);
@@ -197,6 +205,21 @@ void surfaceDetail(int type, vec3 q, float px, out vec3 tint, out float height, 
     tint = mix(vec3(1.0), max(tint, vec3(0.0)), uSurfaceDetail);
     gloss = mix(1.0, max(gloss, 0.0), uSurfaceDetail);
     height *= uSurfaceBump;
+}
+
+// Moving water surface: the height field is a sum of noise layers that drift in
+// different directions; its gradient gives the normal of the ripples.
+float rippleHeight(vec2 p, float time) {
+    return 0.55 * valueNoise(vec3(p * 2.6 + vec2(0.35, 0.22) * time, time * 0.55))
+         + 0.30 * valueNoise(vec3(p.yx * 5.3 - vec2(0.31, 0.52) * time, time * 0.9))
+         + 0.15 * valueNoise(vec3(p * 11.0 + vec2(-0.8, 0.6) * time, time * 1.4));
+}
+vec3 waterNormal(vec3 N, vec2 p, float time, float px) {
+    const float E = 0.03;
+    float h = rippleHeight(p, time);
+    vec2 slope = vec2(rippleHeight(p + vec2(E, 0.0), time) - h, rippleHeight(p + vec2(0.0, E), time) - h) / E;
+    slope *= 0.085 * mix(0.25, 1.0, resolved(0.20, px));
+    return normalize(N - vec3(slope.x, 0.0, slope.y));
 }
 
 // Size of one pixel on the surface (metres).

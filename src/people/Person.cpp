@@ -44,7 +44,7 @@ void loft(MeshBuilder& b, const Ring* ring, int count, int seg, const Material& 
 }
 
 Material skinMaterial(const vec3& c) { return Material(c, 0.38f, 0.85f, 0.12f, 18.0f); }
-Material hairMaterial(const vec3& c) { return Material(c, 0.35f, 0.80f, 0.20f, 24.0f); }
+Material hairMaterial(const vec3& c) { return Material(c, 0.35f, 0.80f, 0.05f, 10.0f); }
 } // namespace
 
 // ------------------------------------------------------------------- poses --

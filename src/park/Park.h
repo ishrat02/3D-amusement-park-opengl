@@ -65,6 +65,7 @@ private:
     void buildFence();
     void buildEntrance();
     void buildPlaza();
+    void buildFountainWater(const vec3& center);
     void buildPopcornShop();
     void buildShadingDemo();
     void buildStreetLights();
@@ -97,6 +98,9 @@ private:
 
     Door m_gateLeft, m_gateRight;
     Crowd m_crowd;
+
+    Mesh  m_fountainMesh;     // water drops, animated in the vertex shader
+    vec3  m_fountainPos;
 
     // shading demo (low-poly spheres lit by an orbiting light)
     Mesh  m_demoLightMesh;

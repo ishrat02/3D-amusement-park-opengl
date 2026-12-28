@@ -35,8 +35,8 @@ void DayNightCycle::apply(FrameLighting& L) const {
     L.ambient = mix(dayAmbient, nightAmbient, n);
 
     // --- sky, fog and glow ---
-    L.skyZenith  = mix(vec3(0.10f, 0.30f, 0.75f), vec3(0.004f, 0.007f, 0.022f), n);
-    L.skyHorizon = mix(vec3(0.62f, 0.75f, 0.90f), vec3(0.030f, 0.040f, 0.085f), n);
+    L.skyZenith  = mix(vec3(0.08f, 0.24f, 0.62f), vec3(0.004f, 0.007f, 0.022f), n);
+    L.skyHorizon = mix(vec3(0.52f, 0.66f, 0.84f), vec3(0.030f, 0.040f, 0.085f), n);
     L.fogColor   = L.skyHorizon;
     L.fogDensity = lerpf(cfg.fogDensityDay, cfg.fogDensityNight, n);
     L.emissiveScale = lerpf(0.55f, 2.4f, n);

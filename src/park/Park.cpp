@@ -99,7 +99,10 @@ void Park::draw(Renderer& r) const {
     r.draw(m_demoLightMesh, translate(demoLightPosition(m_demoAngle)));
     // Ground last: pixels already covered by objects are skipped by the depth test.
     // Leaving it out of the shadow map saves filling the whole map every frame.
-    if (!r.isShadowPass()) m_flat.draw(r);
+    if (!r.isShadowPass()) {
+        if (r.isVisible(m_fountainPos + vec3(-5, 0, -5), m_fountainPos + vec3(5, 6, 5))) r.draw(m_fountainMesh, mat4());
+        m_flat.draw(r);
+    }
 }
 
 void Park::collectLights(std::vector<PointLight>& points, std::vector<SpotLight>& spots, float night) const {

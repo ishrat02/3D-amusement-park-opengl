@@ -30,11 +30,15 @@ float shadowFactor(vec4 lightSpacePos) {
 }
 
 // Exponential-squared distance fog:  f = 1 - exp(-(d * density)^2)
-vec3 applyFog(vec3 color, vec3 worldPos, vec3 viewPos) {
+float fogAmount(vec3 worldPos, vec3 viewPos) {
     float d = length(worldPos - viewPos);
-    float f = 1.0 - exp(-(d * uFogDensity) * (d * uFogDensity));
-    return mix(color, uFogColor, clamp(f, 0.0, 1.0));
+    return clamp(1.0 - exp(-(d * uFogDensity) * (d * uFogDensity)), 0.0, 1.0);
 }
+
+// Alpha channel of the scene = self-illumination of the surface (0 for everything
+// that only reflects light). Bloom uses it to find the light sources.
+const float GLOW_RANGE = 8.0;
+float glowMask(float emission, float fog) { return clamp(emission / GLOW_RANGE, 0.0, 1.0) * (1.0 - fog); }
 
 // ACES filmic tone-mapping curve + gamma correction (linear -> sRGB)
 vec3 toneMap(vec3 c) {

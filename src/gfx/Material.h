@@ -21,7 +21,7 @@
 // Numbers must match the SURF_* constants in shaders/surface.glsl.
 enum class SurfaceType {
     Plain = 0, Grass, Concrete, Paving, Wood, Planks, Bark, Metal, Paint, Foliage, Fabric,
-    Asphalt, Granular, Stone
+    Asphalt, Granular, Stone, Water, Glass, Flag, Droplet
 };
 
 struct Material {
@@ -45,8 +45,8 @@ inline Material concrete(const vec3& c) { return Material(c, 0.40f, 0.85f, 0.05f
 inline Material grass(const vec3& c)    { return Material(c, 0.42f, 0.90f, 0.03f, cfg.grassShininess, 0.0f, SurfaceType::Grass); }
 inline Material foliage(const vec3& c)  { return Material(c, 0.42f, 0.90f, 0.08f, 8.0f, 0.0f, SurfaceType::Foliage); }
 inline Material fabric(const vec3& c)   { return Material(c, 0.38f, 0.90f, 0.04f, 6.0f, 0.0f, SurfaceType::Fabric); }
-inline Material glass(const vec3& c)    { return Material(c, 0.20f, 0.30f, 1.40f, cfg.glassShininess); }
-inline Material water(const vec3& c)    { return Material(c, 0.30f, 0.50f, 1.20f, 140.0f); }
+inline Material glass(const vec3& c)    { return Material(c, 0.20f, 0.30f, 1.40f, cfg.glassShininess, 0.0f, SurfaceType::Glass); }
+inline Material water(const vec3& c)    { return Material(c, 0.30f, 0.50f, 1.20f, 140.0f, 0.0f, SurfaceType::Water); }
 inline Material emissive(const vec3& c, float strength = 1.0f) { return Material(c, 0.40f, 0.60f, 0.30f, 32.0f, strength); }
 
 // Variants that share the lighting parameters of a base material but have another pattern

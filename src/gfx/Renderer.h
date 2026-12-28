@@ -25,13 +25,14 @@ public:
     bool recreateShadowMap();
 
     ShadingMode shadingMode = ShadingMode::Phong;
+    float time = 0.0f;          // seconds; drives clouds, wind and water
     const char* shadingModeName() const { return shadingMode == ShadingMode::Phong ? "PHONG" : "GOURAUD"; }
 
     // ---- pass control ----
     void beginShadowPass(const mat4& lightSpace);
     void endShadowPass(int screenWidth, int screenHeight);
     void drawSky(const mat4& view, const mat4& projection, const vec3& cameraPos,
-                 const FrameLighting& lighting, float time);
+                 const FrameLighting& lighting);
     void beginScenePass(const mat4& view, const mat4& projection, const vec3& cameraPos,
                         const FrameLighting& lighting);
     void endScenePass();

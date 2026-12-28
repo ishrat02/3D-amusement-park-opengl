@@ -461,6 +461,50 @@ frame). Change `SUN_AZIMUTH`/`SUN_ELEVATION` and press F5 to move the shadows.
 **Demo:** `N`. The street lights, ride bulbs, entrance spotlights, fountain light and popcorn shop
 light switch on, and the stars appear.
 
+### 12.1 Glow around lights (bloom)
+**Theory.** Very bright light scatters in the eye and in a lens, so a lamp is seen with a halo. A monitor
+cannot show the brightness of a lamp, but it can show the halo.
+
+**Which pixels glow.** The scene shaders write the self-illumination of the surface into the alpha channel
+(`common_frag.glsl::glowMask`). A plain brightness threshold would also make sunlit paving glow.
+```
+glow_0     = colour_linear · alpha · 8                      (first pass, half size)
+glow_i+1   = downsample(glow_i)                             (1/4, 1/8 ... 1/64)
+glow_i−1  += tent3x3(glow_i)                                (from the smallest level back to the largest)
+image      = 1 − (1 − scene)(1 − (1 − exp(−k · glow_0)))    (screen blending)
+```
+Blurring small images is cheap: a 3×3 filter at 1/64 size covers almost 200 screen pixels. The sum of all
+levels has a bright core and a long soft tail. `k` follows `BLOOM` and is four times smaller by day.
+
+**Implementation.** `src/gfx/PostProcess.*`: a multisampled framebuffer for the scene, `glBlitFramebuffer` to resolve
+it, six `GL_RGBA16F` levels; `shaders/bloom_down.frag`, `bloom_up.frag`, `post_composite.frag`. The HUD is
+drawn afterwards and does not glow. With `BLOOM = 0` and `AMBIENT_OCCLUSION = 0`, or if the GPU
+refuses the framebuffers, the scene is drawn directly to the window.
+
+**Demo:** press `N`, look at the entrance sign; set `BLOOM = 0` and press F5 to compare.
+
+### 12.2 Ambient light and ambient occlusion
+**Hemisphere ambient** (`lighting.glsl`): I_a depends on the normal. Surfaces facing up receive the bright
+bluish sky light, surfaces facing down the darker, warmer light from the ground:
+`I_a(N) = I_a · mix(ground, sky, 0.5 + 0.5 N.y)`.
+
+**Ambient occlusion** (`ssao.frag`): ambient light hardly reaches corners. Position P and normal N of a pixel are
+reconstructed from the depth buffer; 11 samples in a disc of 0.9 m give
+```
+occlusion  = 4.2 · average( (1 − |v|²/r²)² · max(v·N − bias, 0) / (|v| + e) )      v = sample − P
+visibility = 1 − occlusion
+```
+It runs at half resolution and is smoothed by a blur that stops at depth edges (`ssao_blur.frag`).
+Directly lit and self-luminous pixels are darkened less, because only ambient light is blocked.
+
+### 12.3 Water, glass, wind and fountain
+* **Ripples** (`surface.glsl::waterNormal`): three noise layers drift in different directions; the slope of their sum tilts the normal.
+* **Reflection** (`phong.frag`): Fresnel after Schlick, `F = F0 + (1 − F0)(1 − N·V)⁵`, mixes the lit colour with the sky colour in the mirror direction. Only the sky is reflected, not other objects. Gouraud shading has no normal per pixel, so its water stays plain, which shows the difference between the modes.
+* **Wind** (`motion.glsl`): the vertex shader moves foliage with slow sway + fast flutter, and flags with a travelling wave whose amplitude grows with the distance from the pole. The shadow pass uses the same functions, so the shadows move too.
+* **Fountain** (`Park::buildFountainWater`): every drop is a tiny octahedron. The vertex shader evaluates `p = p0 + v0 t + ½ g t²` with `t = fract(time / T + phase) · T`, so thousands of drops need one draw call and no CPU work.
+
+**Demo:** look along the fountain basin at a flat and at a steep angle; `WIND = 0` or `2` + F5; key `1` / `2` at the water.
+
 ---
 
 ## 13. Collision, platforms and performance
@@ -527,6 +571,9 @@ the player position. Examples for a live demonstration:
 | `COASTER_LIFT_SPEED = 8` | faster lift hill |
 | `SUN_INTENSITY = 1.0`, `AMBIENT_INTENSITY = 0.3` | darker, more contrast |
 | `SURFACE_DETAIL = 0` | plain colours without patterns (also a little faster) |
+| `BLOOM = 0` / `BLOOM = 3` | no glow (faster) / very strong glow around lights |
+| `AMBIENT_OCCLUSION = 0` | corners as bright as open areas (faster) |
+| `WIND = 0` / `WIND = 2` | calm / strong wind in trees and flags |
 | `SURFACE_BUMP = 2` | stronger bumps (Phong shading) |
 | `SHININESS_SCALE = 0.2` / `SPECULAR_SCALE = 3` | broad / strong highlights |
 | `CAMERA_SPEED = 12` | faster walking |

@@ -16,7 +16,7 @@ uniform vec3 uViewPos;
 
 in vec3 vAmbientLocal;
 in vec3 vSunLight;
-in vec3 vEmissive;
+in vec4 vEmissive;
 in vec3 vWorldPos;
 in vec4 vLightSpacePos;
 in vec3 vSurfaceCoords;
@@ -30,8 +30,9 @@ void main() {
     vec3 tint; float height, gloss;
     surfaceDetail(vSurfaceType, vSurfaceCoords, pixelFootprint(vSurfaceCoords), tint, height, gloss);
     color *= tint;
-    color += vEmissive * uEmissiveScale;
+    color += vEmissive.rgb * uEmissiveScale;
     color += uHighlight;
-    color = applyFog(color, vWorldPos, uViewPos);
-    FragColor = vec4(toneMap(color), 1.0);
+    float fog = fogAmount(vWorldPos, uViewPos);
+    color = mix(color, uFogColor, fog);
+    FragColor = vec4(toneMap(color), glowMask(vEmissive.a * uEmissiveScale, fog));
 }

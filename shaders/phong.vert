@@ -6,6 +6,8 @@
 //  interpolated per pixel and the lighting is evaluated (see phong.frag).
 // =============================================================================
 
+#include "motion.glsl"
+
 layout(location = 0) in vec3 aPosition;
 layout(location = 1) in vec3 aNormal;
 layout(location = 2) in vec4 aColor;      // rgb = albedo, a = emissive
@@ -28,9 +30,13 @@ out vec3 vSurfaceCoords;
 flat out int vSurfaceType;
 
 void main() {
-    vec4 worldPos = uModel * vec4(aPosition, 1.0);
+    // wind and fountain drops move the vertex before it is transformed
+    vec3 position = aPosition, normal = aNormal;
+    animateObject(position, normal, aSurface, aMaterial.w * 0.01);
+    vec4 worldPos = uModel * vec4(position, 1.0);
+    worldPos.xyz += windOffset(worldPos.xyz, int(aSurface.w + 0.5));
     vWorldPos = worldPos.xyz;
-    vNormal   = normalize(uNormalMatrix * aNormal);
+    vNormal   = normalize(uNormalMatrix * normal);
     vColor    = aColor;
     vMaterial = aMaterial;
     vSurfaceCoords = aSurface.xyz;

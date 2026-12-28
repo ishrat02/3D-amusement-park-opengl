@@ -25,6 +25,7 @@ bool Application::init() {
         std::printf("[app] renderer initialisation failed - are the shader files next to the program?\n");
         return false;
     }
+    m_post.loadShaders();                 // optional: the program also runs without it
     if (!m_text.init()) return false;
 
     m_ctx.boardRide = [this](Ride* ride, int seat) { boardRide(ride, seat); };
@@ -55,6 +56,7 @@ void Application::reloadAll() {
     float yaw = m_yaw, pitch = m_pitch;
     loadConfig(resolveAssetPath("config.ini"));
     m_renderer.reloadShaders();
+    m_post.loadShaders();
     m_renderer.recreateShadowMap();
     createPark();
     m_feet = feet; m_yaw = yaw; m_pitch = pitch;   // stay where we were
@@ -326,6 +328,8 @@ void Application::render() {
         m_lighting.totalPointLights = (int)m_allPointLights.size();
         m_lighting.lightSpace = ShadowMap::computeLightSpace(m_lighting.sunDirection, vec3(0.0f, 0.0f, -5.0f), cfg.shadowArea);
 
+        m_renderer.time = m_time;
+
         // ---- pass 1: shadow map (depth from the sun) ----
         m_renderer.beginShadowPass(m_lighting.lightSpace);
         m_park->draw(m_renderer);
@@ -333,20 +337,24 @@ void Application::render() {
 
         // ---- pass 2: sky + lit scene from the camera ----
         m_renderer.resetStats();
-        glClearColor(0, 0, 0, 1);
+        m_post.begin(w, h);                        // off-screen when post-processing is enabled
+        glClearColor(0, 0, 0, 0);
         glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
         mat4 view = m_camera.viewMatrix();          // V
         mat4 projection = m_camera.projectionMatrix(); // P
-        m_renderer.drawSky(view, projection, m_camera.position, m_lighting, m_time);
+        m_renderer.drawSky(view, projection, m_camera.position, m_lighting);
         m_renderer.beginScenePass(view, projection, m_camera.position, m_lighting);
         m_park->draw(m_renderer);
         m_renderer.endScenePass();
+
+        // ---- pass 3: ambient occlusion and glow (post-processing) ----
+        m_post.end(m_renderer.emptyVAO(), projection, m_camera.nearPlane, m_camera.farPlane, night);
         m_lastDrawCalls = m_renderer.drawCalls;
         m_lastCulled = m_renderer.culledObjects;
         m_lastTriangles = m_renderer.trianglesDrawn;
     }
 
-    // ---- pass 3: HUD ----
+    // ---- pass 4: HUD ----
     HudInfo info;
     fillHud(info);
     m_text.begin(w, h);

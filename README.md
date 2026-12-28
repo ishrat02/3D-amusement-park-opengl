@@ -40,6 +40,9 @@ and Phong shading, day and night, and a separate ray-tracing demo.
 * **Ray tracing (optional)**: real-time Whitted-style ray tracer in a fragment shader (key `R`)
 * **Visitors**: articulated people who walk the paths, step aside for each other and for you, sit on benches and ride the rides
 * **Procedural surface detail**: wood grain, planks, paving, stone blocks, bark, grass, foliage, asphalt and more, computed in the shader with bump mapping (no image textures)
+* **Glow (bloom)**: lamps, bulbs and lit signs have a soft halo at night (multi-pass post-processing, `BLOOM` in `config.ini`)
+* **Ambient occlusion**: corners and contact areas are darker (screen-space, `AMBIENT_OCCLUSION`)
+* **Water, wind and sky light**: rippling water and glass that reflect the sky (Phong mode), a fountain with thousands of drops, swaying trees and waving flags (`WIND`), all animated in the shaders
 * Also: shadow mapping with PCF, day/night cycle, fog, tone mapping, a free-fly camera, ride cameras, a debug/demo panel, frustum culling, static batching, and a hot-reloadable config file
 
 ## 3. Controls
@@ -121,6 +124,7 @@ src/
   gfx/Material.h              Phong material parameters (ka, kd, ks, shininess, emissive)
   gfx/Lighting.*              light types, day/night cycle, per-frame light selection
   gfx/ShadowMap.*             depth texture + light-space matrix
+  gfx/PostProcess.*           ambient occlusion + glow: off-screen framebuffers, blur passes, final image
   gfx/Renderer.*              shadow pass, sky pass, scene pass (Gouraud OR Phong program)
   gfx/Font5x7.*               pixel font (HUD and 3D letters)
   scene/Camera.h              view & projection matrices
@@ -143,9 +147,12 @@ shaders/
   gouraud.vert / gouraud.frag Gouraud shading
   phong.vert / phong.frag     Phong shading
   surface.glsl                procedural surface patterns + bump mapping
-  common_frag.glsl            shadow lookup (PCF), fog, tone mapping
+  common_frag.glsl            shadow lookup (PCF), fog, tone mapping, glow mask
   shadow.vert / shadow.frag   depth pass
   sky.vert / sky.frag         procedural sky
+  motion.glsl                 vertex animation: wind in trees and flags, fountain drops
+  sky_common.glsl             sky colour and clouds (background and reflections)
+  fullscreen.vert, ssao / ssao_blur / bloom_down / bloom_up / post_composite.frag   post-processing
   ui.vert / ui.frag           HUD
   raytrace.vert / raytrace.frag  ray tracer
 docs/ IMPLEMENTATION_NOTES.md, REQUIREMENTS.md
@@ -157,7 +164,8 @@ config.ini                    runtime parameters (F5 to reload)
 2. **Shadow pass**: the scene depth from the sun → `ShadowMap`.
 3. **Sky pass**: a full-screen procedural sky.
 4. **Scene pass**: the scene with the Gouraud *or* Phong program.
-5. **HUD pass**: orthographic 2D text and panels.
+5. **Post-processing**: ambient occlusion from the depth buffer, glow from the self-illuminated pixels (skipped with `AMBIENT_OCCLUSION = 0` and `BLOOM = 0`).
+6. **HUD pass**: orthographic 2D text and panels.
 
 ## 7. Lighting implementation
 
@@ -255,7 +263,7 @@ See section 7 (lighting), section 11 (animation) and the formula sheet in `docs/
 All parameters live in **`src/core/Config.h`** (defaults) and **`config.ini`** (overrides). Edit
 `config.ini` while the program runs and press **F5**: values such as `FERRIS_WHEEL_SPEED`,
 `PIRATE_MAX_AMPLITUDE`, `SWING_MAX_RPM`, `COASTER_LIFT_SPEED`, `SUN_INTENSITY`, `SHININESS_SCALE`,
-`SPECULAR_SCALE`, `SURFACE_DETAIL`, `SURFACE_BUMP`, `CAMERA_SPEED`, `FOV`, `VISITORS`, `RIDER_FILL`, `FERRIS_WHEEL_RADIUS` and `FERRIS_WHEEL_CABINS` take effect
+`SPECULAR_SCALE`, `SURFACE_DETAIL`, `SURFACE_BUMP`, `BLOOM`, `AMBIENT_OCCLUSION`, `WIND`, `CAMERA_SPEED`, `FOV`, `VISITORS`, `RIDER_FILL`, `FERRIS_WHEEL_RADIUS` and `FERRIS_WHEEL_CABINS` take effect
 immediately (the park is rebuilt; your position is kept).
 
 ## Assets

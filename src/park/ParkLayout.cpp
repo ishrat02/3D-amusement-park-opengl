@@ -59,14 +59,14 @@ void Park::buildGround() {
     // Finely tessellated grass (2 m grid) so that per-vertex (Gouraud) lighting
     // of street lights still has enough vertices to work with.
     size_t start = b.vertices.size();
-    b.addPlaneGrid(translate(0.0f, 0.0f, 0.0f) * scale(200.0f, 1.0f, 230.0f), grass(rgb(96, 150, 62)), 100, 115);
+    b.addPlaneGrid(translate(0.0f, 0.0f, 0.0f) * scale(200.0f, 1.0f, 230.0f), grass(rgb(88, 122, 58)), 100, 115);
     for (size_t i = start; i < b.vertices.size(); ++i) {
         Vertex& v = b.vertices[i];
         float f = grassVariation(v.position.x, v.position.z);
         v.color.x *= f; v.color.y *= f; v.color.z *= f;
     }
     // huge distant ground (slightly lower to avoid z-fighting)
-    b.addPlaneGrid(translate(0.0f, -0.05f, 0.0f) * scale(1600.0f, 1.0f, 1600.0f), grass(rgb(88, 140, 60)), 4, 4);
+    b.addPlaneGrid(translate(0.0f, -0.05f, 0.0f) * scale(1600.0f, 1.0f, 1600.0f), grass(rgb(84, 117, 56)), 4, 4);
 }
 
 // ------------------------------------------------------------------- paths --
@@ -76,7 +76,7 @@ void Park::addPath(float minX, float minZ, float maxX, float maxZ) {
     vec3 c((minX + maxX) * 0.5f, y, (minZ + maxZ) * 0.5f);
     float sx = maxX - minX, sz = maxZ - minZ;
     MeshBuilder& b = m_flat.at(c);
-    b.addPlaneGrid(translate(c) * scale(sx, 1.0f, sz), paving(rgb(200, 190, 172)), (int)(sx / 2.0f) + 1, (int)(sz / 2.0f) + 1);
+    b.addPlaneGrid(translate(c) * scale(sx, 1.0f, sz), paving(rgb(176, 166, 150)), (int)(sx / 2.0f) + 1, (int)(sz / 2.0f) + 1);
     reserve(minX, minZ, maxX, maxZ);
     PathArea p = {{minX, minZ, maxX, maxZ}, y};
     m_paths.push_back(p);
@@ -158,7 +158,7 @@ void Park::buildEntrance() {
         b.addCone(translate(x, 12.4f, z) * rotateY(PI * 0.25f) * scale(2.6f, 2.2f, 2.6f), red, 4);
         b.addSphere(translate(x, 13.7f, z) * scale(0.5f), gold, 10, 8);
         b.addTube(vec3(x, 13.9f, z), vec3(x, 16.0f, z), 0.04f, metal(steel()), 6, false);
-        b.addBox(translate(x + side * 0.6f, 15.6f, z) * scale(1.1f, 0.65f, 0.03f), fabric(side < 0 ? rgb(240, 200, 40) : rgb(40, 140, 220)));
+        Props::flag(b, translate(x, 15.55f, z), 0.0f, 1.5f, -0.42f, 0.42f, fabric(side < 0 ? rgb(240, 200, 40) : rgb(40, 140, 220)));
         m_collision.addBoxCentered(vec3(x, 0, z), 2.4f, 2.4f, 12.0f);
     }
     // arch beam with the park name in extruded 3D letters (both sides)
@@ -166,8 +166,8 @@ void Park::buildEntrance() {
     b.addBox(translate(0, 10.6f, z) * scale(15.4f, 0.2f, 1.4f), gold);
     b.addBox(translate(0, 8.2f, z) * scale(15.4f, 0.2f, 1.4f), gold);
     Material letters = emissive(rgb(255, 230, 120), 1.6f);
-    Props::text(b, "AMUSEMENT PARK", translate(0, 9.4f, z + 0.65f), 0.155f, 0.14f, letters);
-    Props::text(b, "AMUSEMENT PARK", translate(0, 9.4f, z - 0.65f) * rotateY(PI), 0.155f, 0.14f, letters);
+    Props::text(b, "AMUSEMENT PARK", translate(0, 9.4f, z + 0.65f), 0.127f, 0.14f, letters);
+    Props::text(b, "AMUSEMENT PARK", translate(0, 9.4f, z - 0.65f) * rotateY(PI), 0.127f, 0.14f, letters);
     // crest on top of the arch
     b.addHemisphere(translate(0, 10.7f, z) * scale(4.0f, 3.0f, 1.0f), red, 20, 6);
     b.addSphere(translate(0, 12.3f, z) * scale(0.7f), gold, 12, 8);
@@ -246,7 +246,9 @@ void Park::buildPlaza() {
     b.addDisc(translate(c + vec3(0, 2.86f, 0)) * scale(3.3f, 1.0f, 3.3f), water, 24);
     b.addCylinder(translate(c + vec3(0, 3.4f, 0)) * scale(0.5f, 1.2f, 0.5f), stone, 12, true);
     b.addCone(translate(c + vec3(0, 4.1f, 0)) * rotateX(PI) * scale(1.6f, 0.5f, 1.6f), stone, 20);
-    b.addSphere(translate(c + vec3(0, 4.6f, 0)) * scale(0.7f), water, 16, 10);
+    b.addDisc(translate(c + vec3(0, 4.36f, 0)) * scale(1.45f, 1.0f, 1.45f), water, 20);
+    b.addCylinder(translate(c + vec3(0, 4.42f, 0)) * scale(0.16f, 0.2f, 0.16f), metal(rgb(190, 160, 90)), 10, true);
+    buildFountainWater(c);
     m_collision.addCircle(c, 4.8f, 1.0f);
     m_nightLights.push_back(PointLight(c + vec3(0, 1.4f, 0), vec3(0.3f, 0.6f, 1.0f), 5.0f, 10.0f));
 
@@ -270,16 +272,65 @@ void Park::buildPlaza() {
     vec3 sp = c + vec3(-7.5f, 0.0f, 9.0f);
     b.addTube(sp, sp + vec3(0, 3.9f, 0), 0.08f, metal(rgb(60, 60, 65)), 8, true);
     b.addSphere(translate(sp + vec3(0, 3.95f, 0)) * scale(0.22f), metal(Materials::gold()), 8, 6);
-    const char* signs[5] = {"<- PIRATE SHIP", "<- CHAIR SWING", "^ FERRIS WHEEL", "^ PARK TRAIN", "COASTER ->"};
+    // Boards enclose the post and can be read from both sides. Seen from behind, left
+    // and right are swapped and "ahead" (^) becomes "behind you" (v).
+    const char* front[5] = {"<- PIRATE SHIP", "<- CHAIR SWING", "^ FERRIS WHEEL", "^ PARK TRAIN", "COASTER ->"};
+    const char* back[5]  = {"PIRATE SHIP ->", "CHAIR SWING ->", "v FERRIS WHEEL", "v PARK TRAIN", "<- COASTER"};
+    const Material letters = emissive(rgb(255, 255, 240), 0.3f);
     const vec3 colors[5] = {rgb(110, 60, 30), rgb(200, 140, 20), rgb(180, 30, 40), rgb(40, 90, 60), rgb(0, 120, 140)};
     for (int i = 0; i < 5; ++i) {
         float y = 3.55f - i * 0.48f;
-        float w = MeshBuilder::textWidthUnits(signs[i]) * 0.032f + 0.3f;
-        b.addBox(translate(sp + vec3(0, y, 0.12f)) * scale(w, 0.38f, 0.06f), painted(colors[i]));
-        Props::text(b, signs[i], translate(sp + vec3(0, y, 0.17f)), 0.032f, 0.03f, emissive(rgb(255, 255, 240), 0.8f));
-        Props::text(b, signs[i], translate(sp + vec3(0, y, 0.07f)) * rotateY(PI), 0.032f, 0.03f, emissive(rgb(255, 255, 240), 0.8f));
+        float w = MeshBuilder::textWidthUnits(front[i]) * 0.032f + 0.3f;
+        b.addBox(translate(sp + vec3(0, y, 0)) * scale(w, 0.38f, 0.20f), painted(colors[i]));
+        Props::text(b, front[i], translate(sp + vec3(0, y, 0.11f)), 0.032f, 0.03f, letters);
+        Props::text(b, back[i], translate(sp + vec3(0, y, -0.11f)) * rotateY(PI), 0.032f, 0.03f, letters);
     }
     m_collision.addCircle(sp, 0.3f);
+}
+
+// Water drops: tiny octahedra whose flight is computed in shaders/motion.glsl from
+// the start point (position), the initial velocity (surface coordinates) and the
+// flight time (stored as shininess = 100 s). Every drop flies again and again.
+void Park::buildFountainWater(const vec3& c) {
+    MeshBuilder b;
+    Random rng(7);
+    auto drop = [&](const vec3& start, const vec3& velocity, float flightTime) {
+        const vec3 corners[6] = {vec3(1, 0, 0), vec3(-1, 0, 0), vec3(0, 1, 0), vec3(0, -1, 0), vec3(0, 0, 1), vec3(0, 0, -1)};
+        const int faces[8][3] = {{0, 2, 4}, {4, 2, 1}, {1, 2, 5}, {5, 2, 0}, {4, 3, 0}, {1, 3, 4}, {5, 3, 1}, {0, 3, 5}};
+        Material m(rgb(215, 232, 245), 0.75f, 0.75f, 0.9f, flightTime * 100.0f, 0.0f, SurfaceType::Droplet);
+        unsigned int base = (unsigned int)b.vertices.size();
+        for (int i = 0; i < 6; ++i) b.addVertex(start, corners[i], m, velocity);
+        for (int i = 0; i < 8; ++i) b.addTriangle(base + faces[i][0], base + faces[i][1], base + faces[i][2]);
+    };
+    auto jitter = [&](float r) { return vec3(rng.range(-r, r), rng.range(-r, r), rng.range(-r, r)); };
+
+    const float G = 9.81f;
+    // jets from the edge of the basin towards the middle
+    for (int j = 0; j < 16; ++j) {
+        float a = TWO_PI * j / 16.0f;
+        vec3 out(std::cos(a), 0.0f, std::sin(a));
+        for (int i = 0; i < 130; ++i) {
+            vec3 v = out * -1.75f + vec3(0, 5.0f, 0) + jitter(0.08f);
+            drop(c + out * 3.95f + vec3(0, 0.56f, 0), v, 2.0f * v.y / G);
+        }
+    }
+    // spray from the top nozzle, falls into the upper bowl
+    for (int i = 0; i < 700; ++i) {
+        float a = rng.range(0.0f, TWO_PI), r = rng.range(0.15f, 1.15f);
+        vec3 v(std::cos(a) * r, rng.range(3.4f, 4.3f), std::sin(a) * r);
+        drop(c + vec3(0, 4.52f, 0), v, (v.y + std::sqrt(v.y * v.y + 2.0f * G * 1.66f)) / G);
+    }
+    // the bowl overflows: thin curtains fall into the basin
+    for (int j = 0; j < 20; ++j) {
+        float a = TWO_PI * (j + 0.5f) / 20.0f;
+        for (int i = 0; i < 60; ++i) {
+            float b1 = a + rng.range(-0.05f, 0.05f);
+            vec3 out(std::cos(b1), 0.0f, std::sin(b1));
+            drop(c + out * 1.74f + vec3(0, 2.88f, 0), out * rng.range(0.40f, 0.55f) + vec3(0, 0.05f, 0), std::sqrt(2.0f * 2.33f / G));
+        }
+    }
+    m_fountainMesh.upload(b);
+    m_fountainPos = c;
 }
 
 // ------------------------------------------------------------- popcorn shop --
@@ -557,8 +608,8 @@ void Park::buildOutside() {
         b.addPlaneGrid(translate(c) * scale(50.0f, 1.0f, 10.0f), asphalt(rgb(55, 57, 62)), 13, 3);
         for (float dx = 1.0f; dx < 50.0f; dx += 5.0f)
             b.addBlock(vec3(x + dx + 1.0f, 0.035f, 87.0f + OUTSIDE_SHIFT), vec3(2.2f, 0.01f, 0.18f), painted(rgb(240, 240, 235)));
-        b.addPlaneGrid(translate(x + 25.0f, 0.06f, 80.5f + OUTSIDE_SHIFT) * scale(50.0f, 1.0f, 3.0f), paving(rgb(180, 175, 165)), 13, 1);
-        b.addPlaneGrid(translate(x + 25.0f, 0.06f, 93.5f + OUTSIDE_SHIFT) * scale(50.0f, 1.0f, 3.0f), paving(rgb(180, 175, 165)), 13, 1);
+        b.addPlaneGrid(translate(x + 25.0f, 0.06f, 80.5f + OUTSIDE_SHIFT) * scale(50.0f, 1.0f, 3.0f), paving(rgb(160, 155, 146)), 13, 1);
+        b.addPlaneGrid(translate(x + 25.0f, 0.06f, 93.5f + OUTSIDE_SHIFT) * scale(50.0f, 1.0f, 3.0f), paving(rgb(160, 155, 146)), 13, 1);
     }
     // parking lot with cars
     vec3 lot(40.0f, 0.03f, 103.0f + OUTSIDE_SHIFT);

@@ -15,24 +15,7 @@ uniform float uNight;
 uniform float uTime;
 uniform float uExposure;
 
-// Hash without sin(): sin() of large values is imprecise on some GPUs, which gave
-// neighbouring noise cells different corner values (visible as broken cloud edges).
-float hash(vec2 p) {
-    vec3 q = fract(vec3(p.xyx) * 0.1031);
-    q += dot(q, q.yzx + 33.33);
-    return fract((q.x + q.y) * q.z);
-}
-float noise(vec2 p) {
-    vec2 i = floor(p), f = fract(p);
-    vec2 u = f * f * (3.0 - 2.0 * f);
-    return mix(mix(hash(i), hash(i + vec2(1, 0)), u.x),
-               mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), u.x), u.y);
-}
-float fbm(vec2 p) {
-    float v = 0.0, a = 0.5;
-    for (int i = 0; i < 5; ++i) { v += a * noise(p); p *= 2.03; a *= 0.5; }
-    return v;
-}
+#include "sky_common.glsl"
 
 vec3 toneMap(vec3 c) {
     c *= uExposure;
@@ -44,33 +27,39 @@ void main() {
     vec4 farPoint = uInvViewProj * vec4(vNdc, 1.0, 1.0);
     vec3 dir = normalize(farPoint.xyz / farPoint.w - uCameraPos);
 
-    float up = max(dir.y, 0.0);
-    vec3 color = mix(uSkyHorizon, uSkyZenith, pow(up, 0.45));
-    if (dir.y < 0.0) color = uSkyHorizon * 0.9;          // below the horizon
+    vec3 sunDir = normalize(uSunDirection);
+    vec3 color = skyGradient(dir, sunDir, uSkyZenith, uSkyHorizon, uNight);
 
-    // sun (day) or moon (night) disc + glow
-    float s = max(dot(dir, normalize(uSunDirection)), 0.0);
+    // sun (day) or moon (night) disc
+    float s = max(dot(dir, sunDir), 0.0);
     vec3 sunColor = mix(vec3(1.0, 0.92, 0.75) * 12.0, vec3(0.8, 0.85, 1.0) * 3.0, uNight);
     float discSize = mix(2500.0, 4000.0, uNight);
-    color += sunColor * pow(s, discSize);
-    color += mix(vec3(1.0, 0.85, 0.6) * 0.35, vec3(0.3, 0.35, 0.5) * 0.15, uNight) * pow(s, 12.0);
+    float disc = pow(s, discSize);
+    color += sunColor * disc;
+    float glow = disc * mix(1.0, 0.12, uNight);            // alpha: the sun and moon discs shine (bloom)
 
-    // clouds: fbm noise projected on a plane above the camera
-    if (dir.y > 0.01) {
-        vec2 uv = dir.xz / (dir.y + 0.08) * 1.4 + vec2(uTime * 0.008, uTime * 0.003);
-        float c = fbm(uv);
-        float coverage = smoothstep(0.50, 0.80, c) * smoothstep(0.01, 0.25, dir.y);
-        vec3 cloudColor = mix(vec3(1.0, 0.98, 0.95) * 1.1, vec3(0.05, 0.06, 0.09), uNight);
-        color = mix(color, cloudColor, coverage * 0.85);
-    }
-
-    // stars at night
+    // stars: one possible star per cell of a 3D grid on the unit sphere, with its
+    // own position, brightness and twinkling; clouds are drawn over them
     if (uNight > 0.01 && dir.y > 0.0) {
-        vec3 cell = floor(dir * 220.0);
-        float h = hash(cell.xy + cell.z * 17.0);
-        float star = step(0.9965, h) * (0.6 + 0.4 * sin(uTime * 3.0 + h * 50.0));
-        color += vec3(star) * uNight * smoothstep(0.0, 0.2, dir.y) * 1.5;
+        vec3 grid = dir * 170.0;
+        vec3 cell = floor(grid);
+        float h = skyHash(cell.xy + cell.z * 17.0);
+        if (h > 0.980) {
+            float h2 = skyHash(cell.yz + cell.x * 31.0), h3 = skyHash(cell.zx + cell.y * 13.0);
+            vec3 center = 0.5 + 0.5 * (vec3(h2, h3, fract(h2 + h3 * 7.0)) - 0.5);
+            float d = length(grid - cell - center);
+            float brightness = 0.25 + 2.2 * pow(h3, 5.0);
+            float twinkle = 0.8 + 0.2 * sin(uTime * (2.0 + 3.0 * h2) + h2 * 50.0);
+            vec3 tone = mix(vec3(1.0, 0.86, 0.72), vec3(0.78, 0.88, 1.0), h2);
+            float radius = 0.16 + 0.12 * h3;
+            color += tone * brightness * twinkle * (1.0 - smoothstep(0.25 * radius, radius, d))
+                   * uNight * smoothstep(0.0, 0.25, dir.y);
+        }
     }
 
-    FragColor = vec4(toneMap(color), 1.0);
+    vec4 clouds = skyClouds(dir, uNight, uTime, 5);
+    color = mix(color, clouds.rgb, clouds.a * 0.85);
+    glow *= 1.0 - clouds.a;
+
+    FragColor = vec4(toneMap(color), glow);
 }
