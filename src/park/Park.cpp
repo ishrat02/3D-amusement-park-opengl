@@ -8,10 +8,14 @@
 #include <cstdio>
 #include "core/Config.h"
 #include "gfx/Renderer.h"
+#include "rides/BumperCars.h"
+#include "rides/Carousel.h"
 #include "rides/ChairSwing.h"
+#include "rides/DropTower.h"
 #include "rides/FerrisWheel.h"
 #include "rides/PirateShip.h"
 #include "rides/RollerCoaster.h"
+#include "rides/TeaCups.h"
 #include "rides/TrainRide.h"
 #include "scene/Props.h"
 
@@ -36,11 +40,19 @@ Park::Park(GameContext& context) : m_ctx(context), m_crowd(context) {
     m_pirate.reset(new PirateShip(vec3(-34.0f, 0.0f, 30.0f), m_static, m_collision));
     m_swing.reset(new ChairSwing(vec3(-33.0f, 0.0f, -5.0f), m_static, m_collision));
     m_train.reset(new TrainRide(vec3(-2.0f, 0.0f, -50.0f), m_static, m_collision));
+    m_carousel.reset(new Carousel(vec3(12.2f, 0.0f, -7.4f), m_static, m_collision));
+    m_tower.reset(new DropTower(vec3(-12.4f, 0.0f, -9.0f), m_static, m_collision));
+    m_bumpers.reset(new BumperCars(vec3(43.0f, 0.0f, 35.2f), m_static, m_collision));
+    m_cups.reset(new TeaCups(vec3(22.4f, 0.0f, 39.0f), m_static, m_collision));
     m_rides.push_back(m_coaster.get());
     m_rides.push_back(m_ferris.get());
     m_rides.push_back(m_pirate.get());
     m_rides.push_back(m_swing.get());
     m_rides.push_back(m_train.get());
+    m_rides.push_back(m_carousel.get());
+    m_rides.push_back(m_tower.get());
+    m_rides.push_back(m_bumpers.get());
+    m_rides.push_back(m_cups.get());
 
     // areas kept free of random trees
     reserve(18.0f, -76.0f, 62.0f, 13.0f);     // roller coaster
@@ -48,6 +60,10 @@ Park::Park(GameContext& context) : m_ctx(context), m_crowd(context) {
     reserve(-25.0f, -63.0f, 19.0f, -32.0f);   // train
     reserve(-49.0f, 20.0f, -19.0f, 38.0f);    // pirate ship
     reserve(-47.0f, -19.0f, -19.0f, 9.0f);    // chair swing
+    reserve(5.0f, -14.6f, 19.4f, -0.2f);      // carousel
+    reserve(-18.2f, -14.8f, -6.6f, -3.2f);    // drop tower
+    reserve(32.0f, 26.0f, 54.0f, 43.4f);      // bumper cars
+    reserve(15.8f, 32.0f, 29.0f, 45.6f);      // tea cups
 
     buildGround();
     buildPaths();
@@ -56,6 +72,7 @@ Park::Park(GameContext& context) : m_ctx(context), m_crowd(context) {
     buildPlaza();
     buildPopcornShop();
     buildCanToss();
+    buildBalloonStand();
     buildShadingDemo();
     buildOutside();
     buildRideDecorations();
@@ -80,6 +97,7 @@ void Park::update(float dt, const vec3& playerPos) {
     for (size_t i = 0; i < m_rides.size(); ++i) m_rides[i]->update(dt);
     m_crowd.update(dt, playerPos);
     m_canToss.update(dt);
+    m_balloons.update(dt, vec3(0.9f, 0.0f, 0.35f) * cfg.wind);
     m_fireworks.update(dt, m_ctx.playerEye);
     m_gateLeft.update(dt);
     m_gateRight.update(dt);
@@ -99,8 +117,12 @@ void Park::draw(Renderer& r) const {
     m_static.draw(r);
     for (size_t i = 0; i < m_rides.size(); ++i) m_rides[i]->draw(r);
     m_crowd.draw(r);
+    const vec3 kettle = m_popcornKettle.translation();
+    if (!r.isShadowPass() && distance(kettle, r.cameraPosition()) < 22.0f && r.isVisible(kettle - vec3(0.5f), kettle + vec3(0.5f)))
+        m_crowd.popcorn().drawPopping(r, m_popcornKettle, m_time);
     m_plants.draw(r);
     m_canToss.draw(r);
+    m_balloons.draw(r);
     m_gateLeft.draw(r);
     m_gateRight.draw(r);
     r.draw(m_demoLightMesh, translate(demoLightPosition(m_demoAngle)));
@@ -129,6 +151,7 @@ void Park::describeMap(ParkMap& map) const {
     for (size_t i = 0; i < m_rides.size(); ++i) place(m_rides[i]->name(), m_rides[i]->center, m_rides[i]->boardingPoint, m_rides[i]->center);
     place("POPCORN SHOP", vec3(13.0f, 0.0f, 34.0f), popcornShopPosition(), vec3(13.0f, 0.0f, 34.0f));
     place("CAN TOSS", m_canToss.target(), m_canToss.counter() + vec3(0.0f, 0.0f, -1.6f), m_canToss.target());
+    place("BALLOONS", m_balloons.counter() - vec3(0.0f, 0.0f, 1.2f), m_balloons.counter() + vec3(0.0f, 0.0f, 0.4f), m_balloons.counter() - vec3(0.0f, 0.0f, 1.2f));
     place("FOUNTAIN", m_fountainPos, m_fountainPos + vec3(0.0f, 0.0f, 9.2f), m_fountainPos);
     place("ENTRANCE", vec3(0.0f, 0.0f, 46.0f), vec3(0.0f, 0.0f, 41.0f), vec3(0.0f, 0.0f, 0.0f));
     for (size_t i = 0; i < m_paths.size(); ++i) {
@@ -261,6 +284,10 @@ void Park::registerInteractions() {
     addTicketBooth(m_pirate.get(), vec3(-40.0f, 0.0f, 22.5f), PI * 0.5f, rgb(110, 60, 30));
     addTicketBooth(m_swing.get(), vec3(-27.5f, 0.0f, 11.5f), -PI * 0.5f, rgb(220, 160, 30));
     addTicketBooth(m_train.get(), vec3(7.0f, 0.0f, -31.5f), -PI * 0.5f, rgb(40, 90, 60));
+    addTicketBooth(m_carousel.get(), vec3(6.5f, 0.0f, 1.4f), -PI * 0.5f, rgb(176, 28, 48));
+    addTicketBooth(m_tower.get(), vec3(-6.5f, 0.0f, -15.2f), PI * 0.5f, rgb(92, 48, 150));
+    addTicketBooth(m_bumpers.get(), vec3(38.4f, 0.0f, 24.0f), PI, rgb(24, 40, 92));
+    addTicketBooth(m_cups.get(), vec3(27.7f, 0.0f, 32.0f), -PI * 0.5f, rgb(226, 110, 160));
     for (size_t i = 0; i < m_rides.size(); ++i) addBoardingPoint(m_rides[i]);
 
     // ---- entrance gate ----
@@ -320,7 +347,8 @@ void Park::registerInteractions() {
             if (ctx->player.balance < price) { ctx->player.notify("Not enough credits!", 2.5f); return; }
             ctx->player.balance -= price;
             ++ctx->player.chimes;
-            ctx->player.notify("Enjoy your popcorn!", 2.5f);
+            ctx->player.popcorn = 1.0f;
+            ctx->player.notify("Enjoy your popcorn!  Left mouse button: eat", 4.0f);
         };
         m_interactions.add(it);
     }
@@ -337,6 +365,29 @@ void Park::registerInteractions() {
                           (int)CanToss::CANS, (int)CanToss::BALLS, (int)cfg.priceCanToss);
         };
         it.onPrimary = [ctx]() { if (ctx->playCanToss) ctx->playCanToss(); };
+        m_interactions.add(it);
+    }
+
+    // ---- balloon stand ----
+    {
+        Balloons* stand = &m_balloons;
+        Interactable it;
+        it.name = "BALLOONS";
+        it.position = m_balloons.counter();
+        it.radius = 2.4f;
+        it.prompt = [stand]() {
+            return format("BALLOONS\nColour: %s   (LEFT / RIGHT to choose)\nPress E to buy: %d credits%s", Balloons::colorName(stand->chosen), (int)cfg.priceBalloon,
+                          stand->held() ? "   B: let your balloon fly" : "");
+        };
+        it.onPrimary = [stand, ctx]() {
+            const int price = (int)cfg.priceBalloon;
+            if (ctx->player.balance < price) { ctx->player.notify("Not enough credits!", 2.5f); return; }
+            ctx->player.balance -= price;
+            ++ctx->player.chimes;
+            stand->give(stand->chosen, stand->counter() + vec3(0.0f, 1.2f, 0.0f));
+            ctx->player.notify(format("A %s balloon! Press B to let it fly", Balloons::colorName(stand->chosen)), 3.5f);
+        };
+        it.onCycle = [stand](int dir) { stand->chosen = (stand->chosen + dir + Balloons::COLORS) % Balloons::COLORS; };
         m_interactions.add(it);
     }
 

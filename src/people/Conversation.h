@@ -27,8 +27,8 @@ class Ride;
 struct ParkKnowledge {
     std::vector<Ride*> rides;
     vec3 popcornShop;
-    vec3 entrance, checkIn, fountain, canToss;
-    int  canTossPrice = 0;
+    vec3 entrance, checkIn, fountain, canToss, balloons;
+    int  canTossPrice = 0, balloonPrice = 0;
     bool fireworks = false;          // a show is running
     int  popcornPrice = 0, credits = 0, ticketsOwned = 0;
     bool night = false;

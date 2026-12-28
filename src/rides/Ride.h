@@ -16,6 +16,9 @@
 
 class Renderer;
 
+// How the visitors sit in a ride (see Crowd)
+enum class RiderPose { Relaxed, Astride, Steering, Harness };
+
 class Ride {
 public:
     Ride(const std::string& name, int ticketPrice) : price(ticketPrice), m_name(name) {}
@@ -30,6 +33,15 @@ public:
     virtual int  defaultSeat() const { return 0; }
     // Places next to a seat that only visitors use, relative to seatMatrix(seat).
     virtual std::vector<mat4> companionSeats(int seat) const { (void)seat; return std::vector<mat4>(); }
+
+    virtual RiderPose riderPose(int seat) const { (void)seat; return RiderPose::Relaxed; }
+    virtual void seatTaken(int seat) { (void)seat; }                  // a visitor will always sit here
+
+    // ---- rides that the player controls (bumper cars, tea cups) ----
+    virtual void playerEnters(int seat) { (void)seat; }
+    virtual void playerLeaves() {}
+    virtual void steer(float forward, float side) { (void)forward; (void)side; }   // -1 .. 1, side: + = right
+    virtual const char* controlHint() const { return ""; }            // keys, shown on the screen
 
     virtual void requestStart() { controller.start(); }
     virtual void requestStop() { controller.stop(); }

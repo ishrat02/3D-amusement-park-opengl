@@ -35,6 +35,8 @@ struct SoundScene {
     Ears  bang;                          // volume of the last one
     unsigned int clanks = 0;             // counts impacts of balls and cans
     float clank = 0.0f;                  // strength of the last one, 0..1
+    unsigned int bumps = 0;              // counts collisions of the bumper cars
+    Ears  bump;                          // volume of the last one
     unsigned int chimes = 0;             // counts successful interactions (ticket bought, ...)
 };
 
@@ -83,6 +85,9 @@ private:
     float m_stepVolume = 1.0f, m_whistlePhase[3] = {0, 0, 0}, m_chimePhase[2] = {0, 0};
     Bang  m_bang[6];
     float m_clankTime = 1e9f, m_clankVolume = 0, m_clankPitch = 1, m_clankPhase[3] = {0, 0, 0};
-    unsigned int m_bangs = 0, m_clanks = 0;
+    float m_bumpTime = 1e9f;
+    Ears  m_bumpVolume;
+    LowPass m_bumpLow, m_bumpLow2, m_bumpSub;
+    unsigned int m_bangs = 0, m_clanks = 0, m_bumps = 0;
     unsigned int m_steps = 0, m_whistles = 0, m_chimes = 0;
 };

@@ -324,12 +324,53 @@ private:
         float tube = (std::sqrt((p.x * p.x) / (w * w) + (p.z * p.z) / (depth * depth)) - 1.0f) * depth;
         float rise = maxf(0.0f, p.y - 0.09f);                       // fades out upwards without a visible edge
         body = smoothUnion(body, tube + 0.60f * rise * rise / (rise + 0.10f), 0.06f);
+        if (st.bottom == PersonStyle::Skirt) body += 0.020f * smoothstep(0.105f, 0.070f, p.y);      // stays inside the waistband
+        if (onLap()) {                                              // the front lies on the thighs
+            vec3 q(std::fabs(p.x), p.y, p.z);
+            const float R = 0.083f * thick + 0.006f * fem + 0.024f;
+            body = smoothUnion(body, limb(q, vec3(0.080f, 0.006f, 0.0f), vec3(0.090f, -0.012f, -0.30f), R, R - 0.004f), 0.050f);
+            body = smoothUnion(body, limb(p, vec3(0, 0.0f, 0.0f), vec3(0, -0.012f, -0.30f), 0.078f, 0.066f), 0.060f);   // cloth between them
+        }
         vec3 a = armSpace(p);
         float arm = smoothBoth(sleeveShape(a), -a.y - st.sleeve, 0.010f);
         return smoothUnion(body, arm, 0.035f);
     }
 
+    // The shirt of a sitting person is modelled for bent hips: its hem touches the seat at the
+    // back, rises along the sides and crosses the thighs in front of the belly.
+    bool onLap() const { return seated && st.bottom != PersonStyle::Skirt; }
+    vec3 toLapHem(const vec3& p) const {
+        const float rise = maxf(0.0f, 0.070f - 0.035f * fat - p.z), slope = 0.74f;
+        const float height = -0.055f + slope * rise * rise / (rise + 0.05f) + 0.005f * std::sin(23.0f * p.x + 1.0f);
+        const vec3 up(0.0f, 1.0f, slope * rise * (rise + 0.10f) / ((rise + 0.05f) * (rise + 0.05f)));
+        return up * ((height - p.y) / dot(up, up));
+    }
+    // How far a point of that hem turns with the thighs
+    static float lapWeight(const vec3& p) { return smoothstep(-0.02f, -0.15f, p.z) * (1.0f - smoothstep(0.09f, 0.19f, p.y)); }
+    BoneWeights lapWeights(const vec3& p) const {
+        BoneWeights w = bodyWeights(p);
+        if (w.bone[1] >= UPPER_ARM_L && w.bone[1] <= FOREARM_R) return w;      // sleeve
+        if (p.y > 0.30f) return w;
+        const float leg = lapWeight(p), chest = (1.0f - leg) * smoothstep(0.02f, 0.22f, p.y);
+        return weights(PELVIS, 1.0f - chest - leg, CHEST, chest, SKIRT, leg);
+    }
+    // Turns the lap part back into the standing rest pose, so that the bones of a sitting person
+    // bring it exactly to the modelled place (inverse of the blended dual quaternions).
+    void unbendLap(size_t first) {
+        const float half = 0.5f * SITTING_HIP;
+        for (size_t i = first; i < o.mesh.vertices.size(); ++i) {
+            const BoneWeights& w = o.weights[i];
+            const float leg = w.bone[2] == (float)SKIRT ? w.weight[2] : 0.0f;
+            if (leg <= 0.0f) continue;
+            const mat4 back = rotateX(-2.0f * std::atan2(leg * std::sin(half), 1.0f - leg + leg * std::cos(half)));
+            Vertex& v = o.mesh.vertices[i];
+            v.position = transformPoint(back, v.position);
+            v.normal = transformVector(back, v.normal);
+        }
+    }
+
     void shirtPart() {
+        const bool lap = onLap();
         const float sleeve = st.sleeve, hem = st.bottom == PersonStyle::Skirt ? 0.03f : -0.055f;
         auto d = [&](const vec3& p) {
             float all = shirtBody(p);
@@ -340,17 +381,21 @@ private:
                         + 0.9f * noise3(vec3(p.x * 38.0f + 3.0f, p.y * 11.0f, p.z * 38.0f)) * side01(0.20f, -0.05f, p.y);
             if (sleeve > 0.3f) folds += 0.8f * std::sin(a.y * 95.0f + 9.0f * a.x + 2.0f * std::sin(40.0f * a.z)) * side01(0.12f, 0.03f, std::fabs(-a.y - UPPER_ARM));
             all += 0.0034f * folds;
-            all = smoothBoth(all, hem - p.y + 0.006f * std::sin(9.0f * p.x + 1.0f), 0.012f);
+            if (lap) {
+                const vec3 way = toLapHem(p);
+                all = smoothBoth(all, way.y > 0.0f ? length(way) : -length(way), 0.012f);
+            } else all = smoothBoth(all, hem - p.y + 0.006f * std::sin(9.0f * p.x + 1.0f), 0.012f);
             // neckline, see collar()
             return p.y > 0.42f ? smoothBoth(all, COLLAR - 0.010f - neckDistance(p), 0.006f) : all;
         };
         float xz = pick(0.0165f, 0.030f, 0.048f), y = pick(0.020f, 0.040f, 0.075f);
         float reach = SHOULDER_X + (sleeve + 0.10f) * std::sin(REST_ARM) + 0.05f, low = minf(-0.09f, SHOULDER_Y - (sleeve + 0.06f) * std::cos(REST_ARM) - 0.06f);
         size_t first = o.mesh.vertices.size(), firstIndex = o.mesh.indices.size();
-        part(Axis(-reach).to(reach, xz), Axis(low).to(0.40f, y).to(0.62f, pick(0.011f, 0.028f, 0.06f)), Axis(-0.24f).to(0.21f, xz), d,
-             [&](const vec3&) { return shirt; }, [&](const vec3& p) { return bodyWeights(p); });
+        part(Axis(-reach).to(reach, xz), Axis(low).to(0.40f, y).to(0.62f, pick(0.011f, 0.028f, 0.06f)), Axis(lap ? -0.32f : -0.24f).to(0.21f, xz), d,
+             [&](const vec3&) { return shirt; }, [&](const vec3& p) { return lap ? lapWeights(p) : bodyWeights(p); });
         straightenHem(first, 1.10f * maxf(xz, y), [&](const vec3& p) { return toSleeve(p, sleeve); }, [&](const vec3& p) { return sleeveShape(armSpace(p)); });
         straightenHem(first, 0.75f * y, [&](const vec3& p) {
+            if (lap) return std::fabs(p.x) < 0.24f && p.y < 0.20f ? toLapHem(p) : vec3(9.0f);
             return std::fabs(p.x) < 0.24f ? vec3(0.0f, hem + 0.006f * std::sin(9.0f * p.x + 1.0f) - p.y, 0.0f) : vec3(9.0f);
         }, [&](const vec3& p) { return shirtBody(p); });
         for (int side = 0; side < 2 && lod < 3; ++side) {
@@ -371,8 +416,10 @@ private:
             vec3 p = o.mesh.vertices[i].position;
             const BoneWeights& w = o.weights[i];
             float arm = w.weight[1] * (w.bone[1] >= UPPER_ARM_L && w.bone[1] <= FOREARM_R ? 1.0f : 0.0f) + w.weight[2] * (w.bone[2] >= FOREARM_L && w.bone[2] <= FOREARM_R ? 1.0f : 0.0f);
-            o.mesh.vertices[i].surface.y = lerpf(p.y, SHOULDER_Y + armSpace(p).y, arm);
+            const float ahead = lap ? maxf(0.0f, -0.12f - p.z) * smoothstep(0.26f, 0.12f, p.y) : 0.0f;       // and go on across the lap
+            o.mesh.vertices[i].surface.y = lerpf(p.y - 0.9f * ahead, SHOULDER_Y + armSpace(p).y, arm);
         }
+        if (lap) unbendLap(first);
         if (lod < 2) collar();
     }
 
@@ -424,7 +471,7 @@ private:
 
     void trousersPart() {
         const bool shorts = st.bottom == PersonStyle::Shorts;
-        const float length = shorts ? 0.41f : THIGH + SHIN + 0.030f;
+        const float length = shorts ? (seated ? 0.365f : 0.41f) : THIGH + SHIN + 0.030f;
         auto legShape = [&](const vec3& l) {                         // the lower legs are cut straighter than the leg itself
             return smoothUnion(legBody(l) - 0.009f, limb(l, vec3(0, -0.10f, 0), vec3(0, -THIGH - SHIN - 0.02f, 0.006f), 0.074f * thick, shorts ? 0.085f : 0.056f), 0.02f);
         };
@@ -603,8 +650,19 @@ private:
         else { float s = pick(0, 0.0130f, 0.025f); X.to(0.065f, s); Y.to(-0.50f, s).to(-start + 0.03f, pick(0, 0.045f, 0.09f)); Z.to(0.065f, s); }
         pairOfParts(X, Y, Z, d, [&](const vec3&) { return skin; },
                     [&](const vec3& a) {
-                        float fore = smoothstep(-0.045f, 0.045f, -a.y - UPPER_ARM);
-                        return weights(UPPER_ARM_L, 1.0f - fore, FOREARM_L, fore);
+                        const float fore = smoothstep(-0.045f, 0.045f, -a.y - UPPER_ARM), below = -a.y - wrist;
+                        // everything below the knuckles belongs to the fingers; a point belongs to the thumb
+                        // if it is closer to the thumb than to the index finger and the palm
+                        const vec3 h(a.x, a.y + wrist, a.z);
+                        const float toThumb = minf(limb(h, vec3(-0.005f, -0.022f, -0.026f), vec3(-0.020f, -0.054f, -0.043f), 0.0150f, 0.0105f),
+                                                   limb(h, vec3(-0.020f, -0.054f, -0.043f), vec3(-0.030f, -0.082f, -0.041f), 0.0105f, 0.0080f));
+                        const float toIndex = minf(limb(h, vec3(0.001f, -0.050f, -0.0275f), vec3(0.001f, -0.084f, -0.0275f), 0.0120f, 0.0102f),
+                                                   minf(limb(h, vec3(0.001f, -0.084f, -0.0275f), vec3(-0.016f, -0.114f, -0.0260f), 0.0102f, 0.0092f),
+                                                        limb(h, vec3(-0.016f, -0.114f, -0.0260f), vec3(-0.046f, -0.130f, -0.0250f), 0.0092f, 0.0080f)));
+                        const float isThumb = smoothstep(-0.0050f, 0.0060f, toIndex - toThumb) * smoothstep(-0.018f, -0.030f, a.z);
+                        const float bend = smoothstep(KNUCKLES - 0.014f, KNUCKLES + 0.012f, below) * (1.0f - isThumb);
+                        const float thumb = smoothstep(0.020f, 0.046f, below) * isThumb;
+                        return weights(UPPER_ARM_L, 1.0f - fore, FOREARM_L, maxf(0.0f, fore - bend - thumb), FINGERS_L, bend, THUMB_L, thumb);
                     }, UPPER_ARM_L, vec3(0.0f));
     }
 
@@ -1002,6 +1060,7 @@ private:
     template <class Weigh>
     void capPart(const Weigh& weigh, float s) {
         Material fabric = cloth(mix(st.shirt, st.bottomColor, 0.65f));
+        auto hem = [](float z) { return 0.158f - 0.10f * z; };         // height of the rim
         auto d = [&](const vec3& p) {
             float dome = ellipsoid(p, vec3(0, 0.158f, 0.010f), vec3(0.0880f, 0.089f, 0.1060f));
             dome = maxf(dome, 0.158f - 0.10f * p.z - p.y);
@@ -1017,6 +1076,15 @@ private:
             if (std::fabs(0.158f - 0.10f * v.position.z - v.position.y) < 0.001f && v.position.x * v.position.x + sqr(v.position.z - 0.01f) > 0.005f)
                 v.normal = normalize(vec3(v.position.x, 0.0f, v.position.z - 0.010f));
         }
+        // band along the rim: one smooth strip that covers the hair and the end of the grid
+        Material band = fabric;
+        band.color = fabric.color * 0.90f;
+        for (int k = 0; k < 2; ++k)                                    // outside, inside
+            sheet((int)pick(56, 28, 14), 4, [&](float u, float v) {
+                const float a = TWO_PI * (k ? u : 1.0f - u), z = 0.010f - 0.1060f * std::cos(a), y = hem(z) - 0.0045f + 0.0165f * v;
+                const float high = clampf((y - 0.158f) / 0.089f, -0.5f, 0.9f), r = std::sqrt(1.0f - high * high) + (k ? -0.010f : (v > 0.9f ? -0.010f : 0.040f));
+                return vec3(0.0880f * r * std::sin(a), y, 0.010f - 0.1060f * r * std::cos(a));
+            }, band, weigh);
         // peak: a curved plate in front of the forehead, upper and lower side
         Material below = fabric;
         below.color = fabric.color * 0.75f;
@@ -1025,7 +1093,8 @@ private:
                 float a = radians(72.0f) * (2.0f * (k ? 1.0f - u : u) - 1.0f), out = 0.074f * std::pow(maxf(0.0f, std::cos(1.25f * a)), 0.7f) * v;
                 vec3 p(0.0865f * std::sin(a), 0.0f, 0.010f - 0.1045f * std::cos(a));
                 p += vec3(0.20f * std::sin(a), 0.0f, -1.0f) * out;
-                p.y = 0.1720f - 0.26f * out - 2.6f * p.x * p.x - (k ? 0.0030f * (1.0f - v) + 0.0004f : 0.0f);
+                // begins under the band of the cap and gets its curve towards the front
+                p.y = hem(p.z) + 0.0050f - 0.26f * out - 2.1f * p.x * p.x * smoothstep(0.0f, 0.035f, out) - (k ? 0.0030f * (1.0f - v) + 0.0004f : 0.0f);
                 return p;
             }, k ? below : fabric, weigh);
     }

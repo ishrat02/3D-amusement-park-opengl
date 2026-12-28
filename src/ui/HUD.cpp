@@ -79,7 +79,8 @@ void HUD::draw(TextRenderer& t, const HudInfo& in) const {
               "R      ray tracing   F1     debug / demo info\n"
               "F5     reload config F11    fullscreen\n"
               "TAB    map of park   P      take a photo\n"
-              "G      fireworks (at night)\n"
+              "G      fireworks     B      let balloon fly\n"
+              "CLICK  eat popcorn\n"
               "M      sound on/off  H      hide help\n"
               "ESC    pause / menu",
               small, GOLD);
@@ -92,6 +93,14 @@ void HUD::draw(TextRenderer& t, const HudInfo& in) const {
     std::snprintf(status, sizeof(status),
                   "Shading : %s\nLighting: %s\nCamera  : %s\nCredits : %d\nTickets : %d",
                   in.shadingMode, in.lightingMode, in.cameraMode, in.balance, in.tickets);
+    if (in.ridesTaken > 0) {
+        size_t used = std::strlen(status);
+        std::snprintf(status + used, sizeof(status) - used, "\nRide pass: %d of %d", in.ridesTaken, in.ridesTotal);
+    }
+    if (in.popcorn > 0) {
+        size_t used = std::strlen(status);
+        std::snprintf(status + used, sizeof(status) - used, "\nPopcorn : %d bites", in.popcorn);
+    }
     if (in.teddies > 0) {
         size_t used = std::strlen(status);
         std::snprintf(status + used, sizeof(status) - used, "\nTeddies : %d", in.teddies);
@@ -266,16 +275,23 @@ void HUD::drawMap(TextRenderer& t, const HudInfo& in, float s) const {
     for (size_t i = 0; i < m.coaster.size(); ++i) dot(m.coaster[i], 2.0f * s, vec4(0.25f, 0.80f, 0.90f, 1.0f));
 
     const float listX = mx + sizeX * k + pad;
-    t.text(listX, my, "Press a number to go\nthere:", DIM, s);
-    for (size_t i = 0; i < m.places.size() && i < 9; ++i) {
+    t.text(listX, my, "Number, or UP / DOWN\nand ENTER, to go there:", DIM, s);
+    const float row = line * minf(1.35f, (sizeZ * k / line - 6.0f) / maxf((float)m.places.size(), 1.0f));
+    for (size_t i = 0; i < m.places.size(); ++i) {
+        const bool selected = (int)i == in.mapChoice;
         char number[4];
         std::snprintf(number, sizeof(number), "%d", (int)i + 1);
         const float x = clampf(px(m.places[i].position.x), mx + 6.0f * s, mx + sizeX * k - 6.0f * s);
         const float y = clampf(py(m.places[i].position.z), my + 7.0f * s, my + sizeZ * k - 7.0f * s);
-        t.rect(x - 5.0f * s, y - 6.0f * s, 10.0f * s, 12.0f * s, vec4(0.05f, 0.07f, 0.14f, 0.92f));
-        t.text(x - 2.5f * s, y - 3.5f * s, number, GOLD, s);
-        t.text(listX, my + line * (2.8f + 1.35f * i), number, GOLD, s);
-        t.text(listX + 14.0f * s, my + line * (2.8f + 1.35f * i), m.places[i].name, WHITE, s);
+        const float half = i < 9 ? 5.0f * s : 8.0f * s, ly = my + 2.8f * line + row * i;
+        const vec4 back = selected ? GOLD : vec4(0.05f, 0.07f, 0.14f, 0.92f), ink = selected ? vec4(0.05f, 0.07f, 0.14f, 1.0f) : GOLD;
+        t.rect(x - half, y - 6.0f * s, 2.0f * half, 12.0f * s, back);
+        t.text(x - (i < 9 ? 2.5f : 5.5f) * s, y - 3.5f * s, number, ink, s);
+        if (selected) t.rect(listX - 2.0f * s, ly - 2.0f * s, listW, line, vec4(GOLD.x, GOLD.y, GOLD.z, 0.25f));
+        t.text(listX, ly, number, GOLD, s);
+        t.text(listX + 16.0f * s, ly, m.places[i].name, WHITE, s);
+        if (in.stamps && in.stamps->count(m.places[i].name))              // stamp of the ride pass
+            t.text(listX + listW - 14.0f * s, ly, "*", GREEN, s);
     }
 
     // the player: a red dot with a line in the direction of view
@@ -287,7 +303,9 @@ void HUD::drawMap(TextRenderer& t, const HudInfo& in, float s) const {
     }
     dot(p, 7.0f * s, WHITE);
     dot(p, 5.0f * s, vec4(0.95f, 0.15f, 0.12f, 1.0f));
-    const float ly = my + line * (2.8f + 1.35f * m.places.size() + 1.0f);
+    const float ly = my + 2.8f * line + row * m.places.size() + 0.7f * line;
     t.rect(listX, ly, 5.0f * s, 5.0f * s, vec4(0.95f, 0.15f, 0.12f, 1.0f));
-    t.text(listX + 14.0f * s, ly - 1.0f * s, "You are here", WHITE, s);
+    t.text(listX + 16.0f * s, ly - 1.0f * s, "You are here", WHITE, s);
+    t.text(listX, ly + 1.2f * line, "*", GREEN, s);
+    t.text(listX + 16.0f * s, ly + 1.2f * line, "Ride taken", WHITE, s);
 }

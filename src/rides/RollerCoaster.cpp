@@ -170,7 +170,7 @@ void RollerCoaster::buildStation(StaticBatch& batch, CollisionWorld& col) {
     // deck under the track and the passenger platform (walkable)
     b.addBlock(vec3(66.0f, 0.27f, -7.0f), vec3(2.8f, 0.55f, 20.0f), slab);
     b.addBlock(vec3(69.2f, 0.5f, -7.0f), vec3(3.6f, 1.0f, 20.0f), slab);
-    b.addBlock(vec3(69.2f, 1.01f, -7.0f), vec3(3.6f, 0.03f, 20.0f), deck);
+    b.addBlock(vec3(69.2f, 1.01f, -7.0f), vec3(3.66f, 0.03f, 20.06f), deck);
     col.addPlatform(67.4f + ox, -17.0f + oz, 71.0f + ox, 3.0f + oz, 1.0f);
     for (int k = 0; k < 3; ++k) {
         float h = 1.0f * (1.0f - (float)(k + 1) / 4.0f);

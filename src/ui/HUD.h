@@ -3,6 +3,7 @@
 //            prompt, messages, debug/demo panel (F1) and pause menu.
 // =============================================================================
 #pragma once
+#include <set>
 #include <string>
 #include <vector>
 #include "math/MathLib.h"
@@ -24,12 +25,14 @@ struct HudInfo {
     int   visibleLetters = 0, selectedReply = 0;
     std::vector<std::string> replies;
 
-    int   teddies = 0;
+    int   popcorn = 0, teddies = 0, ridesTaken = 0, ridesTotal = 0;
     bool  aiming = false;                                   // can toss: bar with the power of the throw
     float power = 0.0f, idealPower = 0.5f;
     float photoFlash = 0.0f;
     const ParkMap* map = nullptr;                           // shown when not null
     vec3  mapPlayer, mapView;
+    int   mapChoice = 0;                                    // selected with the arrow keys
+    const std::set<std::string>* stamps = nullptr;          // rides already taken
 
     std::string message;
     float messageAlpha = 0.0f;

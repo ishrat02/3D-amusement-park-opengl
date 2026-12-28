@@ -4,11 +4,16 @@
 //  Everything here is merged into the StaticBatch (few draw calls).
 // =============================================================================
 #include "park/Park.h"
+#include "park/Popcorn.h"
 #include "core/Config.h"
+#include "rides/BumperCars.h"
+#include "rides/Carousel.h"
 #include "rides/ChairSwing.h"
+#include "rides/DropTower.h"
 #include "rides/FerrisWheel.h"
 #include "rides/PirateShip.h"
 #include "rides/RollerCoaster.h"
+#include "rides/TeaCups.h"
 #include "rides/TrainRide.h"
 #include "scene/Props.h"
 
@@ -107,6 +112,11 @@ void Park::buildPaths() {
     addPath(-9.0f, 30.5f, -3.0f, 33.5f);     // shading demo
     addPath(8.0f, 29.5f, 18.0f, 31.6f);      // popcorn shop front
     addPath(23.4f, 21.0f, 29.6f, 24.6f);     // can toss
+    addPath(3.0f, -8.8f, 6.2f, -6.0f);       // carousel
+    addPath(-7.8f, -10.4f, -3.0f, -7.6f);    // drop tower
+    addPath(41.2f, 21.0f, 44.8f, 28.0f);     // bumper cars
+    addPath(17.4f, 29.5f, 25.8f, 33.0f);     // tea cups
+    addPath(11.0f, 13.2f, 15.4f, 15.0f);     // balloon stand
 }
 
 // ------------------------------------------------------------------- fence --
@@ -165,7 +175,7 @@ void Park::buildEntrance() {
         m_collision.addBoxCentered(vec3(x, 0, z), 2.4f, 2.4f, 12.0f);
     }
     // arch beam with the park name in extruded 3D letters (both sides)
-    b.addBox(translate(0, 9.4f, z) * scale(15.0f, 2.2f, 1.2f), blue);
+    b.addBox(translate(0, 9.4f, z) * scale(14.0f, 2.2f, 1.2f), blue);
     b.addBox(translate(0, 10.6f, z) * scale(15.4f, 0.2f, 1.4f), gold);
     b.addBox(translate(0, 8.2f, z) * scale(15.4f, 0.2f, 1.4f), gold);
     Material letters = emissive(rgb(255, 230, 120), 1.6f);
@@ -215,7 +225,7 @@ void Park::buildEntrance() {
             g.addTube(transformPoint(mirror, vec3(x, 0.15f, 0)), transformPoint(mirror, vec3(x, h, 0)), 0.025f, bars, 6, false);
             g.addCone(mirror * translate(x, h + 0.1f, 0) * scale(0.09f, 0.2f, 0.09f), gold, 6);
         }
-        g.addTorus(mirror * translate(2.75f, 1.5f, 0) * rotateX(PI * 0.5f), gold, 0.7f, 0.05f, 24, 6);
+        g.addTorus(mirror * translate(2.75f, 1.5f, 0) * rotateX(PI * 0.5f), gold, 0.7f, 0.062f, 24, 8);
         gate.finish();
     }
     m_collision.addBox(-GATE_HALF_WIDTH, z - 0.2f, GATE_HALF_WIDTH, z + 0.2f, 4.0f, m_gateLeft.blockingFlag());
@@ -277,24 +287,29 @@ void Park::buildPlaza() {
         m_collision.addBoxCentered(f, 2.2f, 2.2f, 0.5f);
     }
 
-    // direction sign post
-    vec3 sp = c + vec3(-7.5f, 0.0f, 9.0f);
-    b.addTube(sp, sp + vec3(0, 3.9f, 0), 0.08f, metal(rgb(60, 60, 65)), 8, true);
-    b.addSphere(translate(sp + vec3(0, 3.95f, 0)) * scale(0.22f), metal(Materials::gold()), 8, 6);
+    // direction sign posts, left and right of the way from the entrance
     // Boards enclose the post and can be read from both sides. Seen from behind, left
     // and right are swapped and "ahead" (^) becomes "behind you" (v).
-    const char* front[5] = {"<- PIRATE SHIP", "<- CHAIR SWING", "^ FERRIS WHEEL", "^ PARK TRAIN", "COASTER ->"};
-    const char* back[5]  = {"PIRATE SHIP ->", "CHAIR SWING ->", "v FERRIS WHEEL", "v PARK TRAIN", "<- COASTER"};
+    const char* front[2][5] = {{"<- PIRATE SHIP", "<- CHAIR SWING", "^ FERRIS WHEEL", "^ PARK TRAIN", "COASTER ->"},
+                               {"^ SKY DROP", "^ CAROUSEL", "BUMPER CARS ->", "TEA CUPS ->", "POPCORN ->"}};
+    const char* back[2][5]  = {{"PIRATE SHIP ->", "CHAIR SWING ->", "v FERRIS WHEEL", "v PARK TRAIN", "<- COASTER"},
+                               {"v SKY DROP", "v CAROUSEL", "<- BUMPER CARS", "<- TEA CUPS", "<- POPCORN"}};
+    const vec3 colors[2][5] = {{rgb(110, 60, 30), rgb(200, 140, 20), rgb(180, 30, 40), rgb(40, 90, 60), rgb(0, 120, 140)},
+                               {rgb(92, 48, 150), rgb(176, 28, 48), rgb(24, 40, 92), rgb(206, 90, 140), rgb(210, 120, 20)}};
     const Material letters = emissive(rgb(255, 255, 240), 0.3f);
-    const vec3 colors[5] = {rgb(110, 60, 30), rgb(200, 140, 20), rgb(180, 30, 40), rgb(40, 90, 60), rgb(0, 120, 140)};
-    for (int i = 0; i < 5; ++i) {
-        float y = 3.55f - i * 0.48f;
-        float w = MeshBuilder::textWidthUnits(front[i]) * 0.032f + 0.3f;
-        b.addBox(translate(sp + vec3(0, y, 0)) * scale(w, 0.38f, 0.20f), painted(colors[i]));
-        Props::text(b, front[i], translate(sp + vec3(0, y, 0.11f)), 0.032f, 0.03f, letters);
-        Props::text(b, back[i], translate(sp + vec3(0, y, -0.11f)) * rotateY(PI), 0.032f, 0.03f, letters);
+    for (int k = 0; k < 2; ++k) {
+        vec3 sp = c + vec3(k ? 7.5f : -7.5f, 0.0f, 9.0f);
+        b.addTube(sp, sp + vec3(0, 3.9f, 0), 0.08f, metal(rgb(60, 60, 65)), 8, true);
+        b.addSphere(translate(sp + vec3(0, 3.95f, 0)) * scale(0.22f), metal(Materials::gold()), 8, 6);
+        for (int i = 0; i < 5; ++i) {
+            float y = 3.55f - i * 0.48f;
+            float w = MeshBuilder::textWidthUnits(front[k][i]) * 0.032f + 0.3f;
+            b.addBox(translate(sp + vec3(0, y, 0)) * scale(w, 0.38f, 0.20f), painted(colors[k][i]));
+            Props::text(b, front[k][i], translate(sp + vec3(0, y, 0.11f)), 0.032f, 0.03f, letters);
+            Props::text(b, back[k][i], translate(sp + vec3(0, y, -0.11f)) * rotateY(PI), 0.032f, 0.03f, letters);
+        }
+        m_collision.addCircle(sp, 0.3f);
     }
-    m_collision.addCircle(sp, 0.3f);
 }
 
 // Moving water. Every drop is a thin strip whose flight is computed in
@@ -440,7 +455,6 @@ void Park::buildPopcornShop() {
     Material red = painted(rgb(210, 30, 40));
     Material white = painted(rgb(250, 248, 240));
     Material yellow = painted(rgb(250, 200, 40));
-    Material popcorn = Material(rgb(255, 230, 150), 0.45f, 0.9f, 0.2f, 12.0f, 0.15f);
     Random rng(31);
 
     b.addBox(M * translate(0, 0.075f, 0) * scale(6.6f, 0.15f, 5.0f), concrete(rgb(190, 185, 175)));
@@ -465,33 +479,47 @@ void Park::buildPopcornShop() {
         b.addSphere(M * translate(-2.5f + i * (5.0f / 13.0f), 4.72f, 1.9f) * scale(0.12f), emissive(rgb(255, 240, 200), 2.2f), 6, 4);
         b.addSphere(M * translate(-2.5f + i * (5.0f / 13.0f), 3.28f, 1.9f) * scale(0.12f), emissive(rgb(255, 240, 200), 2.2f), 6, 4);
     }
-    // giant popcorn bucket on the roof
-    vec3 bucket(-1.9f, 4.3f, -0.9f);
-    b.addCylinder(M * translate(bucket) * scale(1.5f, 2.0f, 1.5f), white, 20, true);
-    for (int i = 0; i < 8; ++i) {
-        float a = TWO_PI * i / 8.0f;
-        b.addBox(M * translate(bucket + vec3(std::cos(a) * 0.74f, 0, std::sin(a) * 0.74f)) * rotateY(-a) * scale(0.04f, 2.0f, 0.3f), red);
-    }
-    for (int i = 0; i < 30; ++i) {
-        vec3 p = bucket + vec3(rng.range(-0.6f, 0.6f), 1.0f + rng.range(0.0f, 0.5f), rng.range(-0.6f, 0.6f));
-        b.addSphere(M * translate(p) * scale(rng.range(0.25f, 0.4f)), popcorn, 6, 5);
-    }
-    // popcorn machine on the counter
-    vec3 machine(-1.6f, 1.28f, 2.1f);
-    b.addBox(M * translate(machine + vec3(0, 0.18f, 0)) * scale(0.95f, 0.36f, 0.7f), red);
-    b.addBox(M * translate(machine + vec3(0, 0.78f, 0)) * scale(0.9f, 0.85f, 0.65f), Materials::glass(rgb(200, 220, 230)));
-    b.addBox(M * translate(machine + vec3(0, 1.26f, 0)) * scale(0.98f, 0.12f, 0.74f), red);
-    b.addSphere(M * translate(machine + vec3(0, 1.42f, 0)) * scale(0.25f), yellow, 10, 6);
-    b.addCylinder(M * translate(machine + vec3(0, 1.0f, 0)) * scale(0.36f, 0.22f, 0.36f), metal(steel()), 12, true);
-    for (int i = 0; i < 40; ++i) {
-        vec3 p = machine + vec3(rng.range(-0.38f, 0.38f), 0.42f + rng.range(0.0f, 0.3f), rng.range(-0.28f, 0.28f));
-        b.addSphere(M * translate(p) * scale(0.09f), popcorn, 5, 4);
-    }
-    // popcorn cups on the counter
-    for (int i = 0; i < 5; ++i) {
-        vec3 p(0.0f + i * 0.45f, 1.45f, 2.3f);
-        b.addCylinder(M * translate(p) * scale(0.26f, 0.36f, 0.26f), i % 2 ? red : white, 10, true);
-        b.addSphere(M * translate(p + vec3(0, 0.22f, 0)) * scale(0.27f, 0.18f, 0.27f), popcorn, 8, 5);
+    // giant popcorn box on the roof
+    const mat4 giant = M * translate(-1.75f, 3.3f, -0.7f) * rotateY(0.35f) * scale(13.0f);
+    Popcorn::box(b, giant);
+    Popcorn::filling(b, giant, 0);
+
+    // popcorn machine on the counter: red foot, glass case with a golden frame, kettle, heap of popcorn
+    const mat4 K = M * translate(-1.75f, 1.28f, 2.18f);
+    const Material gilt = metal(gold());
+    b.addBox(K * translate(0, 0.13f, 0) * scale(0.92f, 0.26f, 0.62f), red);
+    b.addBox(K * translate(0, 0.13f, 0.315f) * scale(0.80f, 0.17f, 0.012f), yellow);
+    Props::text(b, "POPCORN", K * translate(0, 0.13f, 0.324f), 0.0155f, 0.010f, painted(rgb(200, 26, 36)));
+    b.addBox(K * translate(0, 0.27f, 0) * scale(0.96f, 0.025f, 0.66f), gilt);
+    for (int x = -1; x <= 1; x += 2)
+        for (int z = -1; z <= 1; z += 2) b.addBox(K * translate(x * 0.445f, 0.66f, z * 0.295f) * scale(0.028f, 0.78f, 0.028f), gilt);
+    b.addBox(K * translate(0, 0.66f, -0.300f) * scale(0.86f, 0.76f, 0.008f), Material(rgb(224, 208, 170), 0.45f, 0.70f, 0.5f, 60.0f));       // back wall
+    b.addBox(K * translate(0, 1.06f, 0) * scale(0.98f, 0.05f, 0.68f), gilt);
+    b.addBox(K * translate(0, 1.15f, 0) * scale(0.90f, 0.15f, 0.60f), red);
+    b.addBox(K * translate(0, 1.24f, 0) * scale(0.98f, 0.03f, 0.68f), gilt);
+    b.addSphere(K * translate(0, 1.29f, 0) * scale(0.12f), gilt, 14, 8);
+    b.addBox(K * translate(0, 1.030f, 0.10f) * scale(0.60f, 0.015f, 0.10f), emissive(rgb(255, 220, 150), 2.0f));                     // lamp
+    b.addTube(transformPoint(K, vec3(0.0f, 1.04f, -0.05f)), transformPoint(K, vec3(0.0f, 0.90f, -0.05f)), 0.016f, metal(steel()), 8, false);
+    b.addCylinder(K * translate(0, 0.84f, -0.05f) * scale(0.30f, 0.15f, 0.30f), metal(steel()), 24, true);
+    b.addTorus(K * translate(0, 0.915f, -0.05f), metal(steel()), 0.150f, 0.012f, 24, 6);
+    b.addTube(transformPoint(K, vec3(0.13f, 0.86f, -0.05f)), transformPoint(K, vec3(0.30f, 0.93f, -0.05f)), 0.012f, metal(steel()), 8, true);
+    m_popcornKettle = K * translate(0.0f, 0.90f, -0.05f);
+    b.addBox(K * translate(0, 0.31f, 0) * scale(0.86f, 0.06f, 0.57f), Material(rgb(226, 176, 92), 0.45f, 0.75f, 0.0f, 8.0f));
+    for (int layer = 0; layer < 3; ++layer)
+        for (int i = -9; i <= 9; ++i)
+            for (int k = -6; k <= 6; ++k) {
+                const float x = 0.045f * i + 0.022f * (layer % 2) + rng.range(-0.010f, 0.010f), z = 0.045f * k + 0.022f * (layer % 2) + rng.range(-0.010f, 0.010f);
+                const float heap = 0.20f * std::exp(-7.0f * (x * x + 1.4f * z * z)), y = 0.345f + heap - 0.035f * (2 - layer) + rng.range(-0.008f, 0.008f);
+                const float size = rng.range(0.050f, 0.066f);
+                // the lower layers are only visible at the panes
+                if (std::fabs(x) > 0.405f || std::fabs(z) > 0.255f || y < 0.32f || (layer < 2 && std::fabs(x) < 0.33f && z < 0.19f)) continue;
+                Popcorn::kernel(b, K, vec3(x, y, z), size, rng, 1);
+            }
+    // filled boxes on the counter
+    for (int i = 0; i < 7; ++i) {
+        const mat4 B = M * translate(-0.55f + i * 0.42f + rng.range(-0.05f, 0.05f), 1.28f, 2.42f + rng.range(-0.05f, 0.05f)) * rotateY(rng.range(-0.4f, 0.4f));
+        Popcorn::box(b, B);
+        Popcorn::filling(b, B, 1);
     }
     // menu board inside
     b.addBox(M * translate(0, 2.2f, -2.1f) * scale(2.4f, 1.0f, 0.05f), painted(rgb(30, 30, 35)));
@@ -512,6 +540,13 @@ void Park::buildCanToss() {
     reserve(pos.x - 4.0f, pos.z - 4.0f, pos.x + 4.0f, pos.z + 4.0f);
     m_alwaysLights.push_back(PointLight(pos + vec3(0, 2.8f, 0.2f), vec3(1.0f, 0.88f, 0.68f), 2.8f, 8.0f));
     m_nightLights.push_back(PointLight(pos + vec3(0, 3.2f, -3.8f), vec3(1.0f, 0.85f, 0.6f), 3.5f, 9.0f));
+}
+
+// ------------------------------------------------------------ balloon stand --
+void Park::buildBalloonStand() {
+    const vec3 pos(13.2f, 0.0f, 12.9f);
+    m_balloons.build(m_static.at(pos), pos, m_collision);              // front faces the avenue in the south
+    reserve(pos.x - 2.5f, pos.z - 2.5f, pos.x + 2.5f, pos.z + 2.0f);
 }
 
 // ------------------------------------------------------------- shading demo --
@@ -623,6 +658,11 @@ void Park::buildRideDecorations() {
         m_collision.addBoxCentered(signs[i], 3.0f, 0.4f, 4.0f);
     }
 
+    Props::signBoard(m_static.at(vec3(6.0f, 0, -11.6f)), vec3(5.9f, 0.0f, -11.9f), -PI * 0.5f, "CAROUSEL", rgb(176, 28, 48), rgb(255, 240, 200), 2.6f, 0.055f);
+    m_collision.addBoxCentered(vec3(5.9f, 0, -11.9f), 0.4f, 3.0f, 3.0f);
+    Props::signBoard(m_static.at(vec3(25.0f, 0, 33.6f)), vec3(18.0f, 0.0f, 33.2f), PI, "TEA CUPS", rgb(206, 90, 140), rgb(255, 250, 235), 2.6f, 0.050f);
+    m_collision.addBoxCentered(vec3(18.0f, 0, 33.2f), 2.9f, 0.4f, 3.0f);
+
     // queue barriers next to the boarding paths
     Props::queueBarrier(m_static.at(vec3(-36.6f, 0, -30.0f)), vec3(-36.6f, 0, -33.0f), vec3(-36.6f, 0, -28.0f));
     Props::queueBarrier(m_static.at(vec3(54.2f, 0, 12.0f)), vec3(54.2f, 0, 10.0f), vec3(54.2f, 0, 14.0f));
@@ -649,6 +689,11 @@ void Park::buildScenery() {
         m_collision.addCircle(p, 0.8f, 1.0f);
         vec3 bin = p + transformVector(rotateY(benches[i].yaw), vec3(1.4f, 0.0f, 0.0f));
         Props::trashBin(m_static.at(bin), bin);
+        m_bins.push_back(bin);
+        for (int k = 0; k < 4; ++k) {                              // boxes of other visitors
+            const float a = 1.6f * k + 0.7f * (float)i;
+            Popcorn::box(m_static.at(bin), translate(bin + vec3(0.11f * std::cos(a), 0.635f + 0.018f * k, 0.11f * std::sin(a))) * rotateY(a) * rotateX(1.35f) * translate(0.0f, -0.08f, 0.0f));
+        }
         m_collision.addCircle(bin, 0.35f, 1.0f);
         reserve(p.x - 1.8f, p.z - 1.8f, p.x + 1.8f, p.z + 1.8f);
     }
@@ -771,17 +816,26 @@ void Park::buildPeople() {
 
     c.addObstacle(vec3(0.0f, 0.0f, 18.0f), 4.8f);
     for (int i = 0; i < 4; ++i) c.addObstacle(m_benches[i].pos, 0.8f);   // the four plaza benches
+    for (int i = -1; i <= 1; i += 2) c.addObstacle(vec3(i * 7.5f, 0.0f, 27.0f), 0.35f);           // signposts
+    for (size_t i = 4; i < m_benches.size(); ++i) c.addObstacle(m_benches[i].pos, 0.8f);
+    for (size_t i = 0; i < m_bins.size(); ++i) c.addObstacle(m_bins[i], 0.36f);
 
     int gate = c.addNode(0.0f, 42.5f, WIDE), shopTurn = c.addNode(0.0f, 28.5f, WIDE);
     c.connect(gate, shopTurn);
     c.connect(shopTurn, ring[2]);
-    int shopPath = c.addNode(9.0f, 28.1f, NARROW), shop = c.addNode(13.0f, 30.0f, 0.8f);
+    int shopPath = c.addNode(9.0f, 28.1f, NARROW), shop = c.addNode(12.5f, 30.6f, 0.3f);
     c.connect(shopTurn, shopPath);
     c.connect(shopPath, shop);
+    c.setPopcornShop(shop, vec3(12.5f, 0.0f, 31.7f));
+    for (size_t i = 0; i < m_bins.size(); ++i) c.addBin(m_bins[i]);
 
     int east1 = c.addNode(13.0f, 18.0f, WIDE), east2 = c.addNode(33.0f, 18.0f, WIDE), east3 = c.addNode(56.0f, 18.0f, 1.6f);
     int coaster = c.addNode(56.3f, 11.5f, NARROW);
-    c.connect(ring[0], east1); c.connect(east1, east2); c.connect(east2, east3); c.connect(east3, coaster);
+    int eastTurn = c.addNode(43.0f, 18.0f, WIDE), bumpers = c.addNode(43.0f, 25.8f, NARROW);
+    c.connect(ring[0], east1); c.connect(east1, east2); c.connect(east2, eastTurn); c.connect(eastTurn, east3); c.connect(east3, coaster);
+    c.connect(eastTurn, bumpers);
+    int cupsTurn = c.addNode(18.6f, 30.6f, 0.6f), cups = c.addNode(22.2f, 31.0f, NARROW);
+    c.connect(shopPath, cupsTurn); c.connect(cupsTurn, cups);
 
     int west1 = c.addNode(-13.0f, 18.0f, WIDE), west2 = c.addNode(-33.0f, 18.0f, WIDE), west3 = c.addNode(-43.5f, 18.0f, WIDE);
     int pirate = c.addNode(-34.0f, 20.6f, 0.8f), swing = c.addNode(-32.7f, 10.0f, 0.7f);
@@ -792,6 +846,8 @@ void Park::buildPeople() {
     c.connect(ring[6], north1); c.connect(north1, north2); c.connect(north2, north3);
     int train = c.addNode(0.6f, -32.0f, 0.8f), northEast = c.addNode(17.0f, -24.0f, WIDE);
     c.connect(north3, train); c.connect(north3, northEast);
+    int carousel = c.addNode(4.8f, -7.4f, 0.7f), tower = c.addNode(-6.2f, -9.0f, 0.8f);
+    c.connect(north2, carousel); c.connect(north2, tower);
     int northWest = c.addNode(-20.0f, -24.0f, WIDE), ferrisTurn = c.addNode(-38.3f, -24.0f, 1.2f), ferris = c.addNode(-38.4f, -31.5f, 0.8f);
     c.connect(north3, northWest); c.connect(northWest, ferrisTurn); c.connect(ferrisTurn, ferris);
 
@@ -806,6 +862,7 @@ void Park::buildPeople() {
             m_benches[i].freeX = -x;
         }
         c.addStanding(vec3(12.0f, 0.15f, 32.9f), 0.0f);
+        c.addStanding(vec3(13.0f, 0.0f, 12.5f), PI);                       // balloon seller
     }
 
     // the benches on the station platform of the train
@@ -820,4 +877,8 @@ void Park::buildPeople() {
     c.addRiders(m_pirate.get(), 0.0f, true, true);
     c.addRiders(m_swing.get(), -0.04f, true, false);
     c.addRiders(m_train.get(), 0.04f, true, false);
+    c.addRiders(m_carousel.get(), 0.0f, true, false);
+    c.addRiders(m_tower.get(), 0.0f, true, true);
+    c.addRiders(m_bumpers.get(), 0.0f, true, false);
+    c.addRiders(m_cups.get(), 0.0f, true, false);
 }

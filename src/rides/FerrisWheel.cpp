@@ -151,8 +151,8 @@ void FerrisWheel::buildCabinMeshes() {
         b.addBox(translate(0, -3.2f, 0) * scale(2.0f, 0.15f, 2.0f), dark);
         // corner posts
         for (int i = 0; i < 4; ++i) {
-            float x = (i & 1) ? 0.95f : -0.95f, z = (i & 2) ? 0.95f : -0.95f;
-            b.addTube(vec3(x, -3.13f, z), vec3(x, -1.0f, z), 0.05f, chrome, 6, false);
+            float x = (i & 1) ? 0.94f : -0.94f, z = (i & 2) ? 0.94f : -0.94f;
+            b.addTube(vec3(x, -3.13f, z), vec3(x, -1.0f, z), 0.045f, chrome, 6, false);
         }
         // lower walls: back, left, right
         b.addBox(translate(0, -2.62f, -0.97f) * scale(1.94f, 1.0f, 0.06f), body);

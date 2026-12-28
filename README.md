@@ -25,7 +25,12 @@ and Phong shading, day and night, and a separate ray-tracing demo.
 | Pirate ship | Lofted hull, benches, mast, sail, shields, A-frames, axle, **pendulum swing** with amplitude envelope |
 | Chair swing | Tower, rising and tilting rotating top, 16 chained chairs that **swing outward** (conical pendulum) |
 | Park train | Stadium track with sleepers, locomotive, 3 cars, spinning wheels, station with roof |
-| Popcorn shop | Striped kiosk, counter, popcorn machine with glass, cups, giant popcorn bucket, sign with bulbs |
+| Carousel | 16 galloping horses on poles, two benches, roof with bulbs, mirrors in the middle |
+| Sky Drop | 35 m free-fall tower with 12 seats: two drops, **magnetic brake** |
+| Bumper cars | Hall with 9 cars: **you drive one yourself**, visitors drive the others, every hit is computed |
+| Tea cups | Nine cups on three turntables on one platform; spin your own cup |
+| Balloons | Balloon seller near the plaza, three hot-air balloons in the sky |
+| Popcorn shop | Striped kiosk, machine with a kettle and jumping corn, filled boxes on the counter, giant popcorn box on the roof, sign with bulbs |
 | Can toss | Fairground booth with teddy bears: five balls, a pyramid of ten cans, **rigid-body physics**, prizes |
 | Fireworks | 45-second show behind the park every evening, five kinds of bursts that light up the park |
 | Shading demo | 3 low-poly spheres (metal / plastic / matte) on a deliberately coarse floor under a spotlight, plus an orbiting point light: the best spot to compare Gouraud and Phong |
@@ -42,9 +47,13 @@ and Phong shading, day and night, and a separate ray-tracing demo.
 * **Ray tracing (optional)**: real-time Whitted-style ray tracer in a fragment shader (key `R`)
 * **Visitors**: smoothly shaped people of different build and age, with faces, hands and clothes, who walk the paths, step aside for each other and for you, sit on benches and ride the rides
 * **Conversations**: walk up to any visitor and press `E`. They stop, turn to you, move their lips while they speak, use their hands and point to the rides. The answers depend on the person and on what happens in the park (prices, running rides, day or night). Interrupt them whenever you like, or press `T` and type your own question
+* **Popcorn**: buy a box and it is in your hand; every click takes a handful until it is empty. Visitors fetch boxes from the counter too, eat while they walk or sit, then go to the next litter bin and drop the empty box in. You can do the same: click next to a bin
 * **Can toss**: aim with the mouse, hold the button to set the power, let go to throw. Every can and ball collides, tumbles and rolls by itself; throw all cans off the table to win a teddy bear and credits
 * **Fireworks**: start by themselves after sunset, or with `G` at night; thousands of glowing sparks moved in the vertex shader, and the bang arrives later than the light
-* **Map**: `TAB` shows the park from above with your position; press a number to go straight to that place
+* **Rides you control**: drive a bumper car with `W A S D`, spin your tea cup with `A` / `D`
+* **Ride pass**: every ride you try gives a stamp; all nine stamps win 500 credits
+* **Balloon**: buy one and it follows you on its string and moves with the wind; `B` lets it fly away
+* **Map**: `TAB` shows the park from above with your position and your stamps; choose a place with the arrow keys and `ENTER`, or press its number
 * **Photos**: `P` saves the picture without the display into the folder `photos`
 * **Benches**: sit down next to the visitors and look around
 * **Procedural surface detail**: wood grain, planks, paving, stone blocks, bark, grass, foliage, asphalt and more, computed in the shader with bump mapping (no image textures)
@@ -70,7 +79,11 @@ and Phong shading, day and night, and a separate ray-tracing demo.
 | `F` | Start / stop the ride (at its entrance, or while riding) |
 | `Q` | Leave the ride |
 | Hold and release the left mouse button (or `SPACE`) | Throw a ball at the can toss (`E` starts a game, `Q` leaves) |
-| `TAB` | Map of the park; `1`-`9` go to a place while it is open |
+| `W A S D` in a bumper car | Drive, brake / reverse and steer |
+| `A` / `D` in a tea cup | Spin the cup |
+| `B` | Let your balloon fly away |
+| Left mouse button | Eat from your box of popcorn; next to a litter bin: throw the empty box away |
+| `TAB` | Map of the park; `UP` / `DOWN` + `ENTER` or `1`-`9` go to a place while it is open |
 | `P` | Take a photo (saved as `photos/photo_001.bmp` ...) |
 | `G` | Fireworks (at night) |
 | `LEFT` / `RIGHT` | Select a Ferris-wheel cabin (at the platform), or switch cabin while riding |
@@ -159,14 +172,19 @@ src/
   anim/PathCurve.*            Catmull-Rom spline, arc-length table, track frames + banking
   rides/Ride.h                ride base class
   rides/RollerCoaster.*  FerrisWheel.*  PirateShip.*  ChairSwing.*  TrainRide.*
+  rides/Carousel.*  DropTower.*  BumperCars.*  TeaCups.*
+  rides/RideShapes.*          turned shapes, smooth solids and round fences for the rides
   park/Park.*, ParkLayout.cpp the park: layout, interactions, lights
   park/Door.*                 animated hinged gate leaves
   park/CanToss.*              game booth: rules, rigid-body physics of balls and cans
   park/Fireworks.*            show in the night sky
+  park/Popcorn.*              popped kernels, boxes, corn jumping in the machine
+  park/Balloons.*             balloon stand, the player's balloon, hot-air balloons
   people/Person.*             figure: skeleton, walk cycle, standing and sitting poses
   people/PersonShape.cpp      body, clothes, face and hair as smooth solids
   people/Sculpt.h             distance functions -> triangle mesh (surface nets)
   people/Crowd.*              visitors: way points, steering, riders, level of detail
+  people/PlayerHands.*        the player's own arms with the popcorn
   people/Conversation.*       talking to visitors: topics, answers, lip movement
   ui/TextRenderer.*  HUD.*    2D overlay
   raytracing/RayTracer.*      ray-tracing demo (camera + shader driver)
@@ -220,6 +238,8 @@ config.ini                    runtime parameters (F5 to reload)
   * Ferris wheel: `T(hub) · Rz(θ) · T(R cos a_i, R sin a_i, 0) · Rz(−θ) · Rz(sway)` (`FerrisWheel::cabinMatrix`)
   * Pirate ship: `T(pivot) · Rz(θ(t))` → hull with its arms (`PirateShip::shipMatrix`)
   * Chair swing: `T(lift) · R_tilt · Ry(φ)` → `Ry(−a_i) · T(R,0,0)` → `Rz(θ_swing)` (`ChairSwing::chairMatrix`)
+  * Carousel: `Ry(φ)` → `Ry(−a_i) · T(r, y_i, 0)` → horse → rider (`Carousel::horseMatrix`)
+  * Tea cups: three rotations inside each other, `Ry(α₁) · T(R₁) · Ry(α₂) · T(R₂) · Ry(α₃)` (`TeaCups::cupMatrix`)
   * Coaster and train: the track frame at arc length s (`PathCurve::transform`) → car → seat → camera
   * Doors: `T(hinge) · Ry(angle)`
   * People: root → hips → torso → shoulder → elbow, and hip → knee → ankle (`skeleton::boneMatrices`); passengers: `M_seat(t) · M_local`
@@ -250,6 +270,10 @@ the shadow factor, fog and tone mapping. Press **`1`**.
 | Chair swing | ω = ω_max · power(t); equilibrium tan θ = ω²(R + L sin θ)/g; damped spring lag; top rises and tilts |
 | Roller coaster | arc-length physics dv/dt = −g·T_y − μ − k v², plus a station drive, a chain lift and a brake law v ≤ √(2 a d) |
 | Train | constant acceleration to cruise speed; braking starts at d = v²/(2a) and brakes with a = v²/(2d), so it stops exactly at the station |
+| Carousel | ω = ω_max · power(t); each horse moves up and down with y = A sin(4φ + 2πi/3), so it stands still together with the platform |
+| Sky Drop | free fall a = −g + c v², then a magnetic brake a = min(k·v, a_max) − g, which approaches the speed g/k |
+| Bumper cars | rigid bodies on a plane: motor, sideways tyre friction, collision impulses that also turn the cars |
+| Tea cups | platform and turntables turn against each other; the cup follows ω̇ = torque/I − c ω |
 | People | hip, knee and ankle angles are splines through gait curves, opposite legs and arms in antiphase; dφ/dt = 2π v / stride, so feet hardly slide; mesh bent by skinning |
 | Doors | progress p ∈ [0,1], angle = lerp(closed, open, smoothstep(p)) |
 
@@ -292,7 +316,7 @@ See section 7 (lighting), section 11 (animation) and the formula sheet in `docs/
 All parameters live in **`src/core/Config.h`** (defaults) and **`config.ini`** (overrides). Edit
 `config.ini` while the program runs and press **F5**: values such as `FERRIS_WHEEL_SPEED`,
 `PIRATE_MAX_AMPLITUDE`, `SWING_MAX_RPM`, `COASTER_LIFT_SPEED`, `SUN_INTENSITY`, `SHININESS_SCALE`,
-`SPECULAR_SCALE`, `SURFACE_DETAIL`, `SURFACE_BUMP`, `BLOOM`, `AMBIENT_OCCLUSION`, `WIND`, `SOUND_VOLUME`, `CAMERA_BOB`, `CAMERA_SPEED`, `FOV`, `VISITORS`, `RIDER_FILL`, `FERRIS_WHEEL_RADIUS` and `FERRIS_WHEEL_CABINS` take effect
+`SPECULAR_SCALE`, `SURFACE_DETAIL`, `SURFACE_BUMP`, `BLOOM`, `AMBIENT_OCCLUSION`, `WIND`, `SOUND_VOLUME`, `CAMERA_BOB`, `CAMERA_SPEED`, `FOV`, `VISITORS`, `RIDER_FILL`, `CAROUSEL_RPM`, `TOWER_HEIGHT`, `BUMPER_SPEED`, `BUMPER_RUN_TIME`, `TEA_CUPS_RPM`, `FERRIS_WHEEL_RADIUS` and `FERRIS_WHEEL_CABINS` take effect
 immediately (the park is rebuilt; your position is kept).
 
 ## Assets

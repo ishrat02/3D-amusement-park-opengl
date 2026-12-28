@@ -25,11 +25,16 @@
 | Pirate ship | Hull, benches, mast, sail, A-frames, pendulum motion with amplitude envelope | `src/rides/PirateShip.*` | `F` at its platform; HUD shows amplitude |
 | Chair swing | Tower, rotating/lifting/tilting top, chains and chairs swinging outward | `src/rides/ChairSwing.*` | `F` at its gate; HUD shows rpm and swing-out angle |
 | Train ride | Track, locomotive, cars, spinning wheels, station, accelerate/cruise/brake to stop at the station | `src/rides/TrainRide.*` | Ticket → platform → `E` |
-| Popcorn shop | Kiosk, counter, popcorn machine, cups, sign, lights | `src/park/ParkLayout.cpp` (`buildPopcornShop`) | Walk to it; `E` buys popcorn |
+| Carousel | Horses as smooth solids (distance functions), nested transforms, up-and-down motion coupled to the rotation | `src/rides/Carousel.*`, `src/rides/RideShapes.*` | `F` at its gate, `E` boards a horse |
+| Sky Drop | Free fall with air resistance, magnetic (eddy-current) brake, felt weight in G | `src/rides/DropTower.*` | Ticket → `E`; the ride panel shows height, speed and G |
+| Bumper cars | Rigid bodies in the plane, impulses with lever arm, player controls one car, visitors steer the others | `src/rides/BumperCars.*` | Ticket → `E` → `F`; drive with `W A S D` and hit another car off its centre: it spins |
+| Tea cups | Three nested rotations; torque against friction | `src/rides/TeaCups.*` | Ticket → `E` → `F`; spin with `A` / `D` |
+| Balloons, ride pass | Balloon on a string: lift, wind and a distance limit; stamps for every ride and a prize | `src/park/Balloons.*`, `src/app/Application.cpp` (`updateBalloon`, `stampRidePass`) | `E` at the balloon seller, walk, then `B`; board all nine rides |
+| Popcorn shop | Kiosk, machine, kernels as star-shaped surfaces, boxes; player and visitors buy and eat (inverse kinematics for the arms) | `src/park/Popcorn.*`, `src/park/ParkLayout.cpp` (`buildPopcornShop`), `src/people/Crowd.cpp` (`snack`), `src/people/PlayerHands.*`, `src/people/Person.cpp` (`reachFor`) | `E` buys popcorn, click to eat; watch the visitors at the counter |
 | Can toss (game) | Rigid bodies: gravity, spin (quaternions), impulses with restitution and Coulomb friction, fixed time step; prizes | `src/park/CanToss.*`, `src/app/Application.cpp` (`updateCanToss`) | South of the avenue, next to the popcorn shop; `E` plays, hold and release the mouse button |
 | Fireworks | Particles moved in the vertex shader with air resistance, additive blending, glow, light on the park, delayed sound | `src/park/Fireworks.*`, `shaders/motion.glsl` (`sparkPath`), `shaders/surface.glsl` (`sparkLight`) | `N`, wait for the night; `G` repeats the show |
-| Map and photo | Plan drawn from the park data, travel to a place; framebuffer read-back into a BMP file | `src/ui/HUD.cpp` (`drawMap`), `src/park/Park.cpp` (`describeMap`), `src/core/FileUtil.cpp` (`savePhoto`) | `TAB`, then `1`-`9`; `P` |
-| Ticket counters | 5 ride booths + 2 entrance check-in booths, ticket/credit system | `src/scene/Props.cpp` (`ticketBooth`), `src/park/Park.cpp` | `E` at any booth |
+| Map and photo | Plan drawn from the park data, travel to a place; framebuffer read-back into a BMP file | `src/ui/HUD.cpp` (`drawMap`), `src/park/Park.cpp` (`describeMap`), `src/core/FileUtil.cpp` (`savePhoto`) | `TAB`, then `1`-`9` or arrows + `ENTER`; `P` |
+| Ticket counters | 9 ride booths + 2 entrance check-in booths, ticket/credit system | `src/scene/Props.cpp` (`ticketBooth`), `src/park/Park.cpp` | `E` at any booth |
 | Entrance gate | Pillars, arch, 3D sign, bulbs, spotlights, animated two-leaf gate | `src/park/ParkLayout.cpp` (`buildEntrance`), `src/park/Door.*` | `E` near the gate at the start |
 | Day / night | Smooth sun↔moon, ambient, sky, fog, emissive and night-light blend | `src/gfx/Lighting.cpp` (`DayNightCycle`), `shaders/sky.frag` | `N` |
 | HUD / debug mode | Controls, status, ride info, prompts, messages; F1 debug panel | `src/ui/*` | `H`, `F1` |

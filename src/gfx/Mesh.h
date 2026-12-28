@@ -41,6 +41,11 @@ public:
     bool empty() const { return indices.empty(); }
 
     // ---- unit primitives, placed by the model matrix M ----
+    // Round shapes get more segments than asked for if they are so big that their corners would
+    // show (outline more than ROUNDNESS away from the true circle). Fewer than 6 segments are a
+    // deliberate shape, e.g. the four-sided roof of a gate pillar.
+    static constexpr float ROUNDNESS = 0.003f;                                // metres
+    static int segmentsFor(float radius, int wanted);
     void addBox(const mat4& M, const Material& mat);                          // cube -0.5..0.5
     void addCylinder(const mat4& M, const Material& mat, int segments = 16, bool caps = true); // d=1, y -0.5..0.5
     void addCone(const mat4& M, const Material& mat, int segments = 16);      // base d=1 at y=-0.5, apex y=+0.5

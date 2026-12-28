@@ -59,6 +59,12 @@ int buildTable(ConfigEntry* t) {
     ENTRY("TRAIN_CRUISE_SPEED", trainCruiseSpeed) ENTRY("TRAIN_ACCEL", trainAccel)
     ENTRY("TRAIN_BRAKE_DECEL", trainBrakeDecel)   ENTRY("TRAIN_LAPS", trainLaps)
     ENTRY("TRAIN_CARS", trainCars)
+    ENTRY("CAROUSEL_RPM", carouselRPM)            ENTRY("TOWER_HEIGHT", towerHeight)
+    ENTRY("BUMPER_SPEED", bumperSpeed)            ENTRY("BUMPER_RUN_TIME", bumperRunTime)
+    ENTRY("TEA_CUPS_RPM", teaCupsRPM)
+    ENTRY("PRICE_CAROUSEL", priceCarousel)        ENTRY("PRICE_TOWER", priceTower)
+    ENTRY("PRICE_BUMPER_CARS", priceBumperCars)   ENTRY("PRICE_TEA_CUPS", priceTeaCups)
+    ENTRY("PRICE_BALLOON", priceBalloon)
     ENTRY("VISITORS", visitors)                   ENTRY("RIDER_FILL", riderFill)
     ENTRY("DOOR_OPEN_TIME", doorOpenTime)         ENTRY("GATE_OPEN_TIME", gateOpenTime)
     ENTRY("START_BALANCE", startBalance)          ENTRY("PRICE_COASTER", priceCoaster)
@@ -86,7 +92,7 @@ bool loadConfig(const std::string& path) {
         std::printf("[config] '%s' not found - using built-in defaults\n", path.c_str());
         return false;
     }
-    ConfigEntry table[128];
+    ConfigEntry table[192];
     int count = buildTable(table);
 
     char line[512];

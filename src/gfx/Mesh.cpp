@@ -1,5 +1,6 @@
 #include "gfx/Mesh.h"
 #include "gfx/Font5x7.h"
+#include <algorithm>
 #include <cstring>
 
 static_assert(sizeof(Vertex) == 72, "Vertex layout must be tightly packed (18 floats)");
@@ -27,6 +28,13 @@ MeshBuilder::Xform::Xform(const mat4& m) : M(m), N(normalMatrix(m)), flip(determ
     grain = (size.x >= size.y && size.x >= size.z) ? 0 : (size.y >= size.z ? 1 : 2);
     float seed = m.m[12] * 12.9898f + m.m[13] * 78.233f + m.m[14] * 37.719f;
     offset = vec3(unitHash(seed), unitHash(seed + 1.7f), unitHash(seed + 4.1f)) * 10.0f;
+}
+
+int MeshBuilder::segmentsFor(float radius, int wanted) {
+    if (wanted < 6 || radius <= ROUNDNESS) return wanted;
+    // distance between arc and chord: r (1 - cos(pi / n))
+    const int needed = (int)std::ceil(PI / std::acos(1.0f - ROUNDNESS / radius));
+    return std::max(wanted, std::min(needed, 96));
 }
 
 unsigned int MeshBuilder::addVertex(const vec3& p, const vec3& n, const Material& mat) {
@@ -99,6 +107,7 @@ void MeshBuilder::addBlock(const vec3& center, const vec3& size, const Material&
 
 void MeshBuilder::addCylinder(const mat4& M, const Material& mat, int seg, bool caps) {
     Xform x(M);
+    seg = segmentsFor(0.5f * maxf(x.size.x, x.size.z), seg);
     unsigned int base = (unsigned int)vertices.size();
     for (int i = 0; i <= seg; ++i) {
         float a = TWO_PI * (float)i / (float)seg;
@@ -130,6 +139,7 @@ void MeshBuilder::addCylinder(const mat4& M, const Material& mat, int seg, bool 
 
 void MeshBuilder::addCone(const mat4& M, const Material& mat, int seg) {
     Xform x(M);
+    seg = segmentsFor(0.5f * maxf(x.size.x, x.size.z), seg);
     unsigned int base = (unsigned int)vertices.size();
     for (int i = 0; i <= seg; ++i) {
         float a = TWO_PI * (float)i / (float)seg;
@@ -155,6 +165,8 @@ void MeshBuilder::addCone(const mat4& M, const Material& mat, int seg) {
 
 void MeshBuilder::addSphere(const mat4& M, const Material& mat, int slices, int stacks) {
     Xform x(M);
+    slices = segmentsFor(0.5f * maxf(x.size.x, x.size.z), slices);
+    stacks = segmentsFor(0.5f * maxf(x.size.y, maxf(x.size.x, x.size.z)), 2 * stacks + 1) / 2;
     unsigned int base = (unsigned int)vertices.size();
     for (int i = 0; i <= stacks; ++i) {
         float phi = PI * (float)i / (float)stacks;         // 0 at top, PI at bottom
@@ -176,6 +188,8 @@ void MeshBuilder::addSphere(const mat4& M, const Material& mat, int slices, int 
 
 void MeshBuilder::addHemisphere(const mat4& M, const Material& mat, int slices, int stacks) {
     Xform x(M);
+    slices = segmentsFor(0.5f * maxf(x.size.x, x.size.z), slices);
+    stacks = segmentsFor(0.5f * maxf(x.size.y, maxf(x.size.x, x.size.z)), 4 * stacks + 3) / 4;
     unsigned int base = (unsigned int)vertices.size();
     for (int i = 0; i <= stacks; ++i) {
         float phi = 0.5f * PI * (float)i / (float)stacks;
@@ -197,6 +211,8 @@ void MeshBuilder::addHemisphere(const mat4& M, const Material& mat, int slices, 
 
 void MeshBuilder::addTorus(const mat4& M, const Material& mat, float R, float r, int ringSeg, int tubeSeg) {
     Xform x(M);
+    ringSeg = segmentsFor((R + r) * maxf(x.size.x, x.size.z), ringSeg);
+    tubeSeg = segmentsFor(r * maxf(x.size.x, maxf(x.size.y, x.size.z)), tubeSeg);
     unsigned int base = (unsigned int)vertices.size();
     for (int i = 0; i <= ringSeg; ++i) {
         float u = TWO_PI * (float)i / (float)ringSeg;
@@ -218,6 +234,7 @@ void MeshBuilder::addTorus(const mat4& M, const Material& mat, float R, float r,
 
 void MeshBuilder::addDisc(const mat4& M, const Material& mat, int seg) {
     Xform x(M);
+    seg = segmentsFor(0.5f * maxf(x.size.x, x.size.z), seg);
     vec3 up(0.0f, 1.0f, 0.0f);
     unsigned int center = emit(x, vec3(0.0f), up, mat);
     unsigned int ring = (unsigned int)vertices.size();

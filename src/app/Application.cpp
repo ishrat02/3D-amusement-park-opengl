@@ -3,7 +3,9 @@
 #include "core/Config.h"
 #include "core/FileUtil.h"
 #include "gfx/GL.h"
+#include "rides/BumperCars.h"
 #include "rides/ChairSwing.h"
+#include "rides/DropTower.h"
 #include "rides/FerrisWheel.h"
 #include "rides/PirateShip.h"
 #include "rides/RollerCoaster.h"
@@ -33,6 +35,7 @@ bool Application::init() {
     m_ctx.playCanToss = [this]() { playCanToss(); };
     m_ctx.sitDown = [this](const mat4& eye) { sitDown(eye); };
     createPark();
+    m_hands.init();
     if (cfg.soundVolume > 0.0f) m_audio.start();
 
     m_camera.fovDegrees = cfg.fov;
@@ -123,6 +126,8 @@ int Application::run() {
                 else updateWalkOrFly(dt);
                 handleInteractionKeys();
                 updateFireworks(dt);
+                updateBalloon();
+                updatePopcorn(dt);
             }
             m_photoFlash = maxf(m_photoFlash - dt * 2.2f, 0.0f);
             if (m_ctx.player.messageTimer > 0.0f) m_ctx.player.messageTimer -= dt;
@@ -154,11 +159,11 @@ void Application::handleGlobalKeys() {
         else m_talk.end();
     }
     if (m_paused) {
-        if (in.leftClicked()) { setPaused(false); m_throwReady = false; }     // this click throws no ball
+        if (in.leftClicked()) { setPaused(false); m_throwReady = false; m_clickUsed = true; }     // this click throws no ball
         if (in.keyPressed('X')) m_quit = true;
         return;
     }
-    if (in.leftClicked() && !in.isMouseCaptured()) in.setMouseCaptured(true);
+    if (in.leftClicked() && !in.isMouseCaptured()) { in.setMouseCaptured(true); m_clickUsed = true; }
 
     if (in.keyPressed(Key::F11)) in.toggleFullscreen();
     if (m_typing) return;                                             // letters belong to the question
@@ -189,6 +194,10 @@ void Application::handleGlobalKeys() {
     if (m_showMap) {
         for (int i = 0; i < (int)m_map.places.size() && i < 9; ++i)
             if (in.keyPressed('1' + i)) { travelTo(i); return; }
+        const int places = (int)m_map.places.size();
+        if (in.keyPressed(Key::Up)) m_mapChoice = (m_mapChoice + places - 1) % places;
+        if (in.keyPressed(Key::Down)) m_mapChoice = (m_mapChoice + 1) % places;
+        if (in.keyPressed(Key::Enter)) { travelTo(m_mapChoice); return; }
     }
 
     // ---- shading model switch (Gouraud <-> Phong) ----
@@ -289,6 +298,7 @@ void Application::updateRideCamera() {
     m_ctx.playerRide = m_ride;
     m_ctx.playerSeat = m_seat;
     Platform& in = m_platform;
+    m_ride->steer((in.keyDown('W') ? 1.0f : 0.0f) - (in.keyDown('S') ? 1.0f : 0.0f), (in.keyDown('D') ? 1.0f : 0.0f) - (in.keyDown('A') ? 1.0f : 0.0f));
     m_rideYaw = clampf(m_rideYaw + in.mouseDeltaX() * cfg.mouseSensitivity, -160.0f, 160.0f);
     m_ridePitch = clampf(m_ridePitch - in.mouseDeltaY() * cfg.mouseSensitivity, -80.0f, 80.0f);
 
@@ -309,6 +319,7 @@ void Application::updateRideCamera() {
 
 void Application::boardRide(Ride* ride, int seat) {
     if (!ride) return;
+    if (m_ride) m_ride->playerLeaves();
     m_modeBeforeRide = m_mode == CameraMode::Ride ? CameraMode::Walk : m_mode;
     m_mode = CameraMode::Ride;
     m_ride = ride;
@@ -321,12 +332,15 @@ void Application::boardRide(Ride* ride, int seat) {
         f->riddenCabin = seat;
     }
     if (ride->state() == RideState::Stopped) ride->requestStart();
+    ride->playerEnters(seat);
     m_ctx.player.notify("Enjoy the " + ride->name() + "!  (Q = leave the ride)", 3.5f);
+    stampRidePass(*ride);
     updateRideCamera();
 }
 
 void Application::leaveRide() {
     if (!m_ride) return;
+    m_ride->playerLeaves();
     if (FerrisWheel* f = dynamic_cast<FerrisWheel*>(m_ride)) f->riddenCabin = -1;
     m_feet = m_ride->exitPoint;
     m_feet = m_park->collision().resolve(m_feet, cfg.playerRadius, 0.0f);
@@ -467,6 +481,60 @@ void Application::updateFireworks(float dt) {
     m_ctx.player.notify("FIREWORKS! Look at the sky behind the train", 5.0f);
 }
 
+// Every ride gives one stamp; a full pass is worth a present.
+void Application::stampRidePass(const Ride& ride) {
+    PlayerState& p = m_ctx.player;
+    if (!p.stamps.insert(ride.name()).second) return;
+    const int all = (int)m_park->rides().size(), done = (int)p.stamps.size();
+    char text[120];
+    if (done < all) {
+        std::snprintf(text, sizeof(text), "%s: new stamp on your ride pass (%d of %d)", ride.name().c_str(), done, all);
+    } else if (!p.passRewarded) {
+        p.passRewarded = true;
+        p.balance += 500;
+        ++p.chimes;
+        std::snprintf(text, sizeof(text), "RIDE PASS COMPLETE! You tried everything and win 500 credits!");
+    } else {
+        return;
+    }
+    p.notify(text, 5.0f);
+}
+
+// The hand that holds the string: in front of the player on the left
+void Application::updateBalloon() {
+    Balloons& b = m_park->balloons();
+    b.visible = m_mode != CameraMode::Ride;                 // it waits at the entrance of the ride
+    if (m_mode == CameraMode::Fly || m_mode == CameraMode::Ride) return;
+    const vec3 flat = normalize(vec3(m_camera.forward.x, 0.0f, m_camera.forward.z) + vec3(1e-4f, 0.0f, 0.0f)), right(-flat.z, 0.0f, flat.x);
+    b.setHand(m_camera.position + flat * 1.05f - right * 0.80f - vec3(0.0f, 0.82f, 0.0f));
+    if (b.held() && !m_talk.active() && m_platform.keyPressed('B')) {
+        b.letGo();
+        m_ctx.player.notify("There it goes!", 2.0f);
+    }
+}
+
+// Every click takes a handful out of the box.
+void Application::updatePopcorn(float dt) {
+    const bool free = (m_mode == CameraMode::Walk || m_mode == CameraMode::Sit) && !m_showMap;      // hands are needed in the rides
+    float& fill = m_ctx.player.popcorn;
+    if (free && m_platform.leftClicked() && !m_clickUsed) {
+        Crowd& crowd = m_park->crowd();
+        const int bin = fill == 0.0f && m_hands.idle() ? crowd.binNear(m_camera.position, 2.6f) : -1;
+        if (bin >= 0) {
+            crowd.throwBox(m_hands.boxPosition(m_camera), bin);
+            m_hands.letGo();
+            fill = -1.0f;
+            m_ctx.player.notify("Thank you for keeping the park clean!", 2.5f);
+        } else if (fill == 0.0f && m_hands.idle()) {
+            m_ctx.player.notify("The box is empty. Go to a litter bin and click to throw it away.", 3.5f);
+        } else {
+            m_hands.eat();
+        }
+    }
+    m_clickUsed = false;
+    if (m_hands.update(dt, fill, free)) m_ctx.player.notify("All gone! Click next to a litter bin to throw the box away.", 4.5f);
+}
+
 void Application::travelTo(int place) {
     const ParkMap::Place& p = m_map.places[place];
     if (m_mode == CameraMode::Ride) leaveRide();
@@ -506,6 +574,8 @@ ParkKnowledge Application::parkKnowledge() const {
     k.fountain = m_park->fountainPosition();
     k.canToss = m_park->canToss().counter();
     k.canTossPrice = (int)cfg.priceCanToss;
+    k.balloons = m_park->balloons().counter();
+    k.balloonPrice = (int)cfg.priceBalloon;
     k.fireworks = m_park->fireworks().running();
     k.popcornPrice = (int)cfg.pricePopcorn;
     k.credits = m_ctx.player.balance;
@@ -662,6 +732,9 @@ void Application::updateSound(float dt) {
     if (!bursts.empty() && !m_paused) { ++s.bangs; s.bang = hear(bursts[0], 90.0f, 600.0f, 0.55f); }
     s.clanks = m_park->canToss().impacts();
     s.clank = m_park->canToss().impactStrength() * clampf(1.3f - 0.08f * distance(ear, m_park->canToss().target()), 0.0f, 1.0f);
+    const BumperCars* cars = m_park->bumperCars();
+    if (cars->bumps() != s.bumps) s.bump = hear(cars->bumpPosition(), 7.0f, 40.0f, cars->bumpStrength());
+    s.bumps = cars->bumps();
     m_audio.setScene(s);
 }
 
@@ -710,6 +783,7 @@ void Application::render() {
         m_renderer.drawSky(view, projection, m_camera.position, m_lighting);
         m_renderer.beginScenePass(view, projection, m_camera.position, m_lighting);
         m_park->draw(m_renderer);
+        m_hands.draw(m_renderer, m_camera, m_park->crowd().popcorn(), m_stride, m_walkAmount);
         m_renderer.endScenePass();
 
         // ---- pass 3: ambient occlusion and glow (post-processing) ----
@@ -742,9 +816,14 @@ void Application::fillHud(HudInfo& in) const {
     in.balance = m_ctx.player.balance;
     in.tickets = m_ctx.player.totalTickets();
     in.teddies = m_ctx.player.teddies;
+    in.popcorn = m_ctx.player.popcorn > 0.0f ? (int)std::ceil(m_ctx.player.popcorn / PlayerHands::BITE - 0.1f) : 0;
+    in.ridesTaken = (int)m_ctx.player.stamps.size();
+    in.ridesTotal = (int)m_park->rides().size();
     in.photoFlash = m_photoFlash;
     if (m_showMap && !m_talk.active()) {
         in.map = &m_map;
+        in.mapChoice = m_mapChoice;
+        in.stamps = &m_ctx.player.stamps;
         in.mapPlayer = m_mode == CameraMode::Walk ? m_feet : m_camera.position;
         in.mapView = m_camera.forward;
     }
@@ -756,7 +835,8 @@ void Application::fillHud(HudInfo& in) const {
     // ---- prompt ----
     const Interactable* focus = m_park->interactions().focus();
     if (m_mode == CameraMode::Ride && m_ride) {
-        in.prompt = "Riding the " + m_ride->name() + "\nMouse: look around   F: start / stop   Q: leave the ride";
+        const std::string keys = m_ride->controlHint();
+        in.prompt = "Riding the " + m_ride->name() + "\n" + (keys.empty() ? "" : keys + "   ") + "Mouse: look around   F: start / stop   Q: leave the ride";
         if (dynamic_cast<FerrisWheel*>(m_ride)) {
             std::snprintf(buf, sizeof(buf), "\nCabin #%d   LEFT / RIGHT: switch to another cabin", m_seat + 1);
             in.prompt += buf;
@@ -818,6 +898,11 @@ void Application::fillHud(HudInfo& in) const {
         } else if (const FerrisWheel* f = dynamic_cast<const FerrisWheel*>(ride)) {
             std::snprintf(buf, sizeof(buf), "Selected cabin : #%d", f->selectedCabin + 1);
             in.rideExtra = buf;
+        } else if (const DropTower* d = dynamic_cast<const DropTower*>(ride)) {
+            std::snprintf(buf, sizeof(buf), "Height : %.0f m\nWeight : %.1f G\nPhase : %s", d->height(), d->weight(), d->phaseName());
+            in.rideExtra = buf;
+        } else if (const BumperCars* b = dynamic_cast<const BumperCars*>(ride)) {
+            if (m_ride) { std::snprintf(buf, sizeof(buf), "Bumps : %d", b->hits()); in.rideExtra = buf; }
         } else if (const TrainRide* t = dynamic_cast<const TrainRide*>(ride)) {
             std::snprintf(buf, sizeof(buf), "Laps left : %d", t->lapsRemaining());
             in.rideExtra = buf;

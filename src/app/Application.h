@@ -19,6 +19,7 @@
 #include "gfx/Renderer.h"
 #include "park/Park.h"
 #include "people/Conversation.h"
+#include "people/PlayerHands.h"
 #include "raytracing/RayTracer.h"
 #include "scene/Camera.h"
 #include "ui/HUD.h"
@@ -58,6 +59,9 @@ private:
     void leaveCanToss();
     void updateCanToss(float dt);
     void updateFireworks(float dt);
+    void updateBalloon();
+    void updatePopcorn(float dt);
+    void stampRidePass(const Ride& ride);
     void travelTo(int place);       // walk to a place chosen on the map
     void takePhoto();
     void setPaused(bool paused);
@@ -103,8 +107,12 @@ private:
     bool  m_prizeGiven = false;
     std::string m_gameResult;
 
+    PlayerHands m_hands;          // hold the popcorn
+    bool  m_clickUsed = false;    // this click only gave the mouse back to the program
+
     ParkMap m_map;
     bool  m_showMap = false;
+    int   m_mapChoice = 0;
     bool  m_photoWanted = false;
     float m_photoFlash = 0.0f;
     bool  m_showSeen = false;     // tonight's fireworks have started

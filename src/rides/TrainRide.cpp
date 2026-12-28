@@ -1,6 +1,7 @@
 #include "rides/TrainRide.h"
 #include "core/Config.h"
 #include "gfx/Renderer.h"
+#include "rides/RideShapes.h"
 #include "scene/Collision.h"
 #include "scene/Props.h"
 #include "scene/StaticBatch.h"
@@ -53,10 +54,21 @@ void TrainRide::buildTrack(StaticBatch& batch, CollisionWorld& col) {
     Material rail = metal(rgb(150, 150, 155));
     const float L = m_track.length();
 
-    for (float s = 0.0f; s < L; s += 1.0f) {
-        vec3 p0 = m_track.position(s), p1 = m_track.position(s + 1.0f);
-        vec3 g0(p0.x, 0.05f, p0.z), g1(p1.x, 0.05f, p1.z);
-        b.addBeam(g0, g1, 2.4f, 0.1f, ballast, vec3(0, 1, 0));
+    // gravel bed: one continuous band with sloping sides, so that it stays closed in the bends
+    const int pieces = (int)std::ceil(L / 0.5f);
+    const float across[4] = {-1.32f, -1.16f, 1.16f, 1.32f}, height[4] = {0.0f, 0.10f, 0.10f, 0.0f};
+    const vec3 slope[3] = {vec3(-0.10f, 0.16f, 0), vec3(0, 1, 0), vec3(0.10f, 0.16f, 0)};
+    for (int strip = 0; strip < 3; ++strip) {
+        unsigned int last = 0;
+        for (int i = 0; i <= pieces; ++i) {
+            vec3 p, f, u, r;
+            m_track.frame(L * (i % pieces) / pieces, p, f, u, r);
+            const vec3 n = r * slope[strip].x + vec3(0, slope[strip].y, 0), ground(p.x, 0.0f, p.z);
+            const unsigned int v = b.addVertex(ground + r * across[strip] + vec3(0, height[strip], 0), n, ballast);
+            b.addVertex(ground + r * across[strip + 1] + vec3(0, height[strip + 1], 0), n, ballast);
+            if (i > 0) { b.addTriangle(last, last + 1, v + 1); b.addTriangle(last, v + 1, v); }
+            last = v;
+        }
     }
     for (float s = 0.0f; s < L; s += 0.7f) {
         vec3 p, f, u, r;
@@ -78,7 +90,7 @@ void TrainRide::buildTrack(StaticBatch& batch, CollisionWorld& col) {
     float px0 = c.x - 9.5f, px1 = c.x + 9.5f;
     vec3 pc((px0 + px1) * 0.5f, 0.0f, (pz0 + pz1) * 0.5f);
     b.addBlock(pc + vec3(0, 0.32f, 0), vec3(px1 - px0, 0.64f, pz1 - pz0), concrete(rgb(175, 165, 150)));
-    b.addBlock(pc + vec3(0, 0.655f, 0), vec3(px1 - px0, 0.03f, pz1 - pz0), planks(rgb(150, 105, 65)));
+    b.addBlock(pc + vec3(0, 0.655f, 0), vec3(px1 - px0 + 0.06f, 0.03f, pz1 - pz0 + 0.06f), planks(rgb(150, 105, 65)));
     b.addBlock(vec3(pc.x, 0.67f, pz0 + 0.1f), vec3(px1 - px0, 0.02f, 0.15f), painted(Materials::yellow()));
     col.addPlatform(px0, pz0, px1, pz1 + 1.4f, 0.65f);
     // a wide step on the path side
@@ -123,22 +135,66 @@ void TrainRide::buildMeshes() {
         b.addCylinder(translate(0, 1.35f, -0.55f) * rotateX(PI * 0.5f) * scale(1.1f, 2.6f, 1.1f), boiler, 20, true);
         for (int i = 0; i < 3; ++i)
             b.addCylinder(translate(0, 1.35f, -1.5f + i * 0.9f) * rotateX(PI * 0.5f) * scale(1.16f, 0.08f, 1.16f), gold, 20, false);
-        b.addCylinder(translate(0, 1.35f, -1.95f) * rotateX(PI * 0.5f) * scale(1.15f, 0.25f, 1.15f), black, 20, true);
-        b.addCylinder(translate(0, 2.15f, -1.45f) * scale(0.36f, 0.75f, 0.36f), black, 12, true);
-        b.addCone(translate(0, 2.68f, -1.45f) * rotateX(PI) * scale(0.62f, 0.35f, 0.62f), black, 12);
-        b.addHemisphere(translate(0, 1.85f, -0.4f) * scale(0.6f, 0.6f, 0.6f), gold, 12, 5);
-        b.addBox(translate(0, 1.75f, -2.0f) * scale(0.3f, 0.3f, 0.2f), black);
-        b.addSphere(translate(0, 1.75f, -2.12f) * scale(0.24f), emissive(rgb(255, 245, 200), 3.0f), 10, 6);
+        // smokebox with a round door: rim, bolts, two hinges and the locking wheel
+        const float AXIS = 1.35f, FRONT = -2.03f;
+        Material iron = Material(rgb(58, 61, 66), 0.38f, 0.80f, 0.45f, 38.0f);
+        Material bright = metal(rgb(176, 180, 186));
+        b.addCylinder(translate(0, AXIS, FRONT + 0.115f) * rotateX(PI * 0.5f) * scale(1.17f, 0.23f, 1.17f), iron, 40, true);
+        const mat4 door = translate(0, AXIS, FRONT) * rotateX(-PI * 0.5f);      // +Y points forward
+        std::vector<vec2> dome = {vec2(0.450f, -0.01f), vec2(0.450f, 0.030f)};
+        for (int i = 0; i <= 8; ++i) dome.push_back(vec2(0.435f * (1.0f - i / 8.0f), 0.040f + 0.050f * (1.0f - (1.0f - i / 8.0f) * (1.0f - i / 8.0f))));
+        RideShapes::lathe(b, door, dome, Material(rgb(74, 78, 84), 0.38f, 0.80f, 0.55f, 46.0f), 40);
+        b.addTorus(door * translate(0, 0.022f, 0), gold, 0.465f, 0.018f, 40, 8);
+        for (int i = 0; i < 16; ++i) {
+            const float a = TWO_PI * (i + 0.5f) / 16.0f;
+            b.addSphere(door * translate(0.530f * std::cos(a), 0.002f, 0.530f * std::sin(a)) * scale(0.036f), bright, 8, 6);
+        }
+        for (int side = -1; side <= 1; side += 2) {
+            b.addBox(translate(0.235f, AXIS + side * 0.19f, FRONT - 0.068f) * rotateY(0.13f) * scale(0.42f, 0.045f, 0.022f), iron);
+            b.addTube(vec3(0.462f, AXIS + side * 0.19f - 0.05f, FRONT - 0.040f), vec3(0.462f, AXIS + side * 0.19f + 0.05f, FRONT - 0.040f), 0.022f, bright, 10, true);
+        }
+        b.addTube(vec3(0, AXIS, FRONT - 0.07f), vec3(0, AXIS, FRONT - 0.17f), 0.026f, bright, 12, true);
+        b.addTorus(door * translate(0, 0.135f, 0), bright, 0.105f, 0.012f, 28, 8);
+        for (int i = 0; i < 3; ++i) {
+            const float a = PI * i / 3.0f + 0.3f;
+            const vec3 d(0.105f * std::cos(a), 0.105f * std::sin(a), 0.0f), c(0, AXIS, FRONT - 0.135f);
+            b.addTube(c - d, c + d, 0.008f, bright, 6, false);
+        }
+        // number plate below the locking wheel
+        b.addBlock(vec3(0, AXIS - 0.275f, FRONT - 0.075f), vec3(0.22f, 0.17f, 0.04f), gold);
+        b.addBlock(vec3(0, AXIS - 0.275f, FRONT - 0.085f), vec3(0.19f, 0.14f, 0.04f), red);
+        Props::text(b, "7", translate(0, AXIS - 0.275f, FRONT - 0.107f) * rotateY(PI), 0.015f, 0.010f, gold);
+        // chimney with a flared rim
+        std::vector<vec2> chimney = {vec2(0.27f, -0.02f), vec2(0.20f, 0.08f), vec2(0.165f, 0.18f), vec2(0.18f, 0.62f), vec2(0.29f, 0.80f), vec2(0.31f, 0.81f),
+                                     vec2(0.31f, 0.87f), vec2(0.27f, 0.88f), vec2(0.15f, 0.70f), vec2(0.0f, 0.68f)};
+        RideShapes::lathe(b, translate(0, 1.90f, -1.45f), chimney, iron, 32);
+        b.addTorus(translate(0, 2.745f, -1.45f), gold, 0.312f, 0.014f, 32, 6);
+        b.addHemisphere(translate(0, 1.85f, -0.4f) * scale(0.6f, 0.6f, 0.6f), gold, 24, 10);
+        // headlamp on a bracket above the door
+        const vec3 lamp(0, 2.06f, -1.98f);
+        b.addBlock(lamp - vec3(0, 0.155f, 0), vec3(0.16f, 0.06f, 0.20f), iron);
+        b.addTube(lamp + vec3(0, 0, 0.13f), lamp - vec3(0, 0, 0.13f), 0.140f, iron, 28, true);
+        b.addHemisphere(translate(lamp + vec3(0, 0, 0.13f)) * rotateX(PI * 0.5f) * scale(0.28f, 0.10f, 0.28f), iron, 28, 6);
+        b.addTorus(translate(lamp - vec3(0, 0, 0.13f)) * rotateX(PI * 0.5f), gold, 0.137f, 0.016f, 32, 8);
+        b.addSphere(translate(lamp - vec3(0, 0, 0.125f)) * scale(0.250f, 0.250f, 0.060f), emissive(rgb(255, 244, 205), 1.5f), 24, 10);
         // cab
-        b.addBox(translate(0, 1.05f, 1.35f) * scale(1.5f, 0.6f, 1.3f), red);
+        b.addBox(translate(0, 1.06f, 1.34f) * scale(1.46f, 0.58f, 1.28f), red);
         b.addBox(translate(-0.72f, 1.75f, 1.35f) * scale(0.07f, 0.9f, 1.3f), red);
         b.addBox(translate(0.72f, 1.75f, 1.35f) * scale(0.07f, 0.9f, 1.3f), red);
         b.addBox(translate(0, 1.75f, 0.73f) * scale(1.5f, 0.9f, 0.07f), red);
         b.addBox(translate(0, 1.85f, 0.69f) * scale(1.0f, 0.4f, 0.02f), Materials::glass(rgb(120, 160, 190)));
         b.addBox(translate(0, 2.35f, 1.35f) * scale(1.8f, 0.1f, 1.7f), black);
-        // cow-catcher and buffer beam
-        b.addBox(translate(0, 0.45f, -2.15f) * rotateX(0.6f) * scale(1.3f, 0.08f, 0.6f), painted(Materials::yellow()));
-        b.addBox(translate(0, 0.75f, -2.0f) * scale(1.6f, 0.25f, 0.15f), red);
+        // buffer beam with two buffers, cow-catcher below
+        b.addBlock(vec3(0, 0.72f, -2.13f), vec3(1.6f, 0.24f, 0.12f), red);
+        for (int side = -1; side <= 1; side += 2) {
+            const float x = side * 0.56f;
+            b.addTube(vec3(x, 0.72f, -2.18f), vec3(x, 0.72f, -2.31f), 0.055f, iron, 16, false);
+            b.addTube(vec3(x, 0.72f, -2.31f), vec3(x, 0.72f, -2.345f), 0.125f, bright, 24, true);
+        }
+        for (int i = -4; i <= 4; ++i)
+            b.addBeam(vec3(i * 0.135f, 0.62f, -2.17f), vec3(i * 0.115f, 0.13f, -2.44f + 0.030f * std::abs(i)), 0.045f, 0.035f, painted(Materials::yellow()), vec3(0, 0, 1));
+        for (int side = -1; side <= 1; side += 2)
+            b.addBeam(vec3(0, 0.13f, -2.44f), vec3(side * 0.48f, 0.13f, -2.31f), 0.050f, 0.050f, painted(Materials::yellow()), vec3(0, 1, 0));
         m_locoMesh.upload(b);
     }
     // ---- passenger car ----

@@ -37,8 +37,9 @@ void SoundSynth::render(short* stereo, int frames, const SoundScene& target) {
     if (m_first) {
         m_first = false;
         m_steps = target.steps; m_whistles = target.whistles; m_chimes = target.chimes;
-        m_bangs = target.bangs; m_clanks = target.clanks;
+        m_bangs = target.bangs; m_clanks = target.clanks; m_bumps = target.bumps;
     }
+    if (target.bumps != m_bumps) { m_bumps = target.bumps; m_bumpTime = 0.0f; m_bumpVolume = target.bump; }
     // ---- events since the last block ----
     if (target.steps != m_steps) { m_steps = target.steps; m_stepTime = 0.0f; m_stepVolume = 0.6f + 0.4f * random(); }
     if (target.whistles != m_whistles) { m_whistles = target.whistles; m_whistleTime = 0.0f; }
@@ -58,7 +59,7 @@ void SoundSynth::render(short* stereo, int frames, const SoundScene& target) {
     }
 
     const float THUMP = lowPassFactor(190.0f), DEEP = lowPassFactor(38.0f);
-    const float SMOOTH = lowPassFactor(6.0f);
+    const float SMOOTH = lowPassFactor(6.0f), BUMP = lowPassFactor(260.0f);
     const float WIND = lowPassFactor(260.0f), GUST = lowPassFactor(0.25f), RUSH = lowPassFactor(420.0f);
     const float WATER_LOW = lowPassFactor(1700.0f), WATER_HIGH = lowPassFactor(450.0f);
     const float RUMBLE = lowPassFactor(210.0f), SUBSONIC = lowPassFactor(55.0f), ROAR = bandPassFactor(420.0f), CATCH = bandPassFactor(1900.0f);
@@ -197,6 +198,14 @@ void SoundSynth::render(short* stereo, int frames, const SoundScene& target) {
                         + 0.5f * noise() * decay(m_clankTime, 0.008f);
             pan(0.10f * m_clankVolume * minf(m_clankTime * 900.0f, 1.0f) * value, 0.5f);
             m_clankTime += DT;
+        }
+        // ---- bumper cars: rubber against rubber, soft and dull ----
+        if (m_bumpTime < 0.5f) {
+            float value = m_bumpLow2.run(m_bumpLow.run(noise(), BUMP), BUMP);
+            value -= m_bumpSub.run(value, SUBSONIC);
+            float swell = minf(m_bumpTime / 0.014f, 1.0f);
+            add(0.55f * swell * swell * decay(m_bumpTime, 0.060f) * value, m_bumpVolume);
+            m_bumpTime += DT;
         }
         // ---- chime: two bell tones ----
         if (m_chimeTime < 1.6f) {

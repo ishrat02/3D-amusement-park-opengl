@@ -8,6 +8,18 @@ constexpr float PersonModel::STRIDE;
 
 // ------------------------------------------------------------------- poses --
 namespace {
+const float POLE_RADIUS = 0.028f, POLE_AHEAD = 0.390f;       // pole of the carousel horses, seen from the hips (see Carousel.cpp)
+
+mat4 pelvisMatrix(const Pose& p) { return translate(p.sway, 0.0f, 0.0f) * rotateY(p.pelvisYaw) * rotateZ(p.pelvisRoll); }
+mat4 chestMatrix(const Pose& p, const mat4& pelvis) {
+    return pelvis * translate(0.0f, WAIST_Y, 0.0f) * rotateY(p.chestYaw) * rotateZ(p.chestRoll) * rotateX(-p.lean) * translate(0.0f, -WAIST_Y, 0.0f);
+}
+void armMatrices(const Pose& p, const mat4& chest, int side, mat4& upper, mat4& fore) {
+    const float s = side == 0 ? -1.0f : 1.0f;
+    upper = chest * translate(s * SHOULDER_X, SHOULDER_Y, 0.0f) * rotateZ(s * p.armSpread[side]) * rotateX(p.shoulder[side]);
+    fore = upper * translate(0.0f, -UPPER_ARM, 0.0f) * rotateY(s * p.armTurn[side]) * rotateX(p.elbow[side]) * rotateY(s * p.palm[side]);
+}
+
 // Joint angles during one walk cycle in degrees, one value every 10 %, starting when
 // the heel touches the ground (typical curves from gait analysis). The foot is on the
 // ground for the first 60 % and swings forward during the rest.
@@ -95,7 +107,7 @@ Pose idlePose(float time, float habit) {
 Pose sittingPose() {
     Pose p;
     for (int side = 0; side < 2; ++side) {
-        p.hip[side] = 1.48f;
+        p.hip[side] = SITTING_HIP;
         p.knee[side] = 1.42f;
         p.shoulder[side] = 0.50f;
         p.elbow[side] = 0.92f;
@@ -104,6 +116,49 @@ Pose sittingPose() {
         p.palm[side] = 0.75f;
     }
     p.legSpread = 0.05f;
+    return p;
+}
+
+Pose astridePose() {
+    Pose p = sittingPose();
+    for (int side = 0; side < 2; ++side) {
+        p.hip[side] = 0.80f;
+        p.knee[side] = 1.08f;
+        p.ankle[side] = 0.28f;                               // the soles stay level in the stirrups
+        p.fingers[side] = 1.05f;
+        // both hands around the pole, one above the other
+        reachFor(p, side, gripPoint(side, POLE_RADIUS), vec3(0.0f, side ? 0.40f : 0.29f, -POLE_AHEAD), vec3(side ? -1.0f : 1.0f, 0.0f, 0.0f));
+    }
+    p.legSpread = 0.35f;
+    return p;
+}
+
+Pose steeringPose() {
+    Pose p = sittingPose();
+    for (int side = 0; side < 2; ++side) {
+        p.shoulder[side] = 0.62f;
+        p.elbow[side] = 0.95f;
+        p.armSpread[side] = 0.12f;
+        p.armTurn[side] = 0.28f;
+        p.palm[side] = 1.05f;
+        p.fingers[side] = 0.80f;
+    }
+    p.lean = 0.05f;
+    return p;
+}
+
+Pose harnessPose() {
+    Pose p = sittingPose();
+    for (int side = 0; side < 2; ++side) {
+        p.shoulder[side] = 0.20f;
+        p.elbow[side] = 1.95f;
+        p.armSpread[side] = 0.16f;
+        p.armTurn[side] = 0.30f;
+        p.palm[side] = 0.35f;
+        p.fingers[side] = 0.80f;
+        p.hip[side] = 1.42f;
+        p.knee[side] = 1.30f;
+    }
     return p;
 }
 
@@ -154,16 +209,107 @@ void talkingHands(Pose& p, float t, float amount) {
 
 // With the upper arm lifted to the side (spread = 90 degrees) the shoulder angle turns it
 // around the vertical axis: 0 = to the side, 90 degrees = to the front.
-void pointTo(Pose& p, float bearing, float amount) {
-    int arm = bearing > 0.0f ? 1 : 0;
+void pointTo(Pose& p, float bearing, float amount, bool rightHand) {
+    int arm = bearing > 0.0f || rightHand ? 1 : 0;
     float side = clampf(std::fabs(bearing), 0.70f, 2.0f);            // never straight into the face of the listener
     p.chestYaw += amount * (bearing > 0.0f ? -1.0f : 1.0f) * 0.22f * side;
     side -= 0.22f * side;
+    if (arm == 1 && bearing <= 0.0f) side = -minf(side, 0.55f);       // across the chest
     p.armSpread[arm] = lerpf(p.armSpread[arm], 1.50f, amount);
     p.shoulder[arm] = lerpf(p.shoulder[arm], PI * 0.5f - side, amount);
     p.elbow[arm] = lerpf(p.elbow[arm], 0.12f, amount);
     p.armTurn[arm] = lerpf(p.armTurn[arm], 0.0f, amount);
     p.palm[arm] = lerpf(p.palm[arm], 0.0f, amount);
+}
+
+// The hand has four joint angles to reach a point and to turn the palm. The best angles are
+// found by trying small changes of one angle after the other (pattern search).
+void reachFor(Pose& p, int side, const vec3& handPoint, const vec3& target, const vec3& palmTo, float palmWeight) {
+    const mat4 chest = chestMatrix(p, pelvisMatrix(p));
+    float* const angle[5] = {&p.shoulder[side], &p.armSpread[side], &p.elbow[side], &p.armTurn[side], &p.palm[side]};
+    const float lowest[5] = {-0.6f, -0.25f, 0.05f, -0.6f, -1.0f}, highest[5] = {2.8f, 1.2f, 2.45f, 1.5f, 1.7f};
+    float start[5];
+    for (int i = 0; i < 5; ++i) start[i] = *angle[i];
+    auto cost = [&]() {
+        mat4 upper, fore;
+        armMatrices(p, chest, side, upper, fore);
+        const vec3 miss = transformPoint(fore, handPoint) - target, palm = transformVector(fore, vec3(side ? -1.0f : 1.0f, 0.0f, 0.0f));
+        float c = 40.0f * dot(miss, miss) + palmWeight * (1.0f - dot(palm, palmTo));
+        for (int i = 0; i < 4; ++i) c += 0.0006f * (*angle[i] - start[i]) * (*angle[i] - start[i]);      // stay close to the natural pose
+        return c;
+    };
+    float best = cost();
+    for (float step = 0.40f; step > 0.002f; step *= 0.6f)
+        for (int round = 0; round < 6; ++round) {
+            bool better = false;
+            for (int i = 0; i < 5; ++i)
+                for (int sign = -1; sign <= 1; sign += 2) {
+                    const float old = *angle[i];
+                    *angle[i] = clampf(old + sign * step, lowest[i], highest[i]);
+                    const float c = cost();
+                    if (c < best - 1e-7f) { best = c; better = true; } else *angle[i] = old;
+                }
+            if (!better) break;
+        }
+}
+
+// Eating is a sequence of three positions of the right hand (at rest, in the box, at the mouth).
+// They are calculated once; in between the joint angles are blended.
+void snackArms(Pose& p, const Snacking& s, Snacking::Who who) {
+    struct Arms { Pose hold, order, aside, pick, mouth; };
+    static Arms arms[Snacking::WHO_COUNT];
+    static bool ready = false;
+    if (!ready) {
+        for (int k = 0; k < Snacking::WHO_COUNT; ++k) {
+            const bool player = k == Snacking::Player;
+            const float head = k == Snacking::Child ? CHILD_HEAD_SIZE : HEAD_SIZE;
+            // the player looks over the box, so it is held higher
+            const vec3 box = player ? vec3(-0.105f, 0.465f, -0.50f) : vec3(-0.050f, 0.275f, -0.275f);
+            const vec3 mouth = player ? vec3(0.030f, 0.535f, -0.24f) : vec3(0.004f, NECK_Y + head * 0.054f, -0.105f * head - 0.004f);
+            Arms& a = arms[k];
+            a.hold.shoulder[0] = 0.25f; a.hold.elbow[0] = 1.4f; a.hold.armTurn[0] = 0.2f; a.hold.palm[0] = 0.0f;
+            a.hold.fingers[0] = player ? 0.0f : 0.20f; a.hold.thumb[0] = 0.60f; a.hold.boxGap = player ? 0.068f : 0.058f;
+            a.order = a.aside = a.hold;
+            a.aside.armSpread[0] = 0.9f; a.aside.elbow[0] = 0.5f;
+            reachFor(a.aside, 0, boxPoint(0, a.hold.boxGap), vec3(-0.56f, 0.36f, -0.20f), normalize(vec3(0.6f, 0.0f, -0.8f)));
+            reachFor(a.hold, 0, boxPoint(0, a.hold.boxGap), box, vec3(1.0f, 0.0f, 0.0f), 0.4f);
+            reachFor(a.order, 0, boxPoint(0, a.hold.boxGap), vec3(-0.08f, 0.33f, -0.52f), vec3(1.0f, 0.0f, 0.0f));
+            a.pick.shoulder[1] = 0.4f; a.pick.elbow[1] = 1.4f; a.pick.armTurn[1] = 0.6f; a.pick.armSpread[1] = 0.25f;
+            a.pick.fingers[1] = 0.25f;
+            a.mouth = a.pick;
+            a.mouth.elbow[1] = 2.2f;
+            a.mouth.fingers[1] = 0.45f;
+            reachFor(a.pick, 1, fingerTips(1, a.pick.fingers[1]), box + vec3(0.008f, 0.108f, 0.0f), normalize(vec3(-0.35f, -1.0f, 0.0f)));
+            reachFor(a.mouth, 1, fingerTips(1, a.mouth.fingers[1]), mouth, normalize(vec3(-0.45f, 0.1f, 1.0f)));
+        }
+        ready = true;
+    }
+    const Arms& a = arms[who];
+    auto blend = [&](const Pose& to, int side, float t) {
+        p.shoulder[side] = lerpf(p.shoulder[side], to.shoulder[side], t);
+        p.armSpread[side] = lerpf(p.armSpread[side], to.armSpread[side], t);
+        p.elbow[side] = lerpf(p.elbow[side], to.elbow[side], t);
+        p.armTurn[side] = lerpf(p.armTurn[side], to.armTurn[side], t);
+        p.palm[side] = lerpf(p.palm[side], to.palm[side], t);
+        p.fingers[side] = lerpf(p.fingers[side], to.fingers[side], t);
+        p.thumb[side] = lerpf(p.thumb[side], to.thumb[side], t);
+    };
+    p.boxGap = a.hold.boxGap;
+    if (s.hold > 0.0f) blend(a.hold, 0, smoothstep01(s.hold));
+    if (s.order > 0.0f) blend(a.order, 0, smoothstep01(s.order));
+    if (s.over > 0.0f) blend(s.sideways ? a.aside : a.order, 0, s.over);
+    if (s.bite < 0.0f || s.bite > BITE_TIME) return;
+    const float up = smoothstep(BITE_AT_BOX + 0.12f, BITE_AT_MOUTH - 0.05f, s.bite), down = smoothstep(BITE_AT_MOUTH + 0.18f, BITE_TIME, s.bite);
+    const float away = smoothstep(0.0f, BITE_AT_BOX, s.bite) * (1.0f - down);
+    const float near = up * (1.0f - down);
+    // straight body and head, otherwise the hand would miss the mouth
+    p.headYaw *= 1.0f - 0.9f * away; p.headRoll *= 1.0f - away; p.eyeYaw *= 1.0f - 0.8f * away;
+    p.chestYaw *= 1.0f - 0.8f * away; p.chestRoll *= 1.0f - 0.8f * away;
+    p.headPitch = lerpf(p.headPitch, -0.20f * (1.0f - near), away);  // looks into the box first
+    p.eyePitch = lerpf(p.eyePitch, -0.18f * (1.0f - near), away);
+    const Pose right = mix(a.pick, a.mouth, up);
+    blend(right, 1, away);
+    p.mouth = maxf(p.mouth, 0.75f * smoothstep(BITE_AT_MOUTH - 0.28f, BITE_AT_MOUTH - 0.06f, s.bite) * (1.0f - smoothstep(BITE_AT_MOUTH + 0.06f, BITE_AT_MOUTH + 0.22f, s.bite)));
 }
 
 // A pose consists of floats only, so two poses can be blended angle by angle.
@@ -180,9 +326,7 @@ Pose mix(const Pose& a, const Pose& b, float t) {
 // --------------------------------------------------------------- hierarchy --
 namespace skeleton {
 void boneMatrices(const Pose& p, float headSize, mat4 out[BONE_COUNT]) {
-    mat4 pelvis = translate(p.sway, 0.0f, 0.0f) * rotateY(p.pelvisYaw) * rotateZ(p.pelvisRoll);
-    mat4 chest = pelvis * translate(0.0f, WAIST_Y, 0.0f) * rotateY(p.chestYaw) * rotateZ(p.chestRoll) * rotateX(-p.lean)
-               * translate(0.0f, -WAIST_Y, 0.0f);
+    const mat4 pelvis = pelvisMatrix(p), chest = chestMatrix(p, pelvis);
     out[PELVIS] = pelvis;
     out[CHEST] = chest;
     out[HEAD] = chest * translate(0.0f, NECK_Y, 0.0f) * rotateY(p.headYaw) * rotateX(p.headPitch + 0.7f * p.lean) * rotateZ(p.headRoll);
@@ -191,9 +335,9 @@ void boneMatrices(const Pose& p, float headSize, mat4 out[BONE_COUNT]) {
     float upright = -p.pelvisRoll - p.sway / (THIGH + SHIN + ANKLE);
     for (int side = 0; side < 2; ++side) {
         float s = side == 0 ? -1.0f : 1.0f;
-        mat4 shoulder = chest * translate(s * SHOULDER_X, SHOULDER_Y, 0.0f) * rotateZ(s * p.armSpread[side]) * rotateX(p.shoulder[side]);
-        out[UPPER_ARM_L + side] = shoulder;
-        out[FOREARM_L + side] = shoulder * translate(0.0f, -UPPER_ARM, 0.0f) * rotateY(s * p.armTurn[side]) * rotateX(p.elbow[side]) * rotateY(s * p.palm[side]);
+        armMatrices(p, chest, side, out[UPPER_ARM_L + side], out[FOREARM_L + side]);
+        out[THUMB_L + side] = out[FOREARM_L + side] * translate(-s * 0.005f, -FOREARM - 0.024f, -0.026f) * rotateZ(s * p.thumb[side]);
+        out[FINGERS_L + side] = out[FOREARM_L + side] * translate(0.0f, -FOREARM - KNUCKLES, 0.0f) * rotateZ(-s * p.fingers[side]);
         out[EYE_L + side] = face * translate(s * EYE_X * headSize, 0.0f, 0.0f) * rotateY(p.eyeYaw) * rotateX(p.eyePitch);
         mat4 hip = pelvis * translate(s * HIP_X, 0.0f, 0.0f) * rotateY(-p.pelvisYaw) * rotateZ(upright + s * p.legSpread) * rotateX(p.hip[side]);
         mat4 knee = hip * translate(0.0f, -THIGH, 0.0f) * rotateX(-p.knee[side]);
@@ -261,6 +405,11 @@ void PosedBones::set(const Pose& pose, bool child) {
         bone[2 * i] = q;
         bone[2 * i + 1] = vec4((t * q.w + cross(t, v)) * 0.5f, -0.5f * dot(t, v));
     }
+    // the box touches the hand with one side and stands as upright as the hand allows
+    const vec3 across = transformVector(now[FOREARM_L], vec3(1.0f, 0.0f, 0.0f));
+    const vec3 up = normalize(vec3(0.0f, 1.0f, 0.0f) - across * minf(across.y, 0.95f));
+    box = frameMatrix(transformPoint(now[FOREARM_L], boxPoint(0, pose.boxGap)), across, up, cross(up, across));
+    tips = transformPoint(now[FINGERS_R], fingerTips(1) + vec3(0.0f, FOREARM + KNUCKLES, 0.0f));
     // the lowest point of both shoes touches the ground
     float lowest = 0.0f;
     for (int side = 0; side < 2; ++side) {
@@ -284,10 +433,9 @@ void PersonModel::Level::upload(const PersonShape& shape) {
 }
 
 void PersonModel::upload(const PersonShape standing[DETAIL_LEVELS], const PersonShape* seated) {
-    m_hasSeatedShape = seated != nullptr;
     for (int i = 0; i < DETAIL_LEVELS; ++i) {
         m_standing[i].upload(standing[i]);
-        if (seated) m_seated[i].upload(seated[i]);
+        m_seated[i].upload(seated[i]);
     }
 }
 
@@ -296,7 +444,7 @@ void PersonModel::draw(Renderer& r, const mat4& root, const PosedBones& pose, in
 }
 
 void PersonModel::drawSitting(Renderer& r, const mat4& root, const PosedBones& pose, bool withShins, int detail) const {
-    drawParts(r, root, pose, withShins, m_hasSeatedShape ? m_seated[detail] : m_standing[detail]);
+    drawParts(r, root, pose, withShins, m_seated[detail]);
 }
 
 void PersonModel::drawParts(Renderer& r, const mat4& M, const PosedBones& pose, bool withShins, const Level& level) const {

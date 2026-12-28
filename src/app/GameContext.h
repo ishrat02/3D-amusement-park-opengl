@@ -5,6 +5,7 @@
 #pragma once
 #include <functional>
 #include <map>
+#include <set>
 #include <string>
 #include "core/Config.h"
 #include "math/MathLib.h"
@@ -16,7 +17,10 @@ struct PlayerState {
     std::map<std::string, int> tickets;
     std::string message;
     float messageTimer = 0.0f;
+    float popcorn = -1.0f;        // box in the hand: < 0 = none, 0 .. 1 = popcorn left
     int teddies = 0, bestThrow = 0;   // won at the can toss, most cans knocked down
+    std::set<std::string> stamps; // ride pass: rides taken so far
+    bool passRewarded = false;
     unsigned int chimes = 0;      // counts purchases; every one plays a chime
 
     void notify(const std::string& text, float seconds = 3.0f) { message = text; messageTimer = seconds; }

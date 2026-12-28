@@ -59,7 +59,7 @@ void Conversation::begin(const Visitor& who, const ParkKnowledge& park) {
     m_mouth = 0.0f;
     for (int i = 0; i < TOPIC_COUNT; ++i) m_used[i] = false;
     m_favourite = m_park.rides.empty() ? 0 : taste(1, (int)m_park.rides.size());
-    if (who.child && m_favourite == 0) m_favourite = (int)m_park.rides.size() - 1;      // too small for the coaster
+    if (who.child && (m_favourite == 0 || m_favourite == 6)) m_favourite = (int)m_park.rides.size() - 1;      // too small for the coaster and the tower
     m_ride = m_favourite;
     say(HELLO);
     m_met.insert(who.id);
@@ -188,7 +188,7 @@ std::string Conversation::question(Topic topic) const {
         case PARK:      return "How do you like the park?";
         case FAVOURITE: return "Which ride do you like best?";
         case WHERE:     return "Where do I find it?";
-        case SCARY:     return m_ride == 0 || m_ride == 2 ? "Isn't that scary?" : "Is it exciting?";
+        case SCARY:     return m_ride == 0 || m_ride == 2 || m_ride == 6 ? "Isn't that scary?" : "Is it exciting?";
         case COST:      return "How much is a ticket?";
         case COMPANY:   return "Who are you here with?";
         case WEATHER:   return m_park.night ? "Beautiful night, isn't it?" : "Lovely weather today!";
@@ -244,14 +244,18 @@ std::string Conversation::answer(Topic topic) {
 
         case FAVOURITE: {
             m_mood = 0.75f;
-            static const char* const why[5][2] = {
+            static const char* const why[9][2] = {
                 {"The Roller Coaster! When you fly down that first hill, your stomach stays at the top.", "The Roller Coaster, of course. I've been on it three times today!"},
                 {"The Ferris Wheel. From the top you can see the whole park.", "I like the Ferris Wheel. It's calm, and the view is wonderful."},
                 {"The Pirate Ship! It swings so high that you float out of your seat for a second.", "The Pirate Ship. Sit at the very end, that's where it swings the most!"},
                 {"The Chair Swing. It feels just like flying!", "The Chair Swing! Wind in your hair and your feet in the air."},
-                {"The Park Train. You sit down, relax and see the park go by.", "The Park Train! I love the sound of the wheels on the rails."}};
+                {"The Park Train. You sit down, relax and see the park go by.", "The Park Train! I love the sound of the wheels on the rails."},
+                {"The Carousel! The white horse is mine, please don't take it.", "The old Carousel. I rode it as a child, and it still makes me smile."},
+                {"The Sky Drop! You sit up there, nothing happens, and then... whoosh!", "The Sky Drop. Two seconds without any weight, there is nothing like it!"},
+                {"The Bumper Cars! Finally I can drive the way I want to.", "The Bumper Cars. I always aim for my best friend!"},
+                {"The Tea Cups! Pull at the wheel and you spin until you see stars.", "The Tea Cups. They look harmless, but wait until somebody turns the wheel!"}};
             if (child && m_favourite != 2) return format("The %s! Mum says I can go again if I'm good. I'm always good!", rideName.c_str());
-            return why[m_favourite % 5][taste(5, 2)];
+            return why[m_favourite % 9][taste(5, 2)];
         }
         case WHERE:
             if (!ride) return "I'm not sure, sorry!";
@@ -263,6 +267,9 @@ std::string Conversation::answer(Topic topic) {
             if (m_ride == 0) return child ? "I'm not scared! Well... maybe a little bit." : "Oh yes! But that's the fun of it. Hold on tight and scream as loud as you can!";
             if (m_ride == 2) return "Only when it swings all the way up. Then everybody screams, and I scream the loudest!";
             if (m_ride == 3) return "A little! When it gets faster, the chairs swing far out over the grass.";
+            if (m_ride == 6) return "Scary? You wait at the very top and don't know when it drops. My knees were shaking. I went again at once!";
+            if (m_ride == 7) return "Not scary, but hold on to the wheel! Everybody wants to bump into the new driver.";
+            if (m_ride == 8) return "Only for your stomach! If you feel dizzy, just stop turning the wheel.";
             return "Not scary at all. It's just right if you want to slow down and look around.";
 
         case COST: {
@@ -397,7 +404,11 @@ void Conversation::ask(const std::string& typed) {
     if (q.has("coaster* rollercoaster* roller")) ride = 0;
     else if (q.has("ferris wheel*")) ride = 1;
     else if (q.has("pirate* ship* boat*")) ride = 2;
-    else if (q.has("swing* chair chairs carousel")) ride = 3;
+    else if (q.has("carousel* horse* pony ponies merry")) ride = 5;
+    else if (q.has("tower* drop* fall")) ride = 6;
+    else if (q.has("bumper* dodgem* car cars")) ride = 7;
+    else if (q.has("teacup* cup cups tea")) ride = 8;
+    else if (q.has("swing* chair chairs")) ride = 3;
     else if (q.has("train* locomotive railway")) ride = 4;
     if (ride >= (int)m_park.rides.size()) ride = -1;
     if (ride >= 0) m_ride = ride;
@@ -434,6 +445,11 @@ void Conversation::ask(const std::string& typed) {
         show(m_park.canToss);
         return say(format("Try the can toss! It's %s. %d credits for five balls. Hold the mouse button, and let go when the bar reaches the mark.", direction(m_park.canToss).c_str(), m_park.canTossPrice), 0.8f, TIP);
     }
+    if (q.has("balloon*")) {
+        show(m_park.balloons);
+        return say(format(child ? "I want a red one! The balloons are %s. They cost %d credits." : "There is a balloon stand with a striped umbrella, %s. A balloon costs %d credits.", direction(m_park.balloons).c_str(), m_park.balloonPrice), 0.9f, TIP);
+    }
+    if (q.has("pass stamp* reward*")) return say("Every ride gives you a stamp on your ride pass. If you try all of them, you win 500 credits!", 0.8f, TIP);
     if (q.has("map lost")) return say("Press TAB, then you see a map of the whole park. It can even take you where you want to go!", 0.6f, TIP);
     if (q.has("photo* picture* camera selfie")) return say(child ? "Say cheese! You have to press P." : "Press P to take a photo. The Ferris Wheel at night is my favourite picture!", 0.7f, TIP);
     if (q.says("are you real") || q.has("robot computer ai npc bot human game simulation graphics opengl code program*"))
@@ -468,21 +484,29 @@ void Conversation::ask(const std::string& typed) {
         if (q.has("running open closed moving stopped working") && ride >= 0)
             return say("The " + rideName + (now->state() == RideState::Stopped ? " is standing still. You can start it yourself at its entrance, with F." : " is running right now. Quick, go and have a look!"), 0.5f, WHERE);
         if (q.has("fast high tall long big speed height") && !q.says("how long have")) {
-            static const char* const facts[5] = {"Very! It climbs up high, and then you race down faster than a car on a country road. The whole lap takes a minute or two.",
+            static const char* const facts[9] = {"Very! It climbs up high, and then you race down faster than a car on a country road. The whole lap takes a minute or two.",
                                                  "It's the highest place in the park. One turn is slow, so you have plenty of time to look around.",
                                                  "It swings higher and higher, until you look straight down at the ground.",
                                                  "It starts slowly. The faster it turns, the higher the chairs fly.",
-                                                 "Slow and comfortable. You could almost walk beside it, but sitting is nicer."};
-            return say(facts[m_ride % 5], 0.6f, SCARY);
+                                                 "Slow and comfortable. You could almost walk beside it, but sitting is nicer.",
+                                                 "It turns four times a minute, and the horses gallop up and down. Fast enough for me!",
+                                                 "The tower is thirty-five metres high. You fall so fast that you weigh nothing for two seconds!",
+                                                 "Not faster than a good runner. But it feels fast when somebody comes straight at you!",
+                                                 "That depends on you! The more you turn the wheel, the faster your cup spins."};
+            return say(facts[m_ride % 9], 0.6f, SCARY);
         }
         if ((q.has("how") && q.has("start* stop* board* enter use get ride")) || q.says("can i ride") || q.says("can i start"))
             return say("Buy a ticket at the booth next to the " + rideName + ", then go to its entrance and press E. With F you start and stop the ride.", 0.5f, WHERE);
         if (ride >= 0) {
-            static const char* const opinions[5] = {"The Roller Coaster is wild! The first hill is the best part. Keep your hands up, if you're brave.",
+            static const char* const opinions[9] = {"The Roller Coaster is wild! The first hill is the best part. Keep your hands up, if you're brave.",
                                                     "The Ferris Wheel is lovely, above all at night, when the whole park is glowing below you.",
                                                     "The Pirate Ship is great fun. The seats at the ends swing the most.",
                                                     "The Chair Swing makes you feel like a bird. I could do it all day.",
-                                                    "The Park Train is perfect for a rest. Take a seat by the window and wave at the people."};
+                                                    "The Park Train is perfect for a rest. Take a seat by the window and wave at the people.",
+                                                    "The Carousel is so pretty! Sixteen horses, and every one has a golden pole.",
+                                                    "The Sky Drop is only for brave people. The view from the top is great, if you keep your eyes open.",
+                                                    "The Bumper Cars are great fun! You drive with W and S and steer with A and D.",
+                                                    "The Tea Cups are lovely. Press A or D in your cup, and it spins faster and faster!"};
             return say(opinions[ride], 0.7f, FAVOURITE);
         }
     }

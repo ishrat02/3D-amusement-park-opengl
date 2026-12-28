@@ -17,7 +17,7 @@
 // ---- people: a mesh that is bent by a skeleton (SKINNING) ----
 // Every vertex follows up to four bones. A bone is a DUAL QUATERNION (rotation +
 // translation); blending those instead of matrices keeps bent joints round.
-#define MAX_BONES 20
+#define MAX_BONES 24
 layout(location = 5) in vec4 aBones;       // bone numbers
 layout(location = 6) in vec4 aWeights;     // influence of each bone, sum = 1
 uniform bool uSkinned;

@@ -6,6 +6,8 @@
 //           people (and the player) apart. Companions follow a leader. At the end
 //           of a path (ride entrance, popcorn shop) people stop and look.
 //  Sitters  sit on benches or stand at a fixed place (popcorn seller).
+//  Popcorn  walkers stop at the shop, take a box from the counter, eat while they walk on
+//           and carry the empty box to the next litter bin.
 //  Riders   sit in the rides: their matrix is  M_seat(t) * M_local, so they inherit
 //           the complete motion of the cabin / car / ship / chair.
 //
@@ -17,6 +19,7 @@
 #include <memory>
 #include <vector>
 #include "app/GameContext.h"
+#include "park/Popcorn.h"
 #include "people/Person.h"
 
 class Renderer;
@@ -40,7 +43,7 @@ struct Speech {
 
 class Crowd {
 public:
-    explicit Crowd(const GameContext& ctx) : m_ctx(ctx) {}
+    explicit Crowd(const GameContext& ctx) : m_ctx(ctx) { m_popcorn.build(); }
 
     // ---- setup (done by the Park) ----
     // Way point at (x, z); people pass within 'spread' metres of it.
@@ -51,8 +54,12 @@ public:
     void addSitting(const mat4& eye);                   // seat given by the eye position (looks along -Z)
     void addStanding(const vec3& pos, float yaw);       // yaw 0 looks along -Z
     // Fills about cfg.riderFill of the seats (including Ride::companionSeats).
-    void addRiders(const Ride* ride, float seatOffsetY, bool showShins, bool raiseArms);
+    void addRiders(Ride* ride, float seatOffsetY, bool showShins, bool raiseArms);
     void populate(int walkers);                         // call after the graph is complete
+    void setPopcornShop(int node, const vec3& counter) { m_shop = node; m_counter = counter; }
+    void addBin(const vec3& pos) { m_bins.push_back(pos); }
+    int  binNear(const vec3& pos, float reach) const;   // closest litter bin or -1
+    void throwBox(const vec3& from, int bin);           // an empty box flies in an arc into the bin
 
     // ---- per frame ----
     void update(float dt, const vec3& playerPos);
@@ -69,6 +76,7 @@ public:
     vec3 facePosition(int id) const;
     void setSpeech(const Speech& s);
 
+    const PopcornModel& popcorn() const { return m_popcorn; }
     int walkerCount() const { return (int)m_walkers.size(); }
     vec3 walkerPosition(int i) const { return m_walkers[i].pos; }
 
@@ -79,6 +87,15 @@ private:
         float eyeYaw = 0.0f, eyePitch = 0.0f;
         float interest = 0.0f;                          // 0 = looks around, 1 = looks at the player
         float wave = -1.0f, pause = 0.0f;               // time since the start of the wave, time until the next one
+    };
+    // Box of popcorn
+    struct Snack {
+        float fill = -1.0f;                             // < 0 = no box, 0 .. 1 = popcorn left
+        Snacking arms;
+        float pause = 2.0f, chew = 0.0f;                // time until the next bite, time of chewing
+        float order = 99.0f;                            // seconds since the hand reaches for a box on the counter
+        float drop = 99.0f;                             // seconds since the hand moves the empty box over a litter bin
+        bool  released = false;                         // lets go in this frame
     };
     struct Node { vec3 pos; float spread; std::vector<int> next; };
     struct Walker {
@@ -92,9 +109,12 @@ private:
         float gaze = 0.0f;                              // random phase for looking around
         Attention mind;
         PosedBones bones;
+        Snack snack;
+        int   bin = -1;                                 // litter bin this person walks to
+        float binTime = 0.0f, binPause = 0.0f;
     };
-    struct Fixed { mat4 root; vec3 pos; int model; bool sitting; float gaze; PosedBones bones; Attention mind; float yaw; };
-    struct Rider { const Ride* ride; int seat; bool mainSeat; mat4 local; int model; bool shins, raiseArms; };
+    struct Fixed { mat4 root; vec3 pos; int model; bool sitting; float gaze; PosedBones bones; Attention mind; float yaw; Snack snack; int bin; };
+    struct Rider { const Ride* ride; int seat; bool mainSeat; mat4 local; int model; bool shins, raiseArms; int pose; };
 
     void buildModels();
     void chooseNext(Walker& w);
@@ -104,7 +124,11 @@ private:
     void bringToLife(Pose& p, Attention& a, const vec3& eye, float bodyYaw, float habit, bool canWave, bool listens, float dt) const;
     bool looksAway() const;                             // glances at the place shown to the player
     void chat(Pose& p, size_t walker) const;
-    void converse(Pose& p, Attention& a, int id, const vec3& eye, float bodyYaw, float dt);
+    void converse(Pose& p, Attention& a, int id, const vec3& eye, float bodyYaw, bool handFull, float dt);
+    void snack(Pose& p, Snack& s, bool child, bool mayBite, float dt);
+    void lookForBin(Walker& w, float dt);
+    vec3 walkToBin(Walker& w, float& idleYaw, float dt);       // returns the wanted velocity
+    void drawSnack(Renderer& r, const mat4& root, const PosedBones& bones, const Snack& s, float dist) const;
     void updatePoses(float dt);                         // bones of all people close enough to be seen
 
     const GameContext& m_ctx;
@@ -115,14 +139,20 @@ private:
     std::vector<Walker> m_walkers;
     std::vector<Fixed> m_fixed;
     std::vector<Rider> m_riders;
-    struct Traits { bool female, elder; };
+    PopcornModel m_popcorn;
+    std::vector<vec3> m_bins;
+    struct Flight { vec3 from, to; float t, duration; };
+    std::vector<Flight> m_flights;                      // empty boxes in the air
+    int  m_shop = -1;                                   // way point in front of the popcorn counter
+    vec3 m_counter;
+    struct Traits { bool female, elder, skirt; };
     std::vector<Traits> m_traits;                       // of every model
     int    m_seller = -1;                               // person numbers: first the walkers, then the others
     Speech m_speech;                                    // of the partner of the player ...
     int    m_partner = -1;                              // ... who stays the partner until the arms are down again
     float  m_talk = 0.0f, m_gesture = 0.0f, m_point = 0.0f;       // fade in and out, 0..1
     float  m_bearing = 0.0f;
-    PosedBones m_riderBones[2];                         // [arms up], the same for all passengers
+    PosedBones m_riderBones[5];                         // number = RiderPose, 4 = arms up; the same for all passengers
     std::function<float(float, float)> m_ground;
     Random m_rng{4711};
     int   m_adults = 0, m_lastModel = 0, m_lastChild = 0;

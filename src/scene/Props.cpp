@@ -85,10 +85,16 @@ void bench(MeshBuilder& b, const vec3& pos, float yaw) {
     }
 }
 
+// Open at the top, so that something can be thrown in.
 void trashBin(MeshBuilder& b, const vec3& pos) {
-    b.addCylinder(translate(pos + vec3(0, 0.45f, 0)) * scale(0.55f, 0.9f, 0.55f), painted(rgb(40, 100, 60)), 14, true);
-    b.addCylinder(translate(pos + vec3(0, 0.92f, 0)) * scale(0.6f, 0.06f, 0.6f), metal(rgb(60, 62, 65)), 14, true);
-    b.addHemisphere(translate(pos + vec3(0, 0.95f, 0)) * scale(0.5f, 0.25f, 0.5f), painted(rgb(40, 100, 60)), 12, 4);
+    const Material green = painted(rgb(40, 100, 60)), dark = Material(rgb(26, 28, 28), 0.30f, 0.60f, 0.05f, 8.0f), iron = metal(rgb(60, 62, 65));
+    b.addCylinder(translate(pos + vec3(0, 0.46f, 0)) * scale(0.55f, 0.88f, 0.55f), green, 28, false);
+    b.addCylinder(translate(pos + vec3(0, 0.03f, 0)) * scale(0.59f, 0.06f, 0.59f), iron, 28, true);
+    b.addCylinder(translate(pos + vec3(0, 0.72f, 0)) * scale(0.49f, 0.36f, 0.49f), dark, 28, false);          // liner
+    b.addDisc(translate(pos + vec3(0, 0.60f, 0)) * scale(0.49f, 1.0f, 0.49f), dark, 28);
+    b.addTorus(translate(pos + vec3(0, 0.905f, 0)), iron, 0.262f, 0.024f, 32, 8);
+    b.addTorus(translate(pos + vec3(0, 0.62f, 0)), iron, 0.276f, 0.008f, 32, 6);
+    b.addTorus(translate(pos + vec3(0, 0.24f, 0)), iron, 0.276f, 0.008f, 32, 6);
 }
 
 // ----------------------------------------------------------- street light ---
@@ -179,7 +185,9 @@ void fence(MeshBuilder& b, const vec3& from, const vec3& to, const vec3& color) 
     b.addBeam(from + vec3(0, 1.35f, 0), to + vec3(0, 1.35f, 0), 0.05f, 0.06f, m);
     int pickets = (int)(len / 0.32f);
     for (int i = 1; i < pickets; ++i) {
-        vec3 p = from + dir * (len * i / pickets);
+        const float t = len * i / pickets, bay = len / posts;
+        if (std::fabs(t - bay * std::floor(t / bay + 0.5f)) < 0.10f) continue;      // a post stands there
+        vec3 p = from + dir * t;
         b.addBox(translate(p + vec3(0, 0.78f, 0)) * scale(0.035f, 1.3f, 0.035f), m);
     }
 }

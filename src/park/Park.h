@@ -8,11 +8,13 @@
 //                  | FERRIS WHEEL     PARK TRAIN         ROLLER     |
 //                  | (-38,-42)        (-2,-50)           COASTER    |
 //                  |========= north path (z=-24) ====    (24..52)   |
-//                  | CHAIR SWING                            |       |
-//                  | (-33,-5)       central plaza (0,18)  station   |
+//                  | CHAIR SWING  SKY DROP | CAROUSEL       |       |
+//                  | (-33,-5)     (-12,-9) | (12,-7)     station    |
+//                  |                central plaza (0,18)            |
 //                  |========= main east-west path (z=18) ===========|
 //                  | PIRATE SHIP  DEMO  |  POPCORN                  |
-//                  | (-34,30)  (-14,32) |  (13,34)                  |
+//                  | (-34,30)  (-14,32) |  (13,34)     BUMPER CARS  |
+//                  |                    | TEA CUPS (22,39) (43,35)  |
 //            z=46  +---------- ENTRANCE GATE (0,46) ----------------+
 //                             road + parking (z = 56..88)
 // =============================================================================
@@ -22,6 +24,7 @@
 #include <vector>
 #include "app/GameContext.h"
 #include "gfx/Lighting.h"
+#include "park/Balloons.h"
 #include "park/CanToss.h"
 #include "park/Door.h"
 #include "park/Fireworks.h"
@@ -38,6 +41,10 @@ class RollerCoaster;
 class PirateShip;
 class ChairSwing;
 class TrainRide;
+class Carousel;
+class DropTower;
+class BumperCars;
+class TeaCups;
 
 // Plan of the park, seen from above (x = east, z = south)
 struct ParkMap {
@@ -68,6 +75,9 @@ public:
     PirateShip* pirateShip() const { return m_pirate.get(); }
     TrainRide* train() const { return m_train.get(); }
     vec3 popcornShopPosition() const { return vec3(13.0f, 0.0f, 30.2f); }
+    BumperCars* bumperCars() const { return m_bumpers.get(); }
+    Balloons& balloons() { return m_balloons; }
+    const Balloons& balloons() const { return m_balloons; }
     CanToss& canToss() { return m_canToss; }
     const CanToss& canToss() const { return m_canToss; }
     Fireworks& fireworks() { return m_fireworks; }
@@ -95,6 +105,7 @@ private:
     void buildFountainWater(const vec3& center);
     void buildPopcornShop();
     void buildCanToss();
+    void buildBalloonStand();
     void buildShadingDemo();
     void buildStreetLights();
     void buildScenery();
@@ -126,11 +137,16 @@ private:
     std::unique_ptr<PirateShip> m_pirate;
     std::unique_ptr<ChairSwing> m_swing;
     std::unique_ptr<TrainRide> m_train;
+    std::unique_ptr<Carousel> m_carousel;
+    std::unique_ptr<DropTower> m_tower;
+    std::unique_ptr<BumperCars> m_bumpers;
+    std::unique_ptr<TeaCups> m_cups;
     std::vector<Ride*> m_rides;
 
     Door m_gateLeft, m_gateRight;
     Crowd m_crowd;
 
+    Balloons  m_balloons;
     CanToss   m_canToss;
     Fireworks m_fireworks;
     Mesh  m_waterfallMesh;    // transparent: sheets of water, jets, drops, foam
@@ -151,5 +167,7 @@ private:
     struct PathArea { Rect area; float y; };
     std::vector<PathArea> m_paths;
     std::vector<BenchPlace> m_benches;
+    std::vector<vec3> m_bins;
+    mat4  m_popcornKettle;    // opening of the kettle in the popcorn machine
     float m_time = 0.0f;
 };

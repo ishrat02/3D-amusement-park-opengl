@@ -112,6 +112,13 @@ struct Config {
     float trainLaps          = 2;
     float trainCars          = 3;
 
+    // ------------------------------------------------- smaller rides ---------
+    float carouselRPM        = 4.5f;   // turns per minute at full speed
+    float towerHeight        = 35.0f;  // height of the drop tower (m)
+    float bumperSpeed        = 3.2f;   // top speed of a bumper car (m/s)
+    float bumperRunTime      = 90.0f;  // seconds until the power is switched off
+    float teaCupsRPM         = 5.0f;   // big platform; the turntables are twice as fast
+
     // ----------------------------------------------------------- people ------
     float visitors           = 40;     // people walking through the park (0 = none)
     float riderFill          = 0.65f;  // share of the ride seats that is occupied (0..1)
@@ -127,6 +134,11 @@ struct Config {
     float pricePirate        = 100;
     float priceSwing         = 80;
     float priceTrain         = 60;
+    float priceCarousel      = 60;
+    float priceTower         = 120;
+    float priceBumperCars    = 80;
+    float priceTeaCups       = 70;
+    float priceBalloon       = 10;
     float pricePopcorn       = 20;
     float priceCanToss       = 20;
     float topUpAmount        = 500;

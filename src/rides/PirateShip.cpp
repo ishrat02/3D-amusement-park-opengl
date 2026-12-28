@@ -70,7 +70,7 @@ float PirateShip::buildStatic(StaticBatch& batch, CollisionWorld& col) {
     const float deckAtRest = m_pivot.y - m_armLength;
     const float ph = maxf(0.6f, deckAtRest - PLATFORM_DROP);      // platform height
     b.addBlock(pc + vec3(0, ph * 0.5f, 0), vec3(8.0f, ph, 2.2f), concrete(rgb(150, 140, 130)));
-    b.addBlock(pc + vec3(0, ph + 0.01f, 0), vec3(8.0f, 0.03f, 2.2f), planks(rgb(140, 95, 60)));
+    b.addBlock(pc + vec3(0, ph + 0.01f, 0), vec3(8.06f, 0.03f, 2.26f), planks(rgb(140, 95, 60)));
     col.addPlatform(pc.x - 4.0f, pc.z - 1.1f, pc.x + 4.0f, pc.z + 1.1f, ph);
     const int risers = (int)std::ceil(ph / 0.36f);                // every step is at most 0.36 m high
     float stairsEnd = pc.z - 1.1f;

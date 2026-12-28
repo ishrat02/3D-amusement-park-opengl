@@ -109,10 +109,10 @@ void CanToss::build(MeshBuilder& b, const vec3& pos, float yaw, CollisionWorld& 
     MeshBuilder can;
     const float R = CAN_RADIUS * 2.0f, h = CAN_HEIGHT;
     can.addCylinder(scale(R, h, R), metal(steel()), 20, true);
-    can.addCylinder(scale(R * 1.02f, h * 0.90f, R * 1.02f), painted(rgb(205, 35, 45)), 20, false);
-    can.addCylinder(scale(R * 1.035f, h * 0.34f, R * 1.035f), painted(rgb(250, 245, 235)), 20, false);
+    can.addCylinder(scale(R * 1.05f, h * 0.90f, R * 1.05f), painted(rgb(205, 35, 45)), 20, false);
+    can.addCylinder(scale(R * 1.10f, h * 0.34f, R * 1.10f), painted(rgb(250, 245, 235)), 20, false);
     for (int i = 0; i < 4; ++i)
-        can.addSphere(rotateY(i * PI * 0.5f) * translate(0, 0, R * 0.515f) * scale(0.055f, 0.055f, 0.008f), painted(rgb(35, 90, 170)), 10, 6);
+        can.addSphere(rotateY(i * PI * 0.5f) * translate(0, 0, R * 0.548f) * scale(0.055f, 0.055f, 0.008f), painted(rgb(35, 90, 170)), 10, 6);
     m_canMesh.upload(can);
     MeshBuilder ball;
     const float D = 2.0f * BALL_RADIUS;

@@ -147,7 +147,8 @@ Normal matrix: N = (M⁻¹)ᵀ (upper 3×3), computed as `[b×c, c×a, a×b]/det
 | Doors / gate | `T(hinge) · Ry(angle)` |
 
 Even static props are built with transforms (`Props::bench`: `T(pos)·Ry(yaw)·T(part)·S(size)`),
-and `MeshBuilder` applies M to positions and (M⁻¹)ᵀ to normals. It also flips the winding
+and `MeshBuilder` applies M to positions and (M⁻¹)ᵀ to normals. Round primitives get as many segments as their
+size needs: an arc and its chord are r (1 − cos(π/n)) apart, `segmentsFor()` keeps this below 3 mm. It also flips the winding
 when det(M) < 0 (used for the mirrored gate leaf).
 
 **Source files.** `src/math/MathLib.h`, `src/gfx/Mesh.cpp`, `src/gfx/Renderer.cpp::draw`
@@ -366,6 +367,39 @@ Wheels spin by `angle = s / r_wheel` (rolling without slipping).
 `Door`: progress p moves 0→1 at constant speed and the angle is `lerp(closed, open, smoothstep(p))`.
 The gate has two leaves (one mirrored). Their collider is solid while p < 0.6.
 
+### 9.7a Carousel, Sky Drop, bumper cars, tea cups
+**Carousel.** `M_horse = T(base) · Ry(φ − a_i) · T(r, y₀ + A sin β_i, 0) · Rx(0.05 cos β_i)` with `β_i = 4φ + 2πi/3`.
+The movement up and down depends on the angle φ and not on the time, as with a real crank: when the platform
+stops, the horses stop too. The horses are smooth solids made of distance functions (section 9.8) in two
+levels of detail; poles and ornaments are turned shapes (`RideShapes.cpp`, `lathe`).
+
+**Sky Drop.** The carriage is a point mass on a vertical line, integrated with steps of at most 5 ms:
+```
+lift    speed controller, slows down in time to stop at the top:  v ≤ √(2 a d)
+fall    a = −g + c v²
+brake   a = min(k |v|, a_max) − g        k = 4.5 1/s, starts about 12 m above the station (35 m tower)
+weight  G = 1 + a / g                    0 = weightless
+```
+The height at which the brake starts follows from the energy, `g (h_top − h_b) = (a_max − g)(h_b − 4.5 m)`, so a
+higher tower (`TOWER_HEIGHT`) gets a longer brake. Eddy currents in the copper fins create a force that grows with the speed. The brake therefore cannot stop the
+carriage completely: it approaches `v = g / k` (about 2 m/s), and the cable lowers it the rest of the way.
+
+**Bumper cars.** Every car has a position, a velocity, a heading and a spin; its outline is made of two circles.
+The motor pulls the speed along the heading towards the wanted speed, the tyres remove the sideways speed
+(`v_side *= e^(−3.6 dt)`). A contact with normal n at the lever arm r gives the impulse
+```
+j = −(1 + e) v_n / (1/m₁ + 1/m₂ + (r₁×n)²/I₁ + (r₂×n)²/I₂)
+v += j n / m        ω += j (r×n) / I
+```
+so a hit beside the centre turns the car. The head of the driver is a mass on a damped spring. Visitors steer
+towards other cars or a free place and reverse when they are stuck.
+
+**Tea cups.** `M_cup = T(base) · Ry(α₁) · T(R₁) · Ry(α₂ + i·120°) · T(R₂) · Ry(α₃)`. The turntables turn against the
+platform. The cup is driven by hand: `ω̇₃ = torque/I − c ω₃`, so it reaches a steady speed and slows down by itself.
+
+**Demo:** Sky Drop with the ride panel open (G goes to about 0 in the fall and to about 3.5 in the brake); bumper
+cars, one hit in the middle and one at the corner; tea cup, spin with and against the turntable.
+
 **Source files.** `src/anim/*`, `src/rides/*`, `src/park/Door.*`.
 
 ### 9.8 Visitors
@@ -375,8 +409,9 @@ limbs are melted together with a smooth minimum:
 ```
 h = max(k - |a - b|, 0) / k          smoothUnion(a, b) = min(a, b) - h² k / 4
 ```
-The clothes are the same body made 5 to 12 mm thicker, with folds added and cut off at the hem. People with a skirt have a second
-shape for sitting, because a skirt that lies on the lap and hangs down from the knees cannot be bent out of a standing one. `sculpt()`
+The clothes are the same body made 5 to 12 mm thicker, with folds added and cut off at the hem. Everybody has a second
+shape for sitting, because a shirt that lies on the lap, shorts that slide up above the knees and a skirt that hangs down from them
+cannot be bent out of the standing clothes (the lap of the shirt is stored turned back by the blended rotation of its bones, `unbendLap()`). `sculpt()`
 turns d into triangles with the *surface nets* method: one vertex per grid cell that the surface crosses,
 one quad per grid edge with a change of sign; the normal is the gradient of d. The grid is finer at the
 eyes, the mouth and the fingers. The 17 figures (13 adults, 4 children) are computed on all processor cores when the
@@ -386,7 +421,7 @@ program starts (`core/Parallel.h`).
 (children: 1/5 to 1/6). The upper lid covers the top of the iris; an iris that is visible all around looks frightened.
 `PersonStyle::feature(k)` gives every person their own jaw, chin, nose, lips, brows and hair line.
 
-**Joint hierarchy** (`src/people/Person.cpp::boneMatrices`): 20 bones (6 of them for eyes, eyelids, eyebrows, lower jaw and corners of the mouth), every bone hangs on its parent, e.g.
+**Joint hierarchy** (`src/people/Person.cpp::boneMatrices`): 24 bones (4 for the fingers and thumbs, 6 of them for eyes, eyelids, eyebrows, lower jaw and corners of the mouth), every bone hangs on its parent, e.g.
 `M_forearm = M_root · M_pelvis · M_chest · T(shoulder) · R(swing) · T(elbow) · R(bend)`.
 
 **Skinning** (`shaders/motion.glsl::skin`): every vertex follows up to four bones with weights that add up to 1,
@@ -436,6 +471,29 @@ treats the hair as one body and not as single ropes.
 35 and 120 m; shadows use the last two. One draw call per person; the bones are computed once per frame.
 **Demo:** walk up to a visitor: they look at you, blink and may wave; press `E` and ask for a ride and the way to it; walk towards somebody and they step aside;
 start the coaster and some passengers raise their arms. `VISITORS`, `RIDER_FILL` in `config.ini`.
+
+### 9.9 Popcorn and hands that reach for something
+**Kernel** (`src/park/Popcorn.cpp`). A popped kernel is a surface `r(d)` over all directions d: the outline of five to
+eight spheres (centre c_i, radius r_i) grown together,
+```
+r(d) = ( Σ_i t_i¹⁰ )^(1/10),   t_i = d·c_i + √( (d·c_i)² − |c_i|² + r_i² )      (ray from the centre leaves sphere i)
+```
+The colour depends on r: golden in the folds, white on the petals, brown at the rest of the shell.
+
+**Inverse kinematics** (`reachFor` in `Person.cpp`). Given: where a point of the hand should be and where the palm should
+look. Wanted: the angles of shoulder, elbow and forearm. The function minimises
+`40 |hand(q) − target|² + 0.02 (1 − palm·wanted) + 0.0006 |q − q₀|²` by changing one angle at a time with shrinking steps.
+It is used for the hands at the pole of a carousel horse and for eating (box, mouth). The solutions are
+calculated once; the movement in between blends the joint angles. The fingers have a bone of their own and close around things.
+
+**Visitors.** At the counter each person of a group reaches out, takes a box and walks on. A bite is a sequence rest → box → mouth
+→ rest, followed by chewing. With an empty box a person walks to
+the closest litter bin within 9 m, stretches the arm over it and lets go; companions wait. People on a bench throw it into the bin beside them.
+
+**Player** (`PlayerHands`). The arms are the triangles of a figure that follow the arm bones, drawn with
+`M = V⁻¹ · T(eye → hips)`, so they stay in front of the camera.
+
+**Demo:** buy popcorn with `E`, click a few times, then watch the visitors at the counter and on the benches.
 
 ---
 
@@ -667,6 +725,9 @@ the player position. Examples for a live demonstration:
 | `SWING_MAX_RPM = 16` | chairs swing out further |
 | `COASTER_LIFT_SPEED = 8` | faster lift hill |
 | `SUN_INTENSITY = 1.0`, `AMBIENT_INTENSITY = 0.3` | darker, more contrast |
+| `TOWER_HEIGHT = 50` | higher drop tower, faster fall |
+| `BUMPER_SPEED = 5` | faster bumper cars, harder hits |
+| `CAROUSEL_RPM = 8`, `TEA_CUPS_RPM = 9` | faster carousel / tea cups |
 | `SURFACE_DETAIL = 0` | plain colours without patterns (also a little faster) |
 | `BLOOM = 0` / `BLOOM = 3` | no glow (faster) / very strong glow around lights |
 | `AMBIENT_OCCLUSION = 0` | corners as bright as open areas (faster) |

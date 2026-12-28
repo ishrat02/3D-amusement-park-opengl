@@ -1,4 +1,5 @@
 #include "people/Crowd.h"
+#include <algorithm>
 #include "core/Config.h"
 #include "core/Parallel.h"
 #include "gfx/Renderer.h"
@@ -52,13 +53,13 @@ void Crowd::buildModels() {
     std::vector<PersonShape> shapes(2 * count * LEVELS);              // first all standing, then the sitting ones
     parallelFor(2 * count, [&](int i) {
         const bool seated = i >= count;
-        if (!seated || PersonModel::needsSeatedShape(styles[i - count])) PersonModel::sculpt(styles[i % count], &shapes[i * LEVELS], seated);
+        PersonModel::sculpt(styles[i % count], &shapes[i * LEVELS], seated);
     });
     for (int i = 0; i < count; ++i) {
         m_models.push_back(std::unique_ptr<PersonModel>(new PersonModel()));
-        m_models.back()->upload(&shapes[i * LEVELS], PersonModel::needsSeatedShape(styles[i]) ? &shapes[(count + i) * LEVELS] : nullptr);
+        m_models.back()->upload(&shapes[i * LEVELS], &shapes[(count + i) * LEVELS]);
         if (!styles[i].child) ++m_adults;
-        Traits t = {styles[i].female, styles[i].hair == P::Thin};
+        Traits t = {styles[i].female, styles[i].hair == P::Thin, styles[i].bottom == P::Skirt};
         m_traits.push_back(t);
     }
 }
@@ -99,19 +100,21 @@ void Crowd::addObstacle(const vec3& center, float radius) {
 
 void Crowd::addSitting(const mat4& eye) {
     if (m_models.empty()) buildModels();
-    Fixed f = {eye * translate(0.0f, -PersonModel::HIP_TO_EYE, 0.05f), eye.translation(), nextModel(), true, m_rng.range(0.0f, 10.0f), PosedBones(), Attention(), 0.0f};
+    Fixed f = {eye * translate(0.0f, -PersonModel::HIP_TO_EYE, 0.05f), eye.translation(), nextModel(), true, m_rng.range(0.0f, 10.0f), PosedBones(), Attention(), 0.0f, Snack(), -1};
     f.yaw = yawOf(transformVector(eye, vec3(0.0f, 0.0f, -1.0f)));
+    if (m_fixed.size() % 2 == 1) f.bin = binNear(f.pos, 2.4f);        // eats here if the box can be thrown away without getting up
+    if (f.bin >= 0) f.snack.fill = m_rng.range(0.4f, 1.0f);
     m_fixed.push_back(f);
 }
 
 void Crowd::addStanding(const vec3& pos, float yaw) {
     if (m_models.empty()) buildModels();
-    Fixed f = {translate(pos) * rotateY(yaw), pos, nextModel(), false, m_rng.range(0.0f, 10.0f), PosedBones(), Attention(), yaw};
+    Fixed f = {translate(pos) * rotateY(yaw), pos, nextModel(), false, m_rng.range(0.0f, 10.0f), PosedBones(), Attention(), yaw, Snack(), -1};
     m_fixed.push_back(f);
     if (m_seller < 0) m_seller = (int)(m_walkers.size() + m_fixed.size()) - 1;
 }
 
-void Crowd::addRiders(const Ride* ride, float seatOffsetY, bool shins, bool raiseArms) {
+void Crowd::addRiders(Ride* ride, float seatOffsetY, bool shins, bool raiseArms) {
     if (cfg.riderFill <= 0.0f) return;
     if (m_models.empty()) buildModels();
     for (int seat = 0; seat < ride->seatCount(); ++seat) {
@@ -123,7 +126,10 @@ void Crowd::addRiders(const Ride* ride, float seatOffsetY, bool shins, bool rais
             r.seat = seat;
             r.mainSeat = c < 0;
             r.local = (c < 0 ? mat4() : companions[c]) * translate(0.0f, seatOffsetY - PersonModel::HIP_TO_EYE, 0.05f);
+            r.pose = (int)ride->riderPose(seat);
             r.model = nextModel();
+            while (r.pose == (int)RiderPose::Astride && m_traits[r.model].skirt) r.model = nextModel();
+            if (r.mainSeat) ride->seatTaken(seat);
             r.shins = shins;
             r.raiseArms = raiseArms && m_rng.next01() < 0.5f;
             m_riders.push_back(r);
@@ -148,6 +154,7 @@ void Crowd::populate(int count) {
         w.model = nextModel();
         w.phase = m_rng.range(0.0f, TWO_PI);
         w.gaze = m_rng.range(0.0f, 20.0f);
+        if (m_rng.next01() < 0.22f) w.snack.fill = m_rng.range(0.3f, 1.0f);           // has been at the shop already
         m_walkers.push_back(w);
         int companions = m_rng.next01() < 0.45f ? 0 : (m_rng.next01() < 0.7f ? 1 : 2);
         for (int i = 0; i < companions && (int)m_walkers.size() < count; ++i) {
@@ -159,6 +166,7 @@ void Crowd::populate(int count) {
             c.model = nextModel(child);
             c.phase = m_rng.range(0.0f, TWO_PI);
             c.gaze = m_rng.range(0.0f, 20.0f);
+            c.snack.fill = w.snack.fill >= 0.0f && (child || m_rng.next01() < 0.5f) ? m_rng.range(0.3f, 1.0f) : -1.0f;
             c.pos = w.pos + transformVector(rotateY(w.yaw), vec3(c.side, 0.0f, 0.0f));
             m_walkers.push_back(c);
         }
@@ -174,6 +182,14 @@ void Crowd::chooseNext(Walker& w) {
     int pick = n.next[(m_rng.nextUInt() >> 8) % n.next.size()];
     for (int tries = 0; tries < 8 && pick == previous && n.next.size() > 1; ++tries)
         pick = n.next[(m_rng.nextUInt() >> 8) % n.next.size()];
+    // the smell of popcorn: people without a box like to turn towards the shop
+    if (w.snack.fill < 0.0f && m_shop >= 0)
+        for (size_t i = 0; i < n.next.size(); ++i) {
+            const int k = n.next[i];
+            if (k == previous) continue;
+            const std::vector<int>& further = m_nodes[k].next;
+            if (k == m_shop || (std::find(further.begin(), further.end(), m_shop) != further.end() && m_rng.next01() < 0.45f)) pick = k;
+        }
     w.from = here;
     w.to = pick;
     const Node& t = m_nodes[pick];
@@ -195,8 +211,15 @@ void Crowd::update(float dt, const vec3& playerPos) {
         vec3 wish(0.0f);
         float idleYaw = w.yaw;
         const bool talks = group >= 0 && ((int)i == group || w.leader == group);
+        lookForBin(w, dt);
+        bool patient = false;                                         // the leader waits for somebody at a litter bin
+        if (w.leader < 0) for (size_t k = i + 1; k < m_walkers.size() && m_walkers[k].leader == (int)i; ++k) patient = patient || m_walkers[k].bin >= 0;
         if (talks) {
             idleYaw = yawOf(m_ctx.playerEye - w.pos);
+        } else if (w.bin >= 0) {
+            wish = walkToBin(w, idleYaw, dt);
+        } else if (patient && w.wait <= 0.0f) {
+            idleYaw = w.yaw;
         } else if (w.leader >= 0) {
             // companion: keep the place beside the leader
             const Walker& l = m_walkers[w.leader];
@@ -206,13 +229,27 @@ void Crowd::update(float dt, const vec3& playerPos) {
             if (dist > 0.18f) wish = d * (minf(dist * 1.6f + length(l.vel) * 0.9f, l.speed * 1.45f) / dist);
             idleYaw = l.yaw;
         } else if (w.wait > 0.0f) {
+            const float before = w.wait;
             w.wait -= dt;
+            if (w.to == m_shop) {
+                idleYaw = yawOf(vec3(0.0f, 0.0f, m_counter.z - w.pos.z));
+                if (before >= 4.0f && w.wait < 4.0f) {           // the group takes boxes from the counter, one after the other
+                    int turn = 0;
+                    for (size_t k = i; k < m_walkers.size(); ++k) {
+                        Walker& g = m_walkers[k];
+                        if ((k != i && g.leader != (int)i) || g.snack.fill > 0.3f) continue;
+                        if (k != i && g.model < m_adults && m_rng.next01() < 0.3f) continue;      // is not hungry
+                        g.snack.order = -0.55f * turn++;
+                    }
+                }
+            }
             if (w.wait <= 0.0f) chooseNext(w);
         } else {
             vec3 d = w.target - w.pos; d.y = 0.0f;
             float dist = length(d);
-            if (dist < 0.5f) {
-                if (m_nodes[w.to].next.size() == 1) w.wait = m_rng.range(5.0f, 14.0f);   // end of the path: look around
+            if (dist < (w.to == m_shop ? 0.22f : 0.5f)) {
+                if (w.to == m_shop) w.wait = m_rng.range(5.5f, 8.0f);
+                else if (m_nodes[w.to].next.size() == 1) w.wait = m_rng.range(5.0f, 14.0f);   // end of the path: look around
                 else chooseNext(w);
             } else {
                 wish = d * (w.speed / dist);
@@ -243,6 +280,7 @@ void Crowd::update(float dt, const vec3& playerPos) {
             float dist = length(d), minDist = m_obstacles[k].radius + BODY_RADIUS;
             if (dist < minDist && dist > 1e-4f) w.pos += d * ((minDist - dist) / dist);   // slide around it
         }
+        if (m_shop >= 0 && std::fabs(w.pos.x - m_counter.x) < 4.0f && w.pos.z < m_counter.z) w.pos.z = minf(w.pos.z, m_counter.z - 0.72f);   // nobody is pushed into the counter
         if (m_ground) w.pos.y = expApproach(w.pos.y, m_ground(w.pos.x, w.pos.z), 14.0f, dt);
 
         // facing direction and walk cycle follow the real movement: no sliding feet
@@ -251,6 +289,10 @@ void Crowd::update(float dt, const vec3& playerPos) {
         w.yaw += wrapAngle(goal - w.yaw) * (1.0f - std::exp(-5.0f * dt));
         w.amount = expApproach(w.amount, smoothstep01(clampf(v / 0.7f, 0.0f, 1.0f)), 8.0f, dt);
         w.phase = wrapf(w.phase + TWO_PI * v * dt / (PersonModel::STRIDE * w.size), TWO_PI);
+    }
+    for (size_t i = 0; i < m_flights.size();) {
+        m_flights[i].t += dt / m_flights[i].duration;
+        if (m_flights[i].t >= 1.0f) m_flights.erase(m_flights.begin() + i); else ++i;
     }
     updatePoses(dt);
 }
@@ -350,7 +392,7 @@ void Crowd::setSpeech(const Speech& s) {
 }
 
 // Movements of the partner of the player: a quiet stance, gestures while speaking, showing the way.
-void Crowd::converse(Pose& p, Attention& a, int id, const vec3& place, float bodyYaw, float dt) {
+void Crowd::converse(Pose& p, Attention& a, int id, const vec3& place, float bodyYaw, bool handFull, float dt) {
     const bool active = m_speech.person == id;
     m_talk = expApproach(m_talk, active ? 1.0f : 0.0f, 5.0f, dt);
     m_gesture = expApproach(m_gesture, active && m_speech.speaking ? 1.0f : 0.0f, 3.5f, dt);
@@ -360,7 +402,7 @@ void Crowd::converse(Pose& p, Attention& a, int id, const vec3& place, float bod
     if (!sits) p = mix(p, idlePose(m_time, 1.5f), m_talk);            // a person with quiet hands
     talkingHands(p, m_time, m_gesture * (1.0f - m_point) * (sits ? 0.45f : 0.85f));
     if (active && m_speech.pointing) m_bearing = -wrapAngle(yawOf(m_speech.target - place) - bodyYaw);
-    if (m_point > 0.01f) pointTo(p, m_bearing, m_point);
+    if (m_point > 0.01f) pointTo(p, m_bearing, m_point, handFull);
     if (looksAway()) p.headYaw = clampf(-m_bearing, -1.0f, 1.0f);     // first a look at the place, then back
     p.mouth = active ? m_speech.mouth : 0.0f;
     p.smile = m_talk * (0.35f + 0.65f * m_speech.mood);
@@ -397,6 +439,95 @@ void Crowd::chat(Pose& p, size_t i) const {
     }
 }
 
+// ---------------------------------------------------------------- popcorn --
+void Crowd::snack(Pose& p, Snack& s, bool child, bool mayBite, float dt) {
+    if (s.order < 3.0f) {                                             // reaches out, takes the box, pulls it back
+        const float before = s.order;
+        s.order += dt;
+        if (before < 0.75f && s.order >= 0.75f) { s.fill = 1.0f; s.arms.hold = 1.0f; s.pause = 1.5f; }
+        s.arms.order = smoothstep(0.0f, 0.70f, s.order) * (1.0f - smoothstep(0.85f, 1.6f, s.order));
+    } else {
+        s.arms.order = 0.0f;
+    }
+    s.released = false;
+    s.arms.over = 0.0f;
+    if (s.drop < 3.0f) {                                              // stretches the arm over the bin and lets go
+        const float before = s.drop;
+        s.drop += dt;
+        s.arms.over = smoothstep(0.0f, 0.50f, s.drop) * (1.0f - smoothstep(0.80f, 1.40f, s.drop));
+        if (before < 0.62f && s.drop >= 0.62f) { s.released = true; s.fill = -1.0f; s.arms.hold = 0.0f; }
+    }
+    s.arms.hold = clampf(s.arms.hold + (s.fill >= 0.0f ? 3.0f : -2.0f) * dt, 0.0f, 1.0f);
+    if (s.fill > 0.0f && s.arms.bite < 0.0f && s.arms.hold >= 1.0f && s.arms.order <= 0.0f && mayBite) {
+        s.pause -= dt;
+        if (s.pause <= 0.0f) s.arms.bite = 0.0f;
+    }
+    if (s.arms.bite >= 0.0f) {
+        const float before = s.arms.bite;
+        s.arms.bite += dt;
+        if (before < BITE_AT_MOUTH && s.arms.bite >= BITE_AT_MOUTH) {
+            s.chew = 2.8f;
+            s.fill -= 0.045f;
+            if (s.fill < 0.03f) s.fill = 0.0f;
+        }
+        if (s.arms.bite > BITE_TIME) { s.arms.bite = -1.0f; s.pause = m_rng.range(0.8f, 5.0f); }
+    }
+    if (s.chew > 0.0f) {
+        s.chew -= dt;
+        if (s.arms.bite < 0.0f || s.arms.bite > BITE_AT_MOUTH + 0.2f) p.mouth = maxf(p.mouth, 0.13f * maxf(0.0f, std::sin(10.0f * s.chew)) * minf(1.0f, 2.0f * s.chew));
+    }
+    if (s.arms.hold > 0.0f || s.arms.order > 0.0f || s.arms.over > 0.0f) snackArms(p, s.arms, child ? Snacking::Child : Snacking::Adult);
+}
+
+int Crowd::binNear(const vec3& pos, float reach) const {
+    int best = -1;
+    for (size_t i = 0; i < m_bins.size(); ++i) {
+        const float dist = horizontalDistance(pos, m_bins[i]);
+        if (dist < reach) { reach = dist; best = (int)i; }
+    }
+    return best;
+}
+
+void Crowd::throwBox(const vec3& from, int bin) {
+    Flight f = {from, m_bins[bin] + vec3(0.0f, 0.74f, 0.0f), 0.0f, 0.30f + 0.25f * horizontalDistance(from, m_bins[bin])};
+    m_flights.push_back(f);
+}
+
+// Somebody with an empty box leaves the way as soon as a litter bin is close.
+void Crowd::lookForBin(Walker& w, float dt) {
+    w.binPause = maxf(w.binPause - dt, 0.0f);
+    if (w.bin >= 0 || w.snack.fill != 0.0f || w.snack.arms.bite >= 0.0f || w.binPause > 0.0f) return;
+    if (distance(w.pos, m_viewer) > 60.0f) { w.snack.fill = -1.0f; return; }             // nobody sees it
+    w.bin = binNear(w.pos, 9.0f);
+    w.binTime = 0.0f;
+}
+
+vec3 Crowd::walkToBin(Walker& w, float& idleYaw, float dt) {
+    const float STAND = 0.68f;                                        // arm's length in front of the bin
+    vec3 d = m_bins[w.bin] - w.pos; d.y = 0.0f;
+    const float dist = length(d);
+    idleYaw = yawOf(d);
+    w.binTime += dt;
+    if (w.snack.drop < 3.0f) {                                        // is throwing it away
+        if (w.snack.drop > 1.2f) w.bin = -1;
+        return vec3(0.0f);
+    }
+    if (w.snack.fill != 0.0f || w.binTime > 14.0f) {                  // cannot get there: try the next one
+        w.bin = -1;
+        w.binPause = 6.0f;
+        return vec3(0.0f);
+    }
+    if (dist > STAND + 0.12f) return d * (minf(w.speed, 0.30f + 1.8f * (dist - STAND)) / dist);
+    if (std::fabs(wrapAngle(idleYaw - w.yaw)) < 0.25f) w.snack.drop = 0.0f;
+    return vec3(0.0f);
+}
+
+void Crowd::drawSnack(Renderer& r, const mat4& root, const PosedBones& bones, const Snack& s, float dist) const {
+    if (s.fill < 0.0f) return;
+    m_popcorn.drawBox(r, root * bones.box * translate(0.0f, -Popcorn::GRIP_HEIGHT, 0.0f), s.fill, dist);
+    if (s.arms.bite > BITE_AT_BOX && s.arms.bite < BITE_AT_MOUTH + 0.04f && dist < 12.0f) m_popcorn.drawPiece(r, transformPoint(root, bones.tips), 0.8f);
+}
+
 void Crowd::updatePoses(float dt) {
     for (size_t i = 0; i < m_walkers.size(); ++i) {
         Walker& w = m_walkers[i];
@@ -404,11 +535,13 @@ void Crowd::updatePoses(float dt) {
         Pose p = walkPose(w.phase, w.amount);
         if (w.amount < 0.98f) p = mix(idlePose(m_time, w.gaze), p, w.amount);
         else p.headYaw += 0.40f * std::sin(0.45f * m_time + w.gaze) * std::sin(0.17f * m_time + 2.0f * w.gaze);
-        if ((int)i == m_partner) converse(p, w.mind, (int)i, w.pos, w.yaw, dt);
+        if ((int)i == m_partner) converse(p, w.mind, (int)i, w.pos, w.yaw, w.snack.fill >= 0.0f, dt);
         else chat(p, i);
         // about every third person waves
-        bringToLife(p, w.mind, w.pos + vec3(0.0f, 1.55f * w.size, 0.0f), w.yaw, w.gaze, i % 3 == 0 && (int)i != m_partner, (int)i == m_speech.person && !looksAway(), dt);
+        bringToLife(p, w.mind, w.pos + vec3(0.0f, 1.55f * w.size, 0.0f), w.yaw, w.gaze, i % 3 == 0 && (int)i != m_partner && w.snack.arms.bite < 0.0f, (int)i == m_speech.person && !looksAway(), dt);
+        snack(p, w.snack, w.model >= m_adults, w.mind.wave < 0.0f && !((int)i == m_partner && m_gesture + m_point > 0.05f), dt);
         w.bones.set(p, w.model >= m_adults);
+        if (w.snack.released && w.bin >= 0) throwBox(transformPoint(walkerMatrix(w), w.bones.box.translation() + vec3(0.0f, w.bones.hipHeight, 0.0f)), w.bin);
     }
     for (size_t i = 0; i < m_fixed.size(); ++i) {
         Fixed& f = m_fixed[i];
@@ -419,12 +552,20 @@ void Crowd::updatePoses(float dt) {
             p.lean = 0.02f * std::sin(1.4f * m_time + f.gaze);
         }
         const int id = (int)(m_walkers.size() + i);
-        if (id == m_partner) converse(p, f.mind, id, f.pos, f.yaw, dt);
-        bringToLife(p, f.mind, f.pos + vec3(0.0f, f.sitting ? 0.0f : 1.55f, 0.0f), f.yaw, f.gaze, i % 2 == 0 && id != m_partner, id == m_speech.person && !looksAway(), dt);
+        if (id == m_partner) converse(p, f.mind, id, f.pos, f.yaw, f.snack.fill >= 0.0f, dt);
+        bringToLife(p, f.mind, f.pos + vec3(0.0f, f.sitting ? 0.0f : 1.55f, 0.0f), f.yaw, f.gaze, i % 2 == 0 && id != m_partner && f.snack.arms.bite < 0.0f, id == m_speech.person && !looksAway(), dt);
+        if (f.bin >= 0 && f.snack.fill < 0.0f && f.snack.drop > 3.0f && distance(f.pos, m_viewer) > 20.0f) f.snack.fill = 1.0f;       // had time to fetch a new one
+        if (f.bin >= 0 && f.snack.fill == 0.0f && f.snack.arms.bite < 0.0f && f.snack.drop > 3.0f && f.snack.chew <= 0.0f && id != m_partner) f.snack.drop = 0.0f;
+        f.snack.arms.sideways = f.sitting;
+        snack(p, f.snack, false, f.mind.wave < 0.0f && !(id == m_partner && m_gesture + m_point > 0.05f), dt);
         f.bones.set(p, f.model >= m_adults);
+        if (f.snack.released) throwBox(transformPoint(f.root, f.bones.box.translation()), f.bin);
     }
-    m_riderBones[0].set(sittingPose());
-    m_riderBones[1].set(armsUpPose(m_time));
+    m_riderBones[(int)RiderPose::Relaxed].set(sittingPose());
+    m_riderBones[(int)RiderPose::Astride].set(astridePose());
+    m_riderBones[(int)RiderPose::Steering].set(steeringPose());
+    m_riderBones[(int)RiderPose::Harness].set(harnessPose());
+    m_riderBones[4].set(armsUpPose(m_time));
 }
 
 vec3 Crowd::resolvePlayer(const vec3& p, float radius) const {
@@ -451,6 +592,13 @@ void Crowd::draw(Renderer& r) const {
         float dist = distance(w.pos, m_viewer);
         if (dist > range || !r.isVisible(w.pos - extent, w.pos + top)) continue;
         m_models[w.model]->draw(r, walkerMatrix(w), w.bones, detailFor(r, dist));
+        drawSnack(r, walkerMatrix(w) * translate(0.0f, w.bones.hipHeight, 0.0f), w.bones, w.snack, dist);
+    }
+    for (size_t i = 0; i < m_flights.size(); ++i) {
+        const Flight& f = m_flights[i];
+        const float t = f.t, high = 0.12f + 0.30f * horizontalDistance(f.from, f.to);
+        const vec3 p = mix(f.from, f.to, t) + vec3(0.0f, 4.0f * high * t * (1.0f - t), 0.0f);
+        m_popcorn.drawBox(r, translate(p) * rotateX(2.6f * t) * rotateZ(1.2f * t) * translate(0.0f, -Popcorn::GRIP_HEIGHT, 0.0f), 0.0f, distance(p, m_viewer));
     }
     for (size_t i = 0; i < m_fixed.size(); ++i) {
         const Fixed& f = m_fixed[i];
@@ -458,6 +606,7 @@ void Crowd::draw(Renderer& r) const {
         if (dist > range || !r.isVisible(f.pos - all, f.pos + top)) continue;
         if (f.sitting) m_models[f.model]->drawSitting(r, f.root, f.bones, true, detailFor(r, dist));
         else           m_models[f.model]->draw(r, f.root, f.bones, detailFor(r, dist));
+        drawSnack(r, f.sitting ? f.root : f.root * translate(0.0f, f.bones.hipHeight, 0.0f), f.bones, f.snack, dist);
     }
     for (size_t i = 0; i < m_riders.size(); ++i) {
         const Rider& p = m_riders[i];
@@ -467,6 +616,6 @@ void Crowd::draw(Renderer& r) const {
         float dist = distance(c, m_viewer);
         if (dist > DRAW_DISTANCE || !r.isVisible(c - all, c + all)) continue;
         bool cheering = p.raiseArms && p.ride->state() == RideState::Running;
-        m_models[p.model]->drawSitting(r, M, m_riderBones[cheering ? 1 : 0], p.shins, detailFor(r, dist));
+        m_models[p.model]->drawSitting(r, M, m_riderBones[cheering ? 4 : p.pose], p.shins, detailFor(r, dist));
     }
 }
