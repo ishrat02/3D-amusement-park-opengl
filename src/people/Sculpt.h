@@ -119,12 +119,13 @@ void sculpt(const Axis& X, const Axis& Y, const Axis& Z, const Distance& d, Emit
                 vertex[id(i, j, k)] = (int)emitVertex(p, n);
             }
 
-    for (int k = 1; k + 1 < nz; ++k)
-        for (int j = 1; j + 1 < ny; ++j)
-            for (int i = 1; i + 1 < nx; ++i) {
+    for (int k = 0; k + 1 < nz; ++k)
+        for (int j = 0; j + 1 < ny; ++j)
+            for (int i = 0; i + 1 < nx; ++i) {
                 bool in = value[id(i, j, k)] < 0.0f;
                 for (int axis = 0; axis < 3; ++axis) {
                     int di = axis == 0, dj = axis == 1, dk = axis == 2;
+                    if ((!di && i == 0) || (!dj && j == 0) || (!dk && k == 0)) continue;      // no cell on the other side
                     if (in == (value[id(i + di, j + dj, k + dk)] < 0.0f)) continue;
                     // the four cells around this grid edge
                     int ui = axis == 2, uj = axis == 0, uk = axis == 1;      // u = next axis, v = the one after

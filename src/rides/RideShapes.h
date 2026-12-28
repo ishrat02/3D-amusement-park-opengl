@@ -3,6 +3,7 @@
 // -----------------------------------------------------------------------------
 //    lathe     : surface of revolution, a profile (radius, height) turned around Y
 //    solid     : smooth solid given by a distance function (see people/Sculpt.h)
+//    pipe      : round bar along several points with rounded corners
 //    roundFence: fence around a ride with an opening for the visitors
 //    fascia    : decorated ring below a roof with arches and light bulbs
 // =============================================================================
@@ -27,6 +28,9 @@ void solid(MeshBuilder& b, const sculpting::Axis& X, const sculpting::Axis& Y, c
                       [&](const vec3& p, const vec3& n) { return b.addVertex(p, n, mat, p); },
                       [&](unsigned int i, unsigned int j, unsigned int k) { b.addTriangle(i, j, k); });
 }
+
+// Smooth bar through the points; 'bend' = distance from a corner where the curve begins
+void pipe(MeshBuilder& b, const mat4& M, const std::vector<vec3>& points, float radius, float bend, const Material& mat);
 
 // gateAngle: direction of the opening, 0 = +X, PI/2 = +Z
 void roundFence(MeshBuilder& b, CollisionWorld& col, const vec3& center, float radius, float gateAngle, const vec3& color);

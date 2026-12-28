@@ -162,6 +162,16 @@ Pose harnessPose() {
     return p;
 }
 
+Pose holdBar(Pose p, float radius, const vec3& right, const vec3& palmTo) {
+    for (int side = 0; side < 2; ++side) {
+        const vec3 mirror(side ? 1.0f : -1.0f, 1.0f, 1.0f);
+        p.fingers[side] = clampf(1.25f - 9.0f * radius, 0.75f, 1.25f);
+        p.thumb[side] = 0.55f;
+        reachFor(p, side, gripPoint(side, radius), right * mirror, normalize(palmTo * mirror), 0.10f);
+    }
+    return p;
+}
+
 Pose armsUpPose(float time) {
     Pose p = sittingPose();
     for (int side = 0; side < 2; ++side) {

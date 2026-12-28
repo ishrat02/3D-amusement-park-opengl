@@ -60,3 +60,14 @@ mat4 ShadowMap::computeLightSpace(const vec3& sunDir, const vec3& center, float 
     mat4 lightProj = ortho(-halfSize, halfSize, -halfSize, halfSize, 1.0f, distanceToLight * 2.0f);
     return lightProj * lightView;
 }
+
+mat4 ShadowMap::computeNearLightSpace(const vec3& sunDir, const vec3& viewer, const vec3& forward, float halfSize, int mapSize) {
+    mat4 M = computeLightSpace(sunDir, viewer + forward * (0.6f * halfSize), halfSize);
+    // position of the world's origin in texels -> shift it to a whole number
+    const float texels = 0.5f * (float)mapSize;
+    for (int axis = 0; axis < 2; ++axis) {
+        const float at = M.m[12 + axis] * texels;
+        M.m[12 + axis] += (std::floor(at + 0.5f) - at) / texels;
+    }
+    return M;
+}

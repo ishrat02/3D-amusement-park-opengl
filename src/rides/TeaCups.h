@@ -23,7 +23,7 @@ public:
     int  seatCount() const override { return CUPS; }
     mat4 seatMatrix(int seat) const override;
     std::vector<mat4> companionSeats(int seat) const override;
-    RiderPose riderPose(int) const override { return RiderPose::Steering; }
+    RiderFit riderFit(int) const override;
     void playerEnters(int seat) override { m_player = seat; m_side = 0.0f; }
     void playerLeaves() override { m_player = -1; }
     void steer(float, float side) override { m_side = side; }

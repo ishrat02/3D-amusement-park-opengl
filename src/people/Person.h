@@ -54,6 +54,7 @@ Pose idlePose(float time, float habit);
 Pose sittingPose();
 Pose astridePose();               // on a horse, both hands at the pole
 Pose steeringPose();              // hands at a steering wheel
+Pose holdBar(Pose p, float radius, const vec3& right, const vec3& palmTo);   // both hands around a bar, mirrored; seen from the hips
 Pose harnessPose();               // hands at the bars in front of the chest
 Pose mix(const Pose& a, const Pose& b, float t);
 Pose armsUpPose(float time);      // sitting with raised, waving arms (coaster, pirate ship)

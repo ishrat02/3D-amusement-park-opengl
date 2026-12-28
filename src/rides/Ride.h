@@ -19,6 +19,19 @@ class Renderer;
 // How the visitors sit in a ride (see Crowd)
 enum class RiderPose { Relaxed, Astride, Steering, Harness };
 
+// What the hands hold and how the legs are bent. Positions are seen from seatMatrix().
+struct RiderFit {
+    RiderPose pose = RiderPose::Relaxed;
+    float barRadius = 0.0f;       // 0 = the hands lie on the thighs
+    vec3  hand;                   // axis of the bar in the right hand; the left hand is the mirror image
+    vec3  palm;                   // the palm of the right hand looks in this direction
+    bool  legs = false;           // use the three angles below (radians)
+    float hip = 0.0f, knee = 0.0f, ankle = 0.0f;
+    RiderFit() {}
+    RiderFit(RiderPose p) : pose(p) {}
+    RiderFit(RiderPose p, float radius, const vec3& at, const vec3& palmTo) : pose(p), barRadius(radius), hand(at), palm(palmTo) {}
+};
+
 class Ride {
 public:
     Ride(const std::string& name, int ticketPrice) : price(ticketPrice), m_name(name) {}
@@ -34,7 +47,7 @@ public:
     // Places next to a seat that only visitors use, relative to seatMatrix(seat).
     virtual std::vector<mat4> companionSeats(int seat) const { (void)seat; return std::vector<mat4>(); }
 
-    virtual RiderPose riderPose(int seat) const { (void)seat; return RiderPose::Relaxed; }
+    virtual RiderFit riderFit(int seat) const { (void)seat; return RiderFit(); }
     virtual void seatTaken(int seat) { (void)seat; }                  // a visitor will always sit here
 
     // ---- rides that the player controls (bumper cars, tea cups) ----

@@ -36,7 +36,7 @@ int buildTable(ConfigEntry* t) {
     ENTRY("DAY_NIGHT_TRANSITION", dayNightTransition)
     ENTRY("SHADOW_MAP_SIZE", shadowMapSize)       ENTRY("SHADOW_BIAS", shadowBias)
     ENTRY("SHADOW_NORMAL_OFFSET", shadowNormalOffset)
-    ENTRY("SHADOW_AREA", shadowArea)
+    ENTRY("SHADOW_AREA", shadowArea)             ENTRY("SHADOW_NEAR_AREA", shadowNearArea)
     ENTRY("METAL_SHININESS", metalShininess)      ENTRY("PAINT_SHININESS", paintShininess)
     ENTRY("PLASTIC_SHININESS", plasticShininess)  ENTRY("WOOD_SHININESS", woodShininess)
     ENTRY("GLASS_SHININESS", glassShininess)      ENTRY("CONCRETE_SHININESS", concreteShininess)

@@ -26,7 +26,7 @@ public:
     void draw(Renderer& r) const override;
     int  seatCount() const override { return SEATS; }
     mat4 seatMatrix(int seat) const override;
-    RiderPose riderPose(int) const override { return RiderPose::Harness; }
+    RiderFit riderFit(int) const override;
     void requestStart() override;
     void requestStop() override;
     float speedValue() const override { return std::fabs(m_v) * 3.6f; }

@@ -1,6 +1,7 @@
 #include "rides/PirateShip.h"
 #include "core/Config.h"
 #include "gfx/Renderer.h"
+#include "rides/RideShapes.h"
 #include "scene/Collision.h"
 #include "scene/Props.h"
 #include "scene/StaticBatch.h"
@@ -14,6 +15,7 @@ const float POOL_TOP = 0.22f;         // height of the painted pool under the sh
 const float SWING_CLEARANCE = 0.3f;  // gap between the pool and the lowest point of the swing
 const float PLATFORM_DROP = 0.7f;    // boarding platform lies this far below the deck
 const float STEP_DEPTH = 0.5f;
+const float BAR_Y = 0.815f, BAR_AHEAD = 0.31f, BAR_RADIUS = 0.022f;   // lap bar above the deck, in front of the bench
 const float ARM_Z = 2.25f;           // arms run just outside the hull
 
 // Hull shape functions of u = x / halfLength in [-1, 1]
@@ -153,7 +155,12 @@ void PirateShip::buildShip() {
         b.addBox(translate(x, y + 0.45f, 0) * scale(0.45f, 0.08f, w), benchMat);
         b.addBox(translate(x + facing * 0.25f, y + 0.8f, 0) * scale(0.08f, 0.7f, w), benchMat);
         b.addBox(translate(x, y + 0.22f, 0) * scale(0.35f, 0.44f, w - 0.2f), hullWood);
-        b.addTube(vec3(x - facing * 0.35f, y + 0.75f, -w * 0.5f), vec3(x - facing * 0.35f, y + 0.75f, w * 0.5f), 0.03f, goldTrim, 6, true);
+        // lap bar for the whole bench, its arms hinged at both ends of the backrest
+        const float end = w * 0.5f - 0.03f, near = x + facing * 0.22f, far = x - facing * BAR_AHEAD;
+        const std::vector<vec3> bar = {vec3(near, y + 0.62f, -end), vec3(x + facing * 0.05f, y + 0.86f, -end), vec3(far, y + BAR_Y, -end),
+                                       vec3(far, y + BAR_Y, end), vec3(x + facing * 0.05f, y + 0.86f, end), vec3(near, y + 0.62f, end)};
+        RideShapes::pipe(b, mat4(), bar, BAR_RADIUS, 0.080f, goldTrim);
+        for (int side = -1; side <= 1; side += 2) b.addSphere(translate(near, y + 0.62f, side * end) * scale(0.085f), hullWood, 12, 8);
     }
 
     // ---- gold rails along the deck edges ----
@@ -251,6 +258,8 @@ mat4 PirateShip::seatMatrix(int seat) const {
     float yaw = x > 0 ? PI * 0.5f : -PI * 0.5f;              // face the centre of the ship
     return shipMatrix() * translate(x, y, 0.6f) * rotateY(yaw);
 }
+
+RiderFit PirateShip::riderFit(int) const { return RiderFit(RiderPose::Relaxed, BAR_RADIUS, vec3(0.13f, BAR_Y - 1.25f, -BAR_AHEAD), vec3(0, -1, 0)); }
 
 std::vector<mat4> PirateShip::companionSeats(int seat) const {
     // seatMatrix() is at the +Z end of the bench; bow riders have -Z on their right, stern riders on their left

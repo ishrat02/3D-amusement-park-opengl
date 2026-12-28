@@ -34,6 +34,7 @@ public:
     void draw(Renderer& r) const override;
     int  seatCount() const override { return m_carCount * 4; }
     mat4 seatMatrix(int seat) const override;
+    RiderFit riderFit(int) const override;
     float speedValue() const override { return m_velocity * 3.6f; }
     std::vector<vec3> trackPoints(float spacing) const { return m_track.points(spacing); }   // for the map
     const char* speedUnit() const override { return "km/h"; }

@@ -4,6 +4,7 @@
 #include <string>
 
 namespace {
+const int NEAR_SHADOW_UNIT = 4; // texture unit of the small shadow map around the viewer
 const int GROUND_UNIT = 3;      // texture unit of the ground map
 // Uniform names of the light arrays, generated once: "uPointLights[3].position" ...
 struct LightUniformNames {
@@ -57,18 +58,19 @@ bool Renderer::recreateShadowMap() {
     int size = (int)cfg.shadowMapSize;
     if (size < 256) size = 256;
     if (size > 8192) size = 8192;
-    return m_shadowMap.create(size);
+    return m_shadowMap.create(size) && m_nearShadowMap.create(size / 2);
 }
 
 // ------------------------------------------------------------- shadow pass --
-void Renderer::beginShadowPass(const mat4& lightSpace) {
-    m_shadowMap.bindForWriting();
+void Renderer::beginShadowPass(const mat4& lightSpace, bool nearViewer) {
+    (nearViewer ? m_nearShadowMap : m_shadowMap).bindForWriting();
+    m_frustum.fromMatrix(lightSpace);
     glClear(GL_DEPTH_BUFFER_BIT);
     glEnable(GL_DEPTH_TEST);
     glDepthFunc(GL_LESS);
     glDepthMask(GL_TRUE);
     glEnable(GL_POLYGON_OFFSET_FILL);
-    glPolygonOffset(2.0f, 4.0f);          // pushes depth slightly back -> less shadow acne
+    glPolygonOffset(1.5f, 4.0f);          // pushes depth slightly back -> less shadow acne
     m_active = &m_shadow;
     m_shadow.use();
     m_shadow.setMat4("uLightSpace", lightSpace);
@@ -111,6 +113,8 @@ void Renderer::beginScenePass(const mat4& view, const mat4& proj, const vec3& ca
     glDisable(GL_CULL_FACE);   // many thin/open surfaces are visible from both sides
 
     m_shadowMap.bindTexture(0);
+    m_nearShadowMap.bindTexture(NEAR_SHADOW_UNIT);
+    glActiveTexture(GL_TEXTURE0);
     const bool phong = shadingMode == ShadingMode::Phong;
     startSceneShader(phong ? m_phongCutout : m_gouraudCutout, view, proj, camPos, L);
     m_active = phong ? &m_phong : &m_gouraud;
@@ -125,6 +129,7 @@ void Renderer::startSceneShader(Shader& s, const mat4& view, const mat4& proj, c
     s.setMat4("uProjection", proj);        // P
     uploadLighting(s, L, camPos);
     s.setInt("uShadowMap", 0);
+    s.setInt("uNearShadowMap", NEAR_SHADOW_UNIT);
     s.setInt("uGround", GROUND_UNIT);
     s.setVec3("uTint", vec3(1.0f));
 }
@@ -200,6 +205,8 @@ void Renderer::uploadLighting(Shader& s, const FrameLighting& L, const vec3& cam
     s.setFloat("uEmissiveScale", L.emissiveScale);
     s.setFloat("uExposure", cfg.exposure);
     s.setMat4("uLightSpace", L.lightSpace);
+    s.setMat4("uNearLightSpace", L.nearLightSpace);
+    s.setFloat("uNearShadowTexel", 1.0f / (float)m_nearShadowMap.size());
     s.setFloat("uShadowBias", cfg.shadowBias);
     s.setFloat("uShadowNormalOffset", cfg.shadowNormalOffset);
     s.setFloat("uShadowTexel", 1.0f / (float)m_shadowMap.size());
@@ -284,6 +291,5 @@ void Renderer::endTransparent() {
 }
 
 bool Renderer::isVisible(const vec3& mn, const vec3& mx) const {
-    if (m_inShadowPass) return true;
     return m_frustum.intersectsAABB(mn, mx);
 }

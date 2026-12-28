@@ -302,7 +302,7 @@ appears at the bottom of the screen. All interactables are defined in `park/Park
 and far are set in `config.ini` and shown in the F1 panel.
 
 ## 15. Shadow implementation
-Shadow mapping in two passes: (1) render depth from the sun with an orthographic light camera
+Shadow mapping in two passes: (1) render depth from the sun with an orthographic light camera (once for the whole park, once finely around the viewer)
 (`ShadowMap::computeLightSpace`, `shaders/shadow.*`, 4096² depth texture); (2) for every pixel,
 transform its world position into light space and compare depths using hardware compare
 (`sampler2DShadow`) with 3×3 PCF (`common_frag.glsl::shadowFactor`). Acne is reduced with a

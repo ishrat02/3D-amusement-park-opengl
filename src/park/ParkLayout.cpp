@@ -82,6 +82,13 @@ void Park::addPath(float minX, float minZ, float maxX, float maxZ) {
     float sx = maxX - minX, sz = maxZ - minZ;
     MeshBuilder& b = m_flat.at(c);
     b.addPlaneGrid(translate(c) * scale(sx, 1.0f, sz), paving(rgb(176, 166, 150)), (int)(sx / 2.0f) + 1, (int)(sz / 2.0f) + 1);
+    // edge of the slab: without it one would look below the path where it is a little higher than its neighbour
+    const Material edge = concrete(rgb(158, 149, 134));
+    const float h = y + 0.06f, mid = y - 0.5f * h;
+    for (int side = -1; side <= 1; side += 2) {
+        b.addPlaneGrid(translate(c.x, mid, c.z + side * 0.5f * sz) * rotateX(side * PI * 0.5f) * scale(sx, 1.0f, h), edge, (int)(sx / 4.0f) + 1, 1);
+        b.addPlaneGrid(translate(c.x + side * 0.5f * sx, mid, c.z) * rotateZ(-side * PI * 0.5f) * scale(h, 1.0f, sz), edge, 1, (int)(sz / 4.0f) + 1);
+    }
     reserve(minX, minZ, maxX, maxZ);
     PathArea p = {{minX, minZ, maxX, maxZ}, y};
     m_paths.push_back(p);
@@ -103,7 +110,7 @@ void Park::buildPaths() {
     addPath(-46.0f, 15.0f, 58.5f, 21.0f);    // main east-west avenue
     addPath(-46.0f, -27.0f, 20.0f, -21.0f);  // north avenue
     addPath(3.0f, 26.5f, 20.0f, 29.5f);      // to the popcorn shop
-    addPath(53.5f, 7.0f, 58.5f, 15.0f);      // coaster station
+    addPath(53.5f, 6.9f, 58.5f, 15.0f);      // coaster station
     addPath(-36.0f, 21.0f, -32.0f, 23.4f);   // pirate ship
     addPath(-35.0f, 8.4f, -31.0f, 15.0f);    // chair swing
     addPath(-40.0f, -34.6f, -36.0f, -27.0f); // ferris wheel
@@ -873,7 +880,7 @@ void Park::buildPeople() {
 
     // ---- passengers (seat height correction, legs visible, may raise their arms) ----
     c.addRiders(m_ferris.get(), 0.0f, true, false);
-    c.addRiders(m_coaster.get(), 0.02f, false, true);
+    c.addRiders(m_coaster.get(), 0.02f, true, true);
     c.addRiders(m_pirate.get(), 0.0f, true, true);
     c.addRiders(m_swing.get(), -0.04f, true, false);
     c.addRiders(m_train.get(), 0.04f, true, false);

@@ -126,15 +126,37 @@ void Crowd::addRiders(Ride* ride, float seatOffsetY, bool shins, bool raiseArms)
             r.seat = seat;
             r.mainSeat = c < 0;
             r.local = (c < 0 ? mat4() : companions[c]) * translate(0.0f, seatOffsetY - PersonModel::HIP_TO_EYE, 0.05f);
-            r.pose = (int)ride->riderPose(seat);
+            const RiderFit fit = ride->riderFit(seat);
             r.model = nextModel();
-            while (r.pose == (int)RiderPose::Astride && m_traits[r.model].skirt) r.model = nextModel();
+            while (fit.pose == RiderPose::Astride && m_traits[r.model].skirt) r.model = nextModel();
             if (r.mainSeat) ride->seatTaken(seat);
             r.shins = shins;
             r.raiseArms = raiseArms && m_rng.next01() < 0.5f;
+            r.pose = -1;
+            for (size_t i = 0; i < m_riderPoses.size(); ++i)
+                if (m_riderPoses[i].ride == ride && m_riderPoses[i].kind == fit.pose) r.pose = (int)i;
+            if (r.pose < 0) {
+                r.pose = (int)m_riderPoses.size();
+                m_riderPoses.push_back(poseFor(ride, fit, r.mainSeat ? r.local : translate(0.0f, seatOffsetY - PersonModel::HIP_TO_EYE, 0.05f), raiseArms));
+            }
             m_riders.push_back(r);
         }
     }
+}
+
+// The same pose for all passengers of a ride: legs and hands fit to its seat
+Crowd::RidingPose Crowd::poseFor(const Ride* ride, const RiderFit& fit, const mat4& hips, bool raiseArms) {
+    RidingPose out;
+    out.ride = ride;
+    out.kind = fit.pose;
+    out.cheers = raiseArms;
+    out.pose = fit.pose == RiderPose::Astride ? astridePose() : (fit.pose == RiderPose::Steering ? steeringPose() : (fit.pose == RiderPose::Harness ? harnessPose() : sittingPose()));
+    if (fit.legs)
+        for (int side = 0; side < 2; ++side) { out.pose.hip[side] = fit.hip; out.pose.knee[side] = fit.knee; out.pose.ankle[side] = fit.ankle; }
+    if (fit.barRadius > 0.0f) out.pose = holdBar(out.pose, fit.barRadius, transformPoint(inverse(hips), fit.hand), fit.palm);
+    out.bones.set(out.pose);
+    out.cheering = out.bones;
+    return out;
 }
 
 void Crowd::populate(int count) {
@@ -528,12 +550,25 @@ void Crowd::drawSnack(Renderer& r, const mat4& root, const PosedBones& bones, co
     if (s.arms.bite > BITE_AT_BOX && s.arms.bite < BITE_AT_MOUTH + 0.04f && dist < 12.0f) m_popcorn.drawPiece(r, transformPoint(root, bones.tips), 0.8f);
 }
 
+// The hands hang beside a wide skirt, not inside it
+static void keepOffSkirt(Pose& p) {
+    for (int side = 0; side < 2; ++side) {
+        p.armSpread[side] = maxf(p.armSpread[side], 0.27f);
+        p.shoulder[side] *= 0.75f;
+    }
+}
+
 void Crowd::updatePoses(float dt) {
     for (size_t i = 0; i < m_walkers.size(); ++i) {
         Walker& w = m_walkers[i];
         if (distance(w.pos, m_viewer) > DRAW_DISTANCE) continue;
         Pose p = walkPose(w.phase, w.amount);
-        if (w.amount < 0.98f) p = mix(idlePose(m_time, w.gaze), p, w.amount);
+        if (m_traits[w.model].skirt) keepOffSkirt(p);
+        if (w.amount < 0.98f) {
+            Pose idle = idlePose(m_time, w.gaze);
+            if (m_traits[w.model].skirt) keepOffSkirt(idle);
+            p = mix(idle, p, w.amount);
+        }
         else p.headYaw += 0.40f * std::sin(0.45f * m_time + w.gaze) * std::sin(0.17f * m_time + 2.0f * w.gaze);
         if ((int)i == m_partner) converse(p, w.mind, (int)i, w.pos, w.yaw, w.snack.fill >= 0.0f, dt);
         else chat(p, i);
@@ -547,6 +582,7 @@ void Crowd::updatePoses(float dt) {
         Fixed& f = m_fixed[i];
         if (distance(f.pos, m_viewer) > DRAW_DISTANCE) continue;
         Pose p = f.sitting ? sittingPose() : idlePose(m_time, f.gaze);
+        if (!f.sitting && m_traits[f.model].skirt) keepOffSkirt(p);
         if (f.sitting) {
             p.headYaw = 0.6f * std::sin(0.31f * m_time + f.gaze) * std::sin(0.13f * m_time + 2.0f * f.gaze);
             p.lean = 0.02f * std::sin(1.4f * m_time + f.gaze);
@@ -561,11 +597,14 @@ void Crowd::updatePoses(float dt) {
         f.bones.set(p, f.model >= m_adults);
         if (f.snack.released) throwBox(transformPoint(f.root, f.bones.box.translation()), f.bin);
     }
-    m_riderBones[(int)RiderPose::Relaxed].set(sittingPose());
-    m_riderBones[(int)RiderPose::Astride].set(astridePose());
-    m_riderBones[(int)RiderPose::Steering].set(steeringPose());
-    m_riderBones[(int)RiderPose::Harness].set(harnessPose());
-    m_riderBones[4].set(armsUpPose(m_time));
+    for (size_t i = 0; i < m_riderPoses.size(); ++i) {
+        RidingPose& r = m_riderPoses[i];
+        if (!r.cheers || r.ride->state() != RideState::Running) continue;
+        Pose p = armsUpPose(m_time);                                  // the legs stay where they are
+        for (int side = 0; side < 2; ++side) { p.hip[side] = r.pose.hip[side]; p.knee[side] = r.pose.knee[side]; p.ankle[side] = r.pose.ankle[side]; }
+        p.legSpread = r.pose.legSpread;
+        r.cheering.set(p);
+    }
 }
 
 vec3 Crowd::resolvePlayer(const vec3& p, float radius) const {
@@ -616,6 +655,6 @@ void Crowd::draw(Renderer& r) const {
         float dist = distance(c, m_viewer);
         if (dist > DRAW_DISTANCE || !r.isVisible(c - all, c + all)) continue;
         bool cheering = p.raiseArms && p.ride->state() == RideState::Running;
-        m_models[p.model]->drawSitting(r, M, m_riderBones[cheering ? 4 : p.pose], p.shins, detailFor(r, dist));
+        m_models[p.model]->drawSitting(r, M, cheering ? m_riderPoses[p.pose].cheering : m_riderPoses[p.pose].bones, p.shins, detailFor(r, dist));
     }
 }

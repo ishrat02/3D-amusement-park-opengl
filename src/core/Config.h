@@ -52,8 +52,9 @@ struct Config {
 
     // --------------------------------------------------------- shadows -------
     float shadowMapSize      = 4096;   // depth texture resolution
-    float shadowBias         = 0.0005f;
+    float shadowBias         = 0.00005f;
     float shadowNormalOffset = 0.06f;  // world-space normal offset (m)
+    float shadowNearArea     = 14.0f;  // half-size of the sharp shadow box around the viewer (m)
     float shadowArea         = 100.0f; // half-size of the sun's orthographic box (m)
 
     // ------------------------------------------------------- materials -------

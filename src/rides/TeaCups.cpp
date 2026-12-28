@@ -11,6 +11,7 @@ namespace {
 const float R1 = 2.95f, R2 = 1.27f;                        // axis -> turntable -> cup
 const float PLATFORM = 5.50f, TABLE = 2.33f, FENCE = 6.05f;
 const float PLATFORM_Y = 0.24f, TABLE_Y = 0.33f;
+const float WHEEL_Y = 0.94f, WHEEL_R = 0.215f, RIM = 0.018f;
 const float SEAT_R = 0.57f, SEAT_Y = 0.64f, FOOT_Y = 0.22f;
 
 Material porcelain(const vec3& c) { return Material(c, 0.38f, 0.78f, 0.80f, 110.0f); }
@@ -127,8 +128,10 @@ void TeaCups::buildMeshes() {
         }
         // the wheel in the middle that everybody pulls
         b.addTube(vec3(0, FOOT_Y, 0), vec3(0, 0.92f, 0), 0.040f, gilt, 12, false);
-        b.addTorus(translate(0, 0.94f, 0), gilt, 0.215f, 0.020f, 32, 8);
-        b.addCylinder(translate(0, 0.93f, 0) * scale(0.40f, 0.022f, 0.40f), white, 28, true);
+        b.addTorus(translate(0, WHEEL_Y, 0), gilt, WHEEL_R, RIM, 40, 8);
+        b.addCylinder(translate(0, WHEEL_Y - 0.01f, 0) * scale(0.24f, 0.022f, 0.24f), white, 28, true);
+        for (int i = 0; i < 4; ++i)                                                       // spokes; the fingers need the gaps
+            b.addTube(vec3(0, WHEEL_Y - 0.01f, 0), vec3(std::cos(i * PI * 0.5f), 0, std::sin(i * PI * 0.5f)) * WHEEL_R + vec3(0, WHEEL_Y, 0), 0.013f, gilt, 10, false);
         b.addSphere(translate(0, 0.95f, 0) * scale(0.11f, 0.05f, 0.11f), color, 14, 6);
         m_cups[c].upload(b);
     }
@@ -166,6 +169,12 @@ mat4 TeaCups::cupMatrix(int cup) const {
 
 mat4 TeaCups::seatMatrix(int seat) const {
     return cupMatrix(seat % CUPS) * translate(0.0f, SEAT_Y + 0.75f, SEAT_R);       // looks at the wheel in the middle
+}
+
+// Eight hands of four people, 45 degrees apart
+RiderFit TeaCups::riderFit(int) const {
+    const float a = PI / 8.0f;
+    return RiderFit(RiderPose::Steering, RIM, vec3(WHEEL_R * std::sin(a), WHEEL_Y - SEAT_Y - 0.75f, WHEEL_R * std::cos(a) - SEAT_R), vec3(0, -1, 0));
 }
 
 std::vector<mat4> TeaCups::companionSeats(int) const {

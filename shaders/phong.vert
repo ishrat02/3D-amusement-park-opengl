@@ -20,6 +20,7 @@ uniform mat4 uProjection;     // P : camera -> clip (perspective)
 uniform mat3 uNormalMatrix;   // (M^-1)^T for normals
 uniform mat4 uLightSpace;     // sun projection * sun view (shadow mapping)
 uniform float uShadowNormalOffset;
+uniform mat4 uNearLightSpace; // the same for the small map around the viewer
 uniform vec3 uTint;            // colour factor of the object (1 = unchanged)
 uniform vec3 uViewPos;         // camera position
 
@@ -28,6 +29,7 @@ out vec3 vNormal;
 out vec4 vColor;
 out vec4 vMaterial;
 out vec4 vLightSpacePos;
+out vec4 vNearLightSpacePos;
 out vec3 vSurfaceCoords;
 flat out int vSurfaceType;
 
@@ -50,6 +52,7 @@ void main() {
     vSurfaceType   = int(aSurface.w + 0.5);
     // small offset along the normal reduces shadow acne
     vLightSpacePos = uLightSpace * vec4(worldPos.xyz + vNormal * uShadowNormalOffset, 1.0);
+    vNearLightSpacePos = uNearLightSpace * vec4(worldPos.xyz + vNormal * (0.25 * uShadowNormalOffset), 1.0);
 
     // MVP transformation:  clip = P * V * M * position
     gl_Position = uProjection * uView * worldPos;

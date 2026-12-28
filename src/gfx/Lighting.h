@@ -56,6 +56,7 @@ struct FrameLighting {
     float emissiveScale;        // bulbs/neon glow stronger at night
     float night;                // 0 = full day, 1 = full night
     mat4 lightSpace;            // sun projection * view (for shadow mapping)
+    mat4 nearLightSpace;        // the same for the small, sharp map around the viewer
     int  totalPointLights;      // before selection (for the debug panel)
 };
 

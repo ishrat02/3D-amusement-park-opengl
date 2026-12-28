@@ -29,7 +29,8 @@ public:
     const char* shadingModeName() const { return shadingMode == ShadingMode::Phong ? "PHONG" : "GOURAUD"; }
 
     // ---- pass control ----
-    void beginShadowPass(const mat4& lightSpace);
+    void beginShadowPass(const mat4& lightSpace, bool nearViewer = false);   // nearViewer: the small, sharp map
+    int nearShadowSize() const { return m_nearShadowMap.size(); }
     void endShadowPass(int screenWidth, int screenHeight);
     void drawSky(const mat4& view, const mat4& projection, const vec3& cameraPos,
                  const FrameLighting& lighting);
@@ -81,7 +82,7 @@ private:
 
     Shader m_phong, m_gouraud, m_phongCutout, m_gouraudCutout, m_shadow, m_sky, m_rayTrace;
     Shader* m_active = nullptr;
-    ShadowMap m_shadowMap;
+    ShadowMap m_shadowMap, m_nearShadowMap;
     GLuint m_emptyVAO = 0;
     bool m_inShadowPass = false;
     Frustum m_frustum;

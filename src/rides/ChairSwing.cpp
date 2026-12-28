@@ -1,11 +1,17 @@
 #include "rides/ChairSwing.h"
 #include "core/Config.h"
 #include "gfx/Renderer.h"
+#include "rides/RideShapes.h"
 #include "scene/Collision.h"
 #include "scene/Props.h"
 #include "scene/StaticBatch.h"
 
 using namespace Materials;
+using namespace sculpting;
+
+namespace {
+const float BAR_Y = 0.345f, BAR_Z = -0.230f, BAR_RADIUS = 0.016f;    // safety bar, seen from the seat
+}
 
 ChairSwing::ChairSwing(const vec3& base, StaticBatch& batch, CollisionWorld& collision)
     : Ride("CHAIR SWING", (int)cfg.priceSwing) {
@@ -111,24 +117,39 @@ void ChairSwing::buildMeshes() {
     }
     // ---- chairs (local origin = chain anchor, chair hangs along -Y, faces -Z) ----
     const vec3 colors[4] = {rgb(220, 40, 50), rgb(40, 110, 210), rgb(245, 190, 40), rgb(60, 170, 90)};
+    // shell of plastic: seat, back and two side cheeks (origin = middle of the seat)
+    auto shell = [](const vec3& p) {
+        const vec3 q(std::fabs(p.x), p.y, p.z);
+        float d = roundBox(p, vec3(0, -0.004f, 0.020f), vec3(0.290f, 0.038f, 0.285f), 0.034f);
+        d = smoothUnion(d, roundBox(p, vec3(0, 0.330f, 0.288f), vec3(0.285f, 0.350f, 0.032f), 0.030f), 0.050f);
+        d = smoothUnion(d, roundBox(q, vec3(0.278f, 0.085f, 0.020f), vec3(0.020f, 0.110f, 0.270f), 0.018f), 0.030f);
+        return smoothUnion(d, limb(q, vec3(0.278f, 0.215f, 0.260f), vec3(0.278f, 0.190f, -0.215f), 0.028f, 0.026f), 0.020f);      // armrest
+    };
     for (int c = 0; c < 4; ++c) {
-        MeshBuilder b;
-        float L = m_chainLength;
-        Material chain = metal(rgb(185, 185, 190));
-        Material seat = plastic(colors[c]);
-        b.addTube(vec3(-0.25f, 0, 0), vec3(-0.25f, -L + 0.05f, 0.08f), 0.02f, chain, 4, false);
-        b.addTube(vec3(0.25f, 0, 0), vec3(0.25f, -L + 0.05f, 0.08f), 0.02f, chain, 4, false);
-        b.addBox(translate(0, -L, 0.0f) * scale(0.56f, 0.07f, 0.5f), seat);
-        b.addBox(translate(0, -L + 0.33f, 0.24f) * scale(0.56f, 0.6f, 0.06f), seat);
-        b.addBox(translate(-0.27f, -L + 0.12f, 0.0f) * scale(0.04f, 0.2f, 0.5f), seat);
-        b.addBox(translate(0.27f, -L + 0.12f, 0.0f) * scale(0.04f, 0.2f, 0.5f), seat);
-        b.addTube(vec3(-0.25f, -L + 0.35f, -0.25f), vec3(0.25f, -L + 0.35f, -0.25f), 0.025f, chain, 6, true);  // safety bar
-        b.addTube(vec3(-0.15f, -L - 0.35f, -0.35f), vec3(0.15f, -L - 0.35f, -0.35f), 0.02f, chain, 6, true);  // footrest
-        b.addTube(vec3(-0.15f, -L - 0.03f, -0.2f), vec3(-0.15f, -L - 0.35f, -0.35f), 0.02f, chain, 4, false);
-        b.addTube(vec3(0.15f, -L - 0.03f, -0.2f), vec3(0.15f, -L - 0.35f, -0.35f), 0.02f, chain, 4, false);
+        MeshBuilder b, chair;
+        const float L = m_chainLength;
+        const Material chain = metal(rgb(185, 185, 190)), steelBar = metal(rgb(205, 207, 212)), dark = metal(rgb(70, 74, 82));
+        RideShapes::solid(chair, Axis(-0.33f).to(0.33f, 0.020f), Axis(-0.06f).to(0.70f, 0.020f), Axis(-0.29f).to(0.34f, 0.020f), shell, plastic(colors[c]));
+        for (int side = -1; side <= 1; side += 2) {
+            // two chains on each side, in front and at the back
+            chair.addTube(vec3(side * 0.25f, L, 0), vec3(side * 0.312f, 0.17f, -0.02f), 0.012f, chain, 8, false);
+            chair.addTube(vec3(side * 0.25f, L, 0), vec3(side * 0.300f, 0.60f, 0.300f), 0.012f, chain, 8, false);
+            chair.addSphere(translate(side * 0.306f, 0.17f, -0.02f) * scale(0.050f), dark, 12, 8);
+            chair.addSphere(translate(side * 0.288f, 0.60f, 0.300f) * scale(0.050f), dark, 12, 8);
+            chair.addSphere(translate(side * 0.278f, 0.215f, 0.070f) * scale(0.064f), dark, 12, 8);          // joint of the safety bar
+        }
+        // safety bar in front of the belly, footrest below the soles with its arms outside of the feet
+        const std::vector<vec3> bar = {vec3(-0.278f, 0.215f, 0.070f), vec3(-0.278f, 0.375f, -0.050f), vec3(-0.278f, BAR_Y, BAR_Z), vec3(0.278f, BAR_Y, BAR_Z),
+                                       vec3(0.278f, 0.375f, -0.050f), vec3(0.278f, 0.215f, 0.070f)};
+        const std::vector<vec3> rest = {vec3(-0.250f, -0.02f, -0.130f), vec3(-0.250f, -0.388f, -0.370f), vec3(0.250f, -0.388f, -0.370f), vec3(0.250f, -0.02f, -0.130f)};
+        RideShapes::pipe(chair, mat4(), bar, BAR_RADIUS, 0.060f, steelBar);
+        RideShapes::pipe(chair, mat4(), rest, 0.016f, 0.060f, steelBar);
+        b.append(chair, translate(0, -L, 0));
         m_chairMeshes[c].upload(b);
     }
 }
+
+RiderFit ChairSwing::riderFit(int) const { return RiderFit(RiderPose::Relaxed, BAR_RADIUS, vec3(0.135f, BAR_Y - 0.82f, BAR_Z - 0.08f), vec3(0, -1, 0)); }
 
 void ChairSwing::update(float dt) {
     m_time += dt;

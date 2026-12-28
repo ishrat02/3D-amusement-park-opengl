@@ -27,6 +27,7 @@ public:
     void draw(Renderer& r) const override;
     int  seatCount() const override { return m_chairCount; }
     mat4 seatMatrix(int seat) const override;
+    RiderFit riderFit(int) const override;
     float speedValue() const override { return m_omega * 60.0f / TWO_PI; }
     const char* speedUnit() const override { return "rpm"; }
     void collectLights(std::vector<PointLight>& out, float night) const override;

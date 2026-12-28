@@ -542,7 +542,7 @@ private:
     void skirtPart() {
         auto outline = [&](const vec3& p) {
             float down = saturate((0.10f - p.y) / 0.56f), angle = std::atan2(p.z, p.x);
-            float rx = 0.152f + 0.032f * fat + 0.113f * std::sqrt(down), rz = 0.116f + 0.040f * fat + 0.122f * std::sqrt(down);
+            float rx = 0.152f + 0.032f * fat + 0.098f * std::sqrt(down), rz = 0.116f + 0.040f * fat + 0.122f * std::sqrt(down);
             float ripple = 0.016f * down * std::sin(9.0f * angle + 1.5f * std::sin(2.0f * angle));
             float r = std::sqrt((p.x * p.x) / (rx * rx) + (p.z * p.z) / (rz * rz));
             return (r - 1.0f) * minf(rx, rz) - ripple;

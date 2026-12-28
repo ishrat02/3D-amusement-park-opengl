@@ -13,6 +13,8 @@ namespace {
 const float SEAT_RING = 1.62f, STATION_Y = 0.62f;       // seats: distance from the axis, height of the seat surface
 const float MAST = 0.72f;                               // half width of the lattice mast
 const float FENCE = 5.0f;
+const vec3 HARNESS_TOP(0.145f, 0.510f, -0.205f), HARNESS_LOW(0.115f, 0.235f, -0.225f);    // corners of the harness, seen from the seat
+const float HARNESS_RADIUS = 0.024f;
 const float BRAKE_K = 4.5f, BRAKE_MAX = 34.0f;   // 1/s, m/s^2 (acceleration of the magnets alone)
 const float LIFT_SPEED = 3.4f, LAND_SPEED = 1.3f;
 }
@@ -106,18 +108,18 @@ void DropTower::buildCarriage() {
         d = smoothUnion(d, limb(q, vec3(0.215f, 0.62f, 0.12f), vec3(0.190f, 0.90f, 0.11f), 0.035f, 0.045f), 0.04f);
         return d;
     };
-    // shoulder harness: two padded bars from behind the head to the lap
-    auto harness = [](const vec3& p) {
-        vec3 q(std::fabs(p.x), p.y, p.z);
-        const vec3 a(0.155f, 0.60f, 0.12f), c(0.155f, 0.615f, -0.03f), e(0.130f, 0.47f, -0.185f), f(0.085f, 0.19f, -0.215f);
-        float d = smoothUnion(limb(q, a, c, 0.028f, 0.032f), limb(q, c, e, 0.036f, 0.036f), 0.05f);
-        d = smoothUnion(d, limb(q, e, f, 0.036f, 0.032f), 0.05f);
-        return smoothUnion(d, limb(p, vec3(-0.085f, 0.19f, -0.215f), vec3(0.085f, 0.19f, -0.215f), 0.034f, 0.034f), 0.02f);
-    };
     MeshBuilder one;
     RideShapes::solid(one, Axis(-0.30f).to(0.30f, 0.024f), Axis(-0.16f).to(1.00f, 0.026f), Axis(-0.42f).to(0.28f, 0.024f), seat, shell);
-    RideShapes::solid(one, Axis(-0.22f).to(0.22f, 0.017f), Axis(0.11f).to(0.70f, 0.018f), Axis(-0.29f).to(0.17f, 0.017f), harness, yellow);
-    one.addTube(vec3(0, 0.20f, -0.225f), vec3(0, 0.00f, -0.24f), 0.012f, fabric(rgb(30, 30, 34)), 6, false);          // belt
+    // shoulder harness: one bar from the backrest over both shoulders and across the lap, with soft pads on the chest
+    const std::vector<vec3> frame = {vec3(-0.155f, 0.62f, 0.15f), vec3(-0.155f, 0.72f, 0.00f), HARNESS_TOP * vec3(-1, 1, 1), HARNESS_LOW * vec3(-1, 1, 1),
+                                     HARNESS_LOW, HARNESS_TOP, vec3(0.155f, 0.72f, 0.00f), vec3(0.155f, 0.62f, 0.15f)};
+    RideShapes::pipe(one, mat4(), frame, HARNESS_RADIUS, 0.075f, yellow);
+    for (int side = -1; side <= 1; side += 2) {
+        const vec3 mirror((float)side, 1.0f, 1.0f), top(0.155f, 0.72f, 0.00f);
+        const std::vector<vec3> pad = {mix(top, HARNESS_TOP, 0.42f) * mirror, mix(top, HARNESS_TOP, 0.90f) * mirror};
+        RideShapes::pipe(one, mat4(), pad, 0.038f, 0.0f, shell);
+    }
+    one.addTube(vec3(0, HARNESS_LOW.y, HARNESS_LOW.z), vec3(0, 0.00f, -0.24f), 0.012f, fabric(rgb(30, 30, 34)), 6, false);          // belt
     for (int i = 0; i < SEATS; ++i) {
         const float a = TWO_PI * (i + 0.5f) / SEATS;
         b.append(one, rotateY(-a) * translate(SEAT_RING, 0.0f, 0.0f) * rotateY(-PI * 0.5f));
@@ -204,6 +206,10 @@ void DropTower::update(float dt) {
 mat4 DropTower::seatMatrix(int seat) const {
     const float a = TWO_PI * (seat % SEATS + 0.5f) / SEATS;
     return translate(m_base + vec3(0, STATION_Y + m_h, 0)) * rotateY(-a) * translate(SEAT_RING, 0.76f, 0.0f) * rotateY(-PI * 0.5f);
+}
+
+RiderFit DropTower::riderFit(int) const {
+    return RiderFit(RiderPose::Harness, HARNESS_RADIUS, mix(HARNESS_LOW, HARNESS_TOP, 0.42f) - vec3(0.0f, 0.76f, 0.0f), vec3(-1, 0, 0));
 }
 
 void DropTower::draw(Renderer& r) const {

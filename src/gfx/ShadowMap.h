@@ -21,6 +21,8 @@ public:
 
     // Orthographic light "camera" that covers the whole park.
     static mat4 computeLightSpace(const vec3& sunDirection, const vec3& center, float halfSize);
+    // Small box in front of the viewer. It moves in whole texels, so the edges of the shadows do not crawl.
+    static mat4 computeNearLightSpace(const vec3& sunDirection, const vec3& viewer, const vec3& forward, float halfSize, int mapSize);
 
 private:
     GLuint m_fbo = 0, m_depthTexture = 0;

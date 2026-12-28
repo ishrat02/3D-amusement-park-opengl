@@ -50,6 +50,43 @@ void lathe(MeshBuilder& b, const mat4& M, const std::vector<vec2>& profile, cons
     lathe(b, M, profile, &mat, 1, segments);
 }
 
+void pipe(MeshBuilder& b, const mat4& M, const std::vector<vec3>& points, float radius, float bend, const Material& mat) {
+    // corners are replaced by a quadratic Bezier curve
+    std::vector<vec3> line(1, points.front());
+    for (size_t i = 1; i + 1 < points.size(); ++i) {
+        const vec3 in = points[i] - points[i - 1], out = points[i + 1] - points[i];
+        const float cut = minf(bend, 0.48f * minf(length(in), length(out)));
+        const vec3 from = points[i] - normalize(in) * cut, to = points[i] + normalize(out) * cut;
+        for (int k = 0; k <= 7; ++k) {
+            const float t = k / 7.0f;
+            line.push_back(mix(mix(from, points[i], t), mix(points[i], to, t), t));
+        }
+    }
+    line.push_back(points.back());
+    const int SIDES = maxi(10, MeshBuilder::segmentsFor(radius, 10));
+    vec3 across;
+    unsigned int last = 0;
+    for (size_t i = 0; i < line.size(); ++i) {
+        const vec3 way = normalize(line[mini((int)i + 1, (int)line.size() - 1)] - line[maxi((int)i - 1, 0)]);
+        if (i == 0) across = std::fabs(way.y) < 0.9f ? vec3(0, 1, 0) : vec3(1, 0, 0);
+        across = normalize(across - way * dot(across, way));                // carried along, so the pipe does not twist
+        const vec3 up = cross(way, across);
+        const unsigned int ring = (unsigned int)b.vertices.size();
+        for (int k = 0; k <= SIDES; ++k) {
+            const float a = TWO_PI * k / SIDES;
+            const vec3 n = across * std::cos(a) + up * std::sin(a);
+            b.addVertex(transformPoint(M, line[i] + n * radius), normalize(transformVector(M, n)), mat);
+        }
+        if (i > 0) for (int k = 0; k < SIDES; ++k) {
+            b.addTriangle(last + k, last + k + 1, ring + k + 1);
+            b.addTriangle(last + k, ring + k + 1, ring + k);
+        }
+        last = ring;
+    }
+    b.addSphere(M * translate(points.front()) * scale(2.0f * radius), mat, 10, 6);
+    b.addSphere(M * translate(points.back()) * scale(2.0f * radius), mat, 10, 6);
+}
+
 void roundFence(MeshBuilder& b, CollisionWorld& col, const vec3& c, float radius, float gateAngle, const vec3& color) {
     const Material steelMat = metal(rgb(205, 205, 210)), rail = painted(color), knob = metal(gold());
     const float half = 0.95f / radius;                        // half the opening

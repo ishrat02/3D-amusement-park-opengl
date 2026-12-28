@@ -32,6 +32,7 @@ public:
     void draw(Renderer& r) const override;
     int  seatCount() const override { return 6; }
     mat4 seatMatrix(int seat) const override;
+    RiderFit riderFit(int) const override;
     std::vector<mat4> companionSeats(int seat) const override;
     float speedValue() const override { return degrees(m_theta); }
     float angularSpeed() const { return m_angularSpeed; }      // rad/s

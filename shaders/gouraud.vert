@@ -22,6 +22,7 @@ uniform mat4 uProjection;
 uniform mat3 uNormalMatrix;
 uniform mat4 uLightSpace;
 uniform float uShadowNormalOffset;
+uniform mat4 uNearLightSpace;
 uniform vec3 uTint;            // colour factor of the object (1 = unchanged)
 
 // Per-vertex lighting results (interpolated linearly across the triangle)
@@ -30,6 +31,7 @@ out vec3 vSunLight;       // directional light colour (shadow applied per pixel)
 out vec4 vEmissive;       // rgb = emitted colour, a = strength
 out vec3 vWorldPos;
 out vec4 vLightSpacePos;
+out vec4 vNearLightSpacePos;
 out vec3 vSurfaceCoords;
 flat out int vSurfaceType;
 
@@ -58,6 +60,7 @@ void main() {
     vSurfaceCoords = surface.xyz;
     vSurfaceType   = int(aSurface.w + 0.5);
     vLightSpacePos = uLightSpace * vec4(worldPos.xyz + N * uShadowNormalOffset, 1.0);
+    vNearLightSpacePos = uNearLightSpace * vec4(worldPos.xyz + N * (0.25 * uShadowNormalOffset), 1.0);
 
     gl_Position = uProjection * uView * worldPos;    // P * V * M
 }

@@ -224,7 +224,7 @@ mat4 FerrisWheel::seatMatrix(int seat) const {
 }
 
 std::vector<mat4> FerrisWheel::companionSeats(int) const {
-    return std::vector<mat4>(1, translate(0.0f, 0.0f, -1.0f) * rotateY(PI));   // opposite bench, face to face
+    return std::vector<mat4>(1, translate(0.46f, 0.0f, -1.0f) * rotateY(PI));   // opposite bench, not exactly face to face: room for the feet
 }
 
 void FerrisWheel::selectCabin(int delta) {

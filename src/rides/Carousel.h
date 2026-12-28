@@ -24,7 +24,7 @@ public:
     int  seatCount() const override { return HORSES + BENCHES; }        // the horses come first
     mat4 seatMatrix(int seat) const override;
     std::vector<mat4> companionSeats(int seat) const override;
-    RiderPose riderPose(int seat) const override { return seat < HORSES ? RiderPose::Astride : RiderPose::Relaxed; }
+    RiderFit riderFit(int seat) const override { return seat < HORSES ? RiderPose::Astride : RiderPose::Relaxed; }
     float speedValue() const override { return m_omega * 60.0f / TWO_PI; }
     const char* speedUnit() const override { return "rpm"; }
     void collectLights(std::vector<PointLight>& out, float night) const override;

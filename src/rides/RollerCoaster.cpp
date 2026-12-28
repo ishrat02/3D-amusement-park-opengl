@@ -1,11 +1,13 @@
 #include "rides/RollerCoaster.h"
 #include "core/Config.h"
 #include "gfx/Renderer.h"
+#include "rides/RideShapes.h"
 #include "scene/Collision.h"
 #include "scene/Props.h"
 #include "scene/StaticBatch.h"
 
 using namespace Materials;
+using namespace sculpting;
 
 namespace {
 // Control points of the closed track (x, rail height, z) in world space.
@@ -26,6 +28,7 @@ const int LIFT_START_POINT = 3;
 const int LIFT_END_POINT = 7;
 const int BRAKE_START_POINT = 18;
 const float RAIL_HALF_GAUGE = 0.55f;
+const float EYE_Y = 1.32f, BAR_Y = 0.905f, BAR_Z = -0.230f, BAR_RADIUS = 0.020f;    // eye and lap bar in the car, BAR_Z from the middle of the seat
 const float STATION_SPEED = 3.0f;
 
 enum Phase { PHASE_STATION, PHASE_DISPATCH, PHASE_LIFT, PHASE_FREE, PHASE_BRAKES };
@@ -232,41 +235,61 @@ void RollerCoaster::buildCarMesh() {
         Material body = painted(rgb(205, 30, 40));
         Material trim = metal(Materials::gold());
         Material dark = metal(rgb(45, 45, 50));
-        Material seat = plastic(rgb(25, 25, 30));
+        Material seat = plastic(rgb(62, 66, 76));
         Material bar = painted(Materials::yellow());
         Material wheel = plastic(rgb(30, 30, 30));
 
-        b.addBox(translate(0, 0.25f, 0) * scale(1.25f, 0.14f, 2.3f), dark);             // chassis
+        b.addBox(translate(0, 0.25f, 0) * scale(1.34f, 0.14f, 2.3f), dark);             // chassis
         for (int i = 0; i < 4; ++i) {                                                   // road wheels on the rails
             float x = (i & 1) ? RAIL_HALF_GAUGE : -RAIL_HALF_GAUGE, z = (i & 2) ? 0.8f : -0.8f;
             b.addCylinder(translate(x, 0.1f, z) * rotateZ(PI * 0.5f) * scale(0.2f, 0.12f, 0.2f), wheel, 10, true);
             b.addCylinder(translate(x, -0.13f, z) * rotateZ(PI * 0.5f) * scale(0.14f, 0.1f, 0.14f), wheel, 8, true);
         }
         // tub: side walls, back
-        b.addBox(translate(-0.68f, 0.62f, 0.05f) * scale(0.08f, 0.6f, 2.2f), body);
-        b.addBox(translate(0.68f, 0.62f, 0.05f) * scale(0.08f, 0.6f, 2.2f), body);
-        b.addBox(translate(0, 0.62f, 1.15f) * scale(1.44f, 0.6f, 0.08f), body);
-        b.addBox(translate(-0.72f, 0.94f, 0.05f) * scale(0.06f, 0.05f, 2.2f), trim);
-        b.addBox(translate(0.72f, 0.94f, 0.05f) * scale(0.06f, 0.05f, 2.2f), trim);
-        // nose
-        if (variant == 1) {
-            b.addBox(translate(0, 0.6f, -1.15f) * rotateX(-0.35f) * scale(1.44f, 0.75f, 0.1f), body);
-            b.addSphere(translate(0, 0.62f, -1.35f) * scale(1.3f, 0.5f, 0.6f), body, 14, 8);
-            b.addSphere(translate(-0.4f, 0.65f, -1.6f) * scale(0.18f), emissive(rgb(255, 250, 220), 2.5f), 8, 6);
-            b.addSphere(translate(0.4f, 0.65f, -1.6f) * scale(0.18f), emissive(rgb(255, 250, 220), 2.5f), 8, 6);
-        } else {
-            b.addBox(translate(0, 0.62f, -1.1f) * scale(1.44f, 0.6f, 0.08f), body);
+        for (int side = -1; side <= 1; side += 2) {
+            b.addBox(translate(side * 0.68f, 0.66f, 0.05f) * scale(0.08f, 0.68f, 2.2f), body);
+            const std::vector<vec3> rim = {vec3(side * 0.68f, 1.005f, -1.02f), vec3(side * 0.68f, 1.005f, 1.10f)};
+            RideShapes::pipe(b, mat4(), rim, 0.048f, 0.0f, trim);
         }
-        // two rows of two seats, each with a lap bar
+        b.addBox(translate(0, 0.66f, 1.15f) * scale(1.44f, 0.68f, 0.08f), body);
+        // front: rounded nose with a chrome strip and headlights on the first car, a plain wall on the others
+        if (variant == 1) {
+            auto nose = [](const vec3& p) {
+                const float wall = roundBox(p, vec3(0, 0.655f, -1.095f), vec3(0.728f, 0.345f, 0.110f), 0.045f);
+                const float front = ellipsoid(p, vec3(0, 0.56f, -1.10f), vec3(0.650f, 0.400f, 0.780f));
+                return smoothUnion(wall, maxf(front, p.z + 1.04f), 0.070f);                                    // nothing grows into the leg room
+            };
+            RideShapes::solid(b, Axis(-0.76f).to(0.76f, 0.034f), Axis(0.12f).to(1.10f, 0.030f), Axis(-1.94f).to(-0.93f, 0.030f), nose, body);
+            for (int side = -1; side <= 1; side += 2) {
+                const vec3 lamp(side * 0.36f, 0.62f, -1.68f);
+                b.addSphere(translate(lamp) * scale(0.25f, 0.25f, 0.22f), metal(rgb(205, 207, 212)), 20, 14);
+                b.addSphere(translate(lamp + vec3(0, 0, -0.045f)) * scale(0.20f, 0.20f, 0.16f), emissive(rgb(255, 250, 220), 2.5f), 20, 14);
+            }
+        } else {
+            b.addBox(translate(0, 0.66f, -1.09f) * scale(1.44f, 0.68f, 0.09f), body);
+        }
+        const std::vector<vec3> frontRim = {vec3(-0.68f, 1.005f, -1.02f), vec3(-0.68f, 1.005f, -1.095f), vec3(0.68f, 1.005f, -1.095f), vec3(0.68f, 1.005f, -1.02f)};
+        const std::vector<vec3> backRim = {vec3(-0.68f, 1.005f, 1.10f), vec3(-0.68f, 1.005f, 1.15f), vec3(0.68f, 1.005f, 1.15f), vec3(0.68f, 1.005f, 1.10f)};
+        RideShapes::pipe(b, mat4(), frontRim, 0.048f, 0.060f, trim);
+        RideShapes::pipe(b, mat4(), backRim, 0.048f, 0.060f, trim);
+        // two rows of two seats with rounded cushions; one lap bar for each row, hinged at the side walls
         for (int row = 0; row < 2; ++row) {
-            float z = row == 0 ? -0.45f : 0.55f;
-            b.addBox(translate(0, 0.42f, z) * scale(1.2f, 0.14f, 0.5f), seat);
-            b.addBox(translate(0, 0.8f, z + 0.3f) * scale(1.2f, 0.7f, 0.12f), seat);
-            b.addBox(translate(-0.3f, 1.25f, z + 0.32f) * scale(0.4f, 0.25f, 0.1f), seat);   // headrests
-            b.addBox(translate(0.3f, 1.25f, z + 0.32f) * scale(0.4f, 0.25f, 0.1f), seat);
-            b.addTube(vec3(-0.5f, 0.78f, z - 0.3f), vec3(0.5f, 0.78f, z - 0.3f), 0.035f, bar, 8, true);
-            b.addTube(vec3(-0.5f, 0.78f, z - 0.3f), vec3(-0.5f, 0.45f, z - 0.15f), 0.03f, bar, 6, false);
-            b.addTube(vec3(0.5f, 0.78f, z - 0.3f), vec3(0.5f, 0.45f, z - 0.15f), 0.03f, bar, 6, false);
+            const float z = row == 0 ? -0.45f : 0.55f;
+            for (int side = -1; side <= 1; side += 2) {
+                MeshBuilder one;
+                const float x = side * 0.3f;
+                auto cushion = [](const vec3& p) {
+                    float d = roundBox(p, vec3(0, 0.515f, 0.0f), vec3(0.285f, 0.080f, 0.255f), 0.060f);
+                    d = smoothUnion(d, roundBox(p, vec3(0, 0.86f, 0.295f), vec3(0.285f, 0.40f, 0.060f), 0.050f), 0.060f);
+                    return smoothUnion(d, roundBox(p, vec3(0, 1.36f, 0.310f), vec3(0.150f, 0.140f, 0.050f), 0.045f), 0.040f);           // headrest
+                };
+                RideShapes::solid(one, Axis(-0.31f).to(0.31f, 0.028f), Axis(0.41f).to(1.53f, 0.028f), Axis(-0.28f).to(0.38f, 0.026f), cushion, seat);
+                b.append(one, translate(x, 0, z));
+                b.addSphere(translate(side * 0.60f, 0.62f, z + 0.05f) * scale(0.085f), dark, 12, 8);
+            }
+            const std::vector<vec3> lap = {vec3(-0.60f, 0.62f, z + 0.05f), vec3(-0.60f, 0.93f, z - 0.08f), vec3(-0.60f, BAR_Y, z + BAR_Z), vec3(0.60f, BAR_Y, z + BAR_Z),
+                                           vec3(0.60f, 0.93f, z - 0.08f), vec3(0.60f, 0.62f, z + 0.05f)};
+            RideShapes::pipe(b, mat4(), lap, BAR_RADIUS, 0.070f, bar);
         }
         if (variant == 0) m_carMesh.upload(b);
         else m_frontCarMesh.upload(b);
@@ -361,7 +384,14 @@ mat4 RollerCoaster::seatMatrix(int seat) const {
     int row = (seat % 4) / 2;
     float x = (seat % 2 == 0) ? -0.3f : 0.3f;
     float z = row == 0 ? -0.4f : 0.6f;
-    return carMatrix(car) * translate(x, 1.22f, z);
+    return carMatrix(car) * translate(x, EYE_Y, z);
+}
+
+RiderFit RollerCoaster::riderFit(int) const {
+    RiderFit f(RiderPose::Relaxed, BAR_RADIUS, vec3(0.13f, BAR_Y - EYE_Y, BAR_Z - 0.05f), vec3(0, -1, 0));
+    f.legs = true;                                              // low car: the knees are higher than the hips
+    f.hip = 1.78f; f.knee = 1.58f; f.ankle = -0.20f;
+    return f;
 }
 
 void RollerCoaster::draw(Renderer& r) const {

@@ -21,9 +21,9 @@
 #include "app/GameContext.h"
 #include "park/Popcorn.h"
 #include "people/Person.h"
+#include "rides/Ride.h"
 
 class Renderer;
-class Ride;
 
 // Somebody the player can talk to
 struct Visitor {
@@ -116,7 +116,10 @@ private:
     struct Fixed { mat4 root; vec3 pos; int model; bool sitting; float gaze; PosedBones bones; Attention mind; float yaw; Snack snack; int bin; };
     struct Rider { const Ride* ride; int seat; bool mainSeat; mat4 local; int model; bool shins, raiseArms; int pose; };
 
+    struct RidingPose { const Ride* ride; RiderPose kind; bool cheers; Pose pose; PosedBones bones, cheering; };
+
     void buildModels();
+    static RidingPose poseFor(const Ride* ride, const RiderFit& fit, const mat4& hips, bool raiseArms);
     void chooseNext(Walker& w);
     int  nextModel(bool child = false);
     static int detailFor(const Renderer& r, float dist);
@@ -152,7 +155,7 @@ private:
     int    m_partner = -1;                              // ... who stays the partner until the arms are down again
     float  m_talk = 0.0f, m_gesture = 0.0f, m_point = 0.0f;       // fade in and out, 0..1
     float  m_bearing = 0.0f;
-    PosedBones m_riderBones[5];                         // number = RiderPose, 4 = arms up; the same for all passengers
+    std::vector<RidingPose> m_riderPoses;
     std::function<float(float, float)> m_ground;
     Random m_rng{4711};
     int   m_adults = 0, m_lastModel = 0, m_lastChild = 0;

@@ -543,6 +543,12 @@ PCF     = average of lit over a 3×3 texel neighbourhood (hardware-filtered, sam
 I       = I_ambient + shadow · I_sun + I_local
 ```
 
+**Two maps.** One texel of the map of the whole park is 5 cm wide, more than an ankle, so the shadows of people
+began some way behind their feet. A second map with half the resolution covers only 28 × 28 m in front of the viewer
+(`SHADOW_NEAR_AREA`, 1.4 cm per texel). `shadowFactor()` uses it where it can and fades to the large map at its
+border. `computeNearLightSpace()` moves the box in whole texels, otherwise the shadow edges would crawl
+while walking. Objects outside of the box are skipped with the same test as objects outside of the view.
+
 **Optimisation.** Grass, paths and road are kept in a separate batch (`Park::m_flat`) that is not drawn
 into the shadow map: nothing lies below them, so they cast no shadow, but they would fill all 16 million
 texels. This cut the time of the shadow pass by more than half.

@@ -776,11 +776,14 @@ void Application::render() {
         selectSpotLights(m_allSpotLights, m_camera.position, m_lighting.spotLights);
         m_lighting.totalPointLights = (int)m_allPointLights.size();
         m_lighting.lightSpace = ShadowMap::computeLightSpace(m_lighting.sunDirection, vec3(0.0f, 0.0f, -5.0f), cfg.shadowArea);
+        m_lighting.nearLightSpace = ShadowMap::computeNearLightSpace(m_lighting.sunDirection, m_camera.position, m_camera.forward, cfg.shadowNearArea, m_renderer.nearShadowSize());
 
         m_renderer.time = m_time;
 
-        // ---- pass 1: shadow map (depth from the sun) ----
+        // ---- pass 1: shadow maps (depth from the sun): whole park, then the surroundings of the viewer ----
         m_renderer.beginShadowPass(m_lighting.lightSpace);
+        m_park->draw(m_renderer);
+        m_renderer.beginShadowPass(m_lighting.nearLightSpace, true);
         m_park->draw(m_renderer);
         m_renderer.endShadowPass(w, h);
 

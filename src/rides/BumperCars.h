@@ -25,7 +25,7 @@ public:
     void draw(Renderer& r) const override;
     int  seatCount() const override { return CARS; }
     mat4 seatMatrix(int seat) const override;
-    RiderPose riderPose(int) const override { return RiderPose::Steering; }
+    RiderFit riderFit(int) const override;
     void seatTaken(int seat) override { m_cars[seat].driver = true; }
     void playerEnters(int seat) override;
     void playerLeaves() override { m_player = -1; }
