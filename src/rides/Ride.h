@@ -28,6 +28,8 @@ public:
     virtual int  seatCount() const = 0;
     virtual mat4 seatMatrix(int seat) const = 0;
     virtual int  defaultSeat() const { return 0; }
+    // Places next to a seat that only visitors use, relative to seatMatrix(seat).
+    virtual std::vector<mat4> companionSeats(int seat) const { (void)seat; return std::vector<mat4>(); }
 
     virtual void requestStart() { controller.start(); }
     virtual void requestStop() { controller.stop(); }

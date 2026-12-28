@@ -28,6 +28,7 @@ public:
     void draw(Renderer& r) const override;
     int  seatCount() const override { return m_cabinCount; }
     mat4 seatMatrix(int seat) const override;
+    std::vector<mat4> companionSeats(int seat) const override;
     int  defaultSeat() const override { return selectedCabin; }
     float speedValue() const override { return degrees(m_omega); }
     const char* speedUnit() const override { return "deg/s"; }

@@ -32,6 +32,7 @@ public:
     void draw(Renderer& r) const override;
     int  seatCount() const override { return 6; }
     mat4 seatMatrix(int seat) const override;
+    std::vector<mat4> companionSeats(int seat) const override;
     float speedValue() const override { return degrees(m_theta); }
     const char* speedUnit() const override { return "deg (angle)"; }
     void collectLights(std::vector<PointLight>& out, float night) const override;

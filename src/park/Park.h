@@ -22,6 +22,7 @@
 #include "app/GameContext.h"
 #include "gfx/Lighting.h"
 #include "park/Door.h"
+#include "people/Crowd.h"
 #include "scene/Collision.h"
 #include "scene/Interaction.h"
 #include "scene/StaticBatch.h"
@@ -44,6 +45,7 @@ public:
     void collectLights(std::vector<PointLight>& points, std::vector<SpotLight>& spots, float night) const;
 
     CollisionWorld& collision() { return m_collision; }
+    Crowd& crowd() { return m_crowd; }
     InteractionSystem& interactions() { return m_interactions; }
     const std::vector<Ride*>& rides() const { return m_rides; }
     Ride* nearestRide(const vec3& p, float maxDistance) const;
@@ -53,8 +55,8 @@ public:
     vec3  playerStart() const { return vec3(0.0f, 0.0f, 62.0f); }
     float playerStartYaw() const { return -90.0f; }
     bool  gateOpen() const { return m_gateLeft.isOpen(); }
-    unsigned int staticVertexCount() const { return m_static.vertexCount(); }
-    int   staticCellCount() const { return m_static.cellCount(); }
+    unsigned int staticVertexCount() const { return m_static.vertexCount() + m_flat.vertexCount(); }
+    int   staticCellCount() const { return m_static.cellCount() + m_flat.cellCount(); }
 
 private:
     // ---- layout (ParkLayout.cpp) ----
@@ -69,6 +71,8 @@ private:
     void buildScenery();
     void buildOutside();
     void buildRideDecorations();
+    void buildPeople();
+    float pathHeight(float x, float z) const;   // surface height of the paths (0 = grass)
     void addPath(float minX, float minZ, float maxX, float maxZ);
     bool isFree(float x, float z, float margin) const;
     void reserve(float minX, float minZ, float maxX, float maxZ);
@@ -80,6 +84,7 @@ private:
 
     GameContext& m_ctx;
     StaticBatch m_static;
+    StaticBatch m_flat;       // grass, paths, road: nothing lies below them, so they cast no shadow
     CollisionWorld m_collision;
     InteractionSystem m_interactions;
 
@@ -91,6 +96,7 @@ private:
     std::vector<Ride*> m_rides;
 
     Door m_gateLeft, m_gateRight;
+    Crowd m_crowd;
 
     // shading demo (low-poly spheres lit by an orbiting light)
     Mesh  m_demoLightMesh;
@@ -104,5 +110,9 @@ private:
 
     struct Rect { float minX, minZ, maxX, maxZ; };
     std::vector<Rect> m_reserved;            // areas where no trees may be placed
+    struct PathArea { Rect area; float y; };
+    std::vector<PathArea> m_paths;
+    struct BenchPlace { vec3 pos; float yaw; };
+    std::vector<BenchPlace> m_benches;
     float m_time = 0.0f;
 };

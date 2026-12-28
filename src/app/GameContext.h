@@ -47,4 +47,6 @@ struct GameContext {
     // Puts the camera into a ride seat (implemented by the Application)
     std::function<void(Ride*, int)> boardRide;
     bool playerIsRiding = false;
+    const Ride* playerRide = nullptr;   // ride and seat occupied by the player
+    int  playerSeat = 0;
 };

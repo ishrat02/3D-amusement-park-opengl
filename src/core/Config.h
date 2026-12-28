@@ -105,6 +105,10 @@ struct Config {
     float trainLaps          = 2;
     float trainCars          = 3;
 
+    // ----------------------------------------------------------- people ------
+    float visitors           = 40;     // people walking through the park (0 = none)
+    float riderFill          = 0.65f;  // share of the ride seats that is occupied (0..1)
+
     // ------------------------------------------------------------ doors ------
     float doorOpenTime       = 1.2f;   // seconds for a door to open
     float gateOpenTime       = 2.5f;   // seconds for the entrance gate

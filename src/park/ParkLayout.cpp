@@ -5,6 +5,11 @@
 // =============================================================================
 #include "park/Park.h"
 #include "core/Config.h"
+#include "rides/ChairSwing.h"
+#include "rides/FerrisWheel.h"
+#include "rides/PirateShip.h"
+#include "rides/RollerCoaster.h"
+#include "rides/TrainRide.h"
 #include "scene/Props.h"
 
 using namespace Materials;
@@ -50,7 +55,7 @@ bool Park::isFree(float x, float z, float margin) const {
 
 // ------------------------------------------------------------------ ground --
 void Park::buildGround() {
-    MeshBuilder& b = m_static.at(vec3(0.0f));
+    MeshBuilder& b = m_flat.at(vec3(0.0f));
     // Finely tessellated grass (2 m grid) so that per-vertex (Gouraud) lighting
     // of street lights still has enough vertices to work with.
     size_t start = b.vertices.size();
@@ -70,9 +75,20 @@ void Park::addPath(float minX, float minZ, float maxX, float maxZ) {
     float y = 0.03f + 0.008f * (float)(pathIndex++ % 12);   // tiny offsets: no z-fighting at crossings
     vec3 c((minX + maxX) * 0.5f, y, (minZ + maxZ) * 0.5f);
     float sx = maxX - minX, sz = maxZ - minZ;
-    MeshBuilder& b = m_static.at(c);
+    MeshBuilder& b = m_flat.at(c);
     b.addPlaneGrid(translate(c) * scale(sx, 1.0f, sz), paving(rgb(200, 190, 172)), (int)(sx / 2.0f) + 1, (int)(sz / 2.0f) + 1);
     reserve(minX, minZ, maxX, maxZ);
+    PathArea p = {{minX, minZ, maxX, maxZ}, y};
+    m_paths.push_back(p);
+}
+
+float Park::pathHeight(float x, float z) const {
+    float h = 0.0f;
+    for (size_t i = 0; i < m_paths.size(); ++i) {
+        const Rect& r = m_paths[i].area;
+        if (x >= r.minX && x <= r.maxX && z >= r.minZ && z <= r.maxZ) h = maxf(h, m_paths[i].y);
+    }
+    return h;
 }
 
 void Park::buildPaths() {
@@ -242,6 +258,8 @@ void Park::buildPlaza() {
         // bench front (+Z) must face the centre: yaw so that R_y(yaw)*(0,0,1) = -dir
         float yaw = std::atan2(-std::cos(a), -std::sin(a));
         Props::bench(b, p, yaw);
+        BenchPlace place = {p, yaw};
+        m_benches.push_back(place);
         m_collision.addCircle(p, 0.8f, 1.0f);
         vec3 f = c + vec3(std::cos(a) * 10.0f, 0.0f, std::sin(a) * 10.0f);
         Props::flowerBed(b, f, 2.2f, 2.2f, rng);
@@ -467,6 +485,8 @@ void Park::buildScenery() {
     for (size_t i = 0; i < sizeof(benches) / sizeof(benches[0]); ++i) {
         vec3 p(benches[i].x, 0.0f, benches[i].z);
         Props::bench(m_static.at(p), p, benches[i].yaw);
+        BenchPlace place = {p, benches[i].yaw};
+        m_benches.push_back(place);
         m_collision.addCircle(p, 0.8f, 1.0f);
         vec3 bin = p + transformVector(rotateY(benches[i].yaw), vec3(1.4f, 0.0f, 0.0f));
         Props::trashBin(m_static.at(bin), bin);
@@ -533,7 +553,7 @@ void Park::buildOutside() {
     // road
     for (float x = -150.0f; x < 150.0f; x += 50.0f) {
         vec3 c(x + 25.0f, 0.02f, 87.0f + OUTSIDE_SHIFT);
-        MeshBuilder& b = m_static.at(c);
+        MeshBuilder& b = m_flat.at(c);
         b.addPlaneGrid(translate(c) * scale(50.0f, 1.0f, 10.0f), asphalt(rgb(55, 57, 62)), 13, 3);
         for (float dx = 1.0f; dx < 50.0f; dx += 5.0f)
             b.addBlock(vec3(x + dx + 1.0f, 0.035f, 87.0f + OUTSIDE_SHIFT), vec3(2.2f, 0.01f, 0.18f), painted(rgb(240, 240, 235)));
@@ -543,7 +563,7 @@ void Park::buildOutside() {
     // parking lot with cars
     vec3 lot(40.0f, 0.03f, 103.0f + OUTSIDE_SHIFT);
     MeshBuilder& b = m_static.at(lot);
-    b.addPlaneGrid(translate(lot) * scale(44.0f, 1.0f, 16.0f), asphalt(rgb(70, 72, 76)), 12, 4);
+    m_flat.at(lot).addPlaneGrid(translate(lot) * scale(44.0f, 1.0f, 16.0f), asphalt(rgb(70, 72, 76)), 12, 4);
     for (int i = 0; i <= 10; ++i)
         b.addBlock(vec3(19.0f + i * 4.2f, 0.045f, 103.0f + OUTSIDE_SHIFT), vec3(0.12f, 0.01f, 5.0f), painted(rgb(240, 240, 235)));
     const vec3 carColors[6] = {rgb(200, 30, 30), rgb(30, 80, 180), rgb(230, 230, 230), rgb(40, 40, 45), rgb(240, 190, 40), rgb(60, 140, 80)};
@@ -560,4 +580,68 @@ void Park::buildOutside() {
     m_collision.addBox(-160.0f, -120.0f, 160.0f, -118.0f);
     m_collision.addBox(-160.0f, -120.0f, -158.0f, 120.0f);
     m_collision.addBox(158.0f, -120.0f, 160.0f, 120.0f);
+}
+
+// ----------------------------------------------------------------- people --
+void Park::buildPeople() {
+    Crowd& c = m_crowd;
+    c.setGroundHeight([this](float x, float z) {
+        // brick ring around the plaza (torus, see buildPlaza)
+        float ring = (horizontalDistance(vec3(x, 0.0f, z), vec3(0.0f, 0.0f, 18.0f)) - 8.5f) / 0.6f;
+        float brick = std::fabs(ring) < 1.0f ? 0.12f + 0.06f * std::sqrt(1.0f - ring * ring) : 0.0f;
+        return maxf(brick, pathHeight(x, z));
+    });
+
+    // ---- way points on the paths ----
+    const float WIDE = 1.9f, NARROW = 0.9f;
+    int ring[8];                                             // around the fountain
+    for (int i = 0; i < 8; ++i) {
+        float a = i * PI * 0.25f;                            // 0 = east, 2 = south, 4 = west, 6 = north
+        ring[i] = c.addNode(std::cos(a) * 5.75f, 18.0f + std::sin(a) * 5.75f, 0.2f);
+    }
+    for (int i = 0; i < 8; ++i) c.connect(ring[i], ring[(i + 1) % 8]);
+
+    c.addObstacle(vec3(0.0f, 0.0f, 18.0f), 4.8f);
+    for (int i = 0; i < 4; ++i) c.addObstacle(m_benches[i].pos, 0.8f);   // the four plaza benches
+
+    int gate = c.addNode(0.0f, 42.5f, WIDE), shopTurn = c.addNode(0.0f, 28.5f, WIDE);
+    c.connect(gate, shopTurn);
+    c.connect(shopTurn, ring[2]);
+    int shopPath = c.addNode(9.0f, 28.1f, NARROW), shop = c.addNode(13.0f, 30.0f, 0.8f);
+    c.connect(shopTurn, shopPath);
+    c.connect(shopPath, shop);
+
+    int east1 = c.addNode(13.0f, 18.0f, WIDE), east2 = c.addNode(33.0f, 18.0f, WIDE), east3 = c.addNode(56.0f, 18.0f, 1.6f);
+    int coaster = c.addNode(56.3f, 11.5f, NARROW);
+    c.connect(ring[0], east1); c.connect(east1, east2); c.connect(east2, east3); c.connect(east3, coaster);
+
+    int west1 = c.addNode(-13.0f, 18.0f, WIDE), west2 = c.addNode(-33.0f, 18.0f, WIDE), west3 = c.addNode(-43.5f, 18.0f, WIDE);
+    int pirate = c.addNode(-34.0f, 20.6f, 0.8f), swing = c.addNode(-32.7f, 10.0f, 0.7f);
+    c.connect(ring[4], west1); c.connect(west1, west2); c.connect(west2, west3);
+    c.connect(west2, pirate); c.connect(west2, swing);
+
+    int north1 = c.addNode(0.0f, 7.0f, WIDE), north2 = c.addNode(0.0f, -10.0f, WIDE), north3 = c.addNode(0.0f, -24.0f, WIDE);
+    c.connect(ring[6], north1); c.connect(north1, north2); c.connect(north2, north3);
+    int train = c.addNode(0.6f, -32.0f, 0.8f), northEast = c.addNode(17.0f, -24.0f, WIDE);
+    c.connect(north3, train); c.connect(north3, northEast);
+    int northWest = c.addNode(-20.0f, -24.0f, WIDE), ferrisTurn = c.addNode(-38.3f, -24.0f, 1.2f), ferris = c.addNode(-38.4f, -31.5f, 0.8f);
+    c.connect(north3, northWest); c.connect(northWest, ferrisTurn); c.connect(ferrisTurn, ferris);
+
+    c.populate((int)clampf(cfg.visitors, 0.0f, 150.0f));
+    if (cfg.visitors > 0.0f) {
+        // ---- people on some of the benches (seat height 0.47 m, bench front = +Z) and the popcorn seller ----
+        for (size_t i = 0; i < m_benches.size(); ++i) {
+            mat4 M = translate(m_benches[i].pos + vec3(0.0f, pathHeight(m_benches[i].pos.x, m_benches[i].pos.z), 0.0f)) * rotateY(m_benches[i].yaw + PI);
+            if (i % 2 == 0) c.addSitting(M * translate(0.42f, 1.21f, 0.04f));
+            if (i % 3 == 0) c.addSitting(M * translate(-0.38f, 1.21f, 0.04f));
+        }
+        c.addStanding(vec3(12.0f, 0.15f, 32.9f), 0.0f);
+    }
+
+    // ---- passengers (seat height correction, legs visible, may raise their arms) ----
+    c.addRiders(m_ferris.get(), 0.0f, true, false);
+    c.addRiders(m_coaster.get(), 0.02f, false, true);
+    c.addRiders(m_pirate.get(), 0.0f, true, true);
+    c.addRiders(m_swing.get(), -0.04f, true, false);
+    c.addRiders(m_train.get(), 0.04f, true, false);
 }

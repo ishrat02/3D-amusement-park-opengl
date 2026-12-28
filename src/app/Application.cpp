@@ -45,6 +45,7 @@ void Application::createPark() {
     m_mode = CameraMode::Walk;
     m_ride = nullptr;
     m_ctx.playerIsRiding = false;
+    m_ctx.playerRide = nullptr;
 }
 
 void Application::reloadAll() {
@@ -209,7 +210,7 @@ void Application::updateWalkOrFly(float dt) {
         vec3 move = flatForward * forwardInput + right * strafeInput;
         if (length(move) > 0.0f) move = normalize(move);
         float speed = cfg.cameraSpeed * (sprint ? cfg.sprintMultiplier : 1.0f);
-        vec3 target = m_feet + move * speed * dt;
+        vec3 target = m_park->crowd().resolvePlayer(m_feet + move * speed * dt, cfg.playerRadius);
         m_feet = m_park->collision().resolve(target, cfg.playerRadius, m_feet.y);
         float ground = m_park->collision().groundHeight(m_feet.x, m_feet.z);
         m_feet.y = expApproach(m_feet.y, ground, 14.0f, dt);   // smooth steps onto platforms
@@ -222,6 +223,8 @@ void Application::updateWalkOrFly(float dt) {
 // The camera inherits the seat's full transformation (position + orientation).
 void Application::updateRideCamera() {
     if (!m_ride) return;
+    m_ctx.playerRide = m_ride;
+    m_ctx.playerSeat = m_seat;
     Platform& in = m_platform;
     m_rideYaw = clampf(m_rideYaw + in.mouseDeltaX() * cfg.mouseSensitivity, -160.0f, 160.0f);
     m_ridePitch = clampf(m_ridePitch - in.mouseDeltaY() * cfg.mouseSensitivity, -80.0f, 80.0f);
@@ -265,6 +268,7 @@ void Application::leaveRide() {
     m_ride = nullptr;
     m_mode = CameraMode::Walk;
     m_ctx.playerIsRiding = false;
+    m_ctx.playerRide = nullptr;
     m_camera.position = m_feet + vec3(0.0f, cfg.playerEyeHeight, 0.0f);
     m_camera.up = vec3(0, 1, 0);
 }

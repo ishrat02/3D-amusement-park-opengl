@@ -56,6 +56,7 @@ int buildTable(ConfigEntry* t) {
     ENTRY("TRAIN_CRUISE_SPEED", trainCruiseSpeed) ENTRY("TRAIN_ACCEL", trainAccel)
     ENTRY("TRAIN_BRAKE_DECEL", trainBrakeDecel)   ENTRY("TRAIN_LAPS", trainLaps)
     ENTRY("TRAIN_CARS", trainCars)
+    ENTRY("VISITORS", visitors)                   ENTRY("RIDER_FILL", riderFill)
     ENTRY("DOOR_OPEN_TIME", doorOpenTime)         ENTRY("GATE_OPEN_TIME", gateOpenTime)
     ENTRY("START_BALANCE", startBalance)          ENTRY("PRICE_COASTER", priceCoaster)
     ENTRY("PRICE_FERRIS", priceFerris)            ENTRY("PRICE_PIRATE", pricePirate)

@@ -38,6 +38,7 @@ and Phong shading, day and night, and a separate ray-tracing demo.
 * **Motion/animation**: a state machine (STOPPED → STARTING → RUNNING → STOPPING) and different physically motivated motion per ride
 * **User interaction**: proximity-based prompts; tickets, gate, ride start/stop, boarding, cabin selection
 * **Ray tracing (optional)**: real-time Whitted-style ray tracer in a fragment shader (key `R`)
+* **Visitors**: articulated people who walk the paths, step aside for each other and for you, sit on benches and ride the rides
 * **Procedural surface detail**: wood grain, planks, paving, stone blocks, bark, grass, foliage, asphalt and more, computed in the shader with bump mapping (no image textures)
 * Also: shadow mapping with PCF, day/night cycle, fog, tone mapping, a free-fly camera, ride cameras, a debug/demo panel, frustum culling, static batching, and a hot-reloadable config file
 
@@ -133,6 +134,8 @@ src/
   rides/RollerCoaster.*  FerrisWheel.*  PirateShip.*  ChairSwing.*  TrainRide.*
   park/Park.*, ParkLayout.cpp the park: layout, interactions, lights
   park/Door.*                 animated hinged gate leaves
+  people/Person.*             articulated figure: joint hierarchy, walk cycle, sitting poses
+  people/Crowd.*              visitors: way points, steering, riders, level of detail
   ui/TextRenderer.*  HUD.*    2D overlay
   raytracing/RayTracer.*      ray-tracing demo (camera + shader driver)
 shaders/
@@ -183,6 +186,7 @@ config.ini                    runtime parameters (F5 to reload)
   * Chair swing: `T(lift) · R_tilt · Ry(φ)` → `Ry(−a_i) · T(R,0,0)` → `Rz(θ_swing)` (`ChairSwing::chairMatrix`)
   * Coaster and train: the track frame at arc length s (`PathCurve::transform`) → car → seat → camera
   * Doors: `T(hinge) · Ry(angle)`
+  * People: root → hips → torso → shoulder → elbow, and hip → knee (`PersonModel::jointMatrices`); passengers: `M_seat(t) · M_local`
   * Props: `T(position) · Ry(yaw) · local part transforms` (`scene/Props.cpp`)
 * **Normals** use the normal matrix `(M⁻¹)ᵀ` so they stay correct under non-uniform scaling.
 
@@ -210,6 +214,7 @@ the shadow factor, fog and tone mapping. Press **`1`**.
 | Chair swing | ω = ω_max · power(t); equilibrium tan θ = ω²(R + L sin θ)/g; damped spring lag; top rises and tilts |
 | Roller coaster | arc-length physics dv/dt = −g·T_y − μ − k v², plus a station drive, a chain lift and a brake law v ≤ √(2 a d) |
 | Train | constant acceleration to cruise speed; braking starts at d = v²/(2a) and brakes with a = v²/(2d), so it stops exactly at the station |
+| People | hip = A sin φ, opposite legs and arms in antiphase, knee bends while the leg swings; dφ/dt = 2π v / stride, so feet do not slide |
 | Doors | progress p ∈ [0,1], angle = lerp(closed, open, smoothstep(p)) |
 
 ## 12. Interaction system
@@ -250,7 +255,7 @@ See section 7 (lighting), section 11 (animation) and the formula sheet in `docs/
 All parameters live in **`src/core/Config.h`** (defaults) and **`config.ini`** (overrides). Edit
 `config.ini` while the program runs and press **F5**: values such as `FERRIS_WHEEL_SPEED`,
 `PIRATE_MAX_AMPLITUDE`, `SWING_MAX_RPM`, `COASTER_LIFT_SPEED`, `SUN_INTENSITY`, `SHININESS_SCALE`,
-`SPECULAR_SCALE`, `SURFACE_DETAIL`, `SURFACE_BUMP`, `CAMERA_SPEED`, `FOV`, `FERRIS_WHEEL_RADIUS` and `FERRIS_WHEEL_CABINS` take effect
+`SPECULAR_SCALE`, `SURFACE_DETAIL`, `SURFACE_BUMP`, `CAMERA_SPEED`, `FOV`, `VISITORS`, `RIDER_FILL`, `FERRIS_WHEEL_RADIUS` and `FERRIS_WHEEL_CABINS` take effect
 immediately (the park is rebuilt; your position is kept).
 
 ## Assets

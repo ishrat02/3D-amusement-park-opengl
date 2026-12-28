@@ -368,6 +368,26 @@ The gate has two leaves (one mirrored). Their collider is solid while p < 0.6.
 
 **Source files.** `src/anim/*`, `src/rides/*`, `src/park/Door.*`.
 
+### 9.8 Visitors
+**Joint hierarchy** (`src/people/Person.cpp::jointMatrices`): every part hangs on its parent, e.g.
+`M_forearm = M_root · T(hips) · R(lean) · T(shoulder) · R(swing) · T(elbow) · R(bend)`.
+
+**Walk cycle:** with phase φ (the other leg uses φ + π):
+```
+hip = 0.44 sin φ + 0.04      knee = 0.10 + 0.85 max(0, cos φ)²      shoulder = −0.40 sin φ
+dφ/dt = 2π v / stride        hip height = max over both legs of  L_thigh cos(hip) + L_shin cos(hip − knee)
+```
+The phase follows the distance walked, so feet do not slide; the hip height keeps the lower foot
+on the ground and creates the natural up-and-down movement.
+
+**Steering** (`src/people/Crowd.cpp`): velocity = (towards the next way point) + (separation from close
+people and from the player, slightly to one side, so that people pass each other).
+**Passengers** use `M = M_seat(t) · M_local` and inherit the whole motion of their ride.
+**Level of detail:** within 28 m the full hierarchy is drawn (one draw call per part), farther away
+and in the shadow map a pre-posed mesh (one draw call per person).
+**Demo:** watch a visitor's elbows and knees from close by; walk towards somebody and they step aside;
+start the coaster and some passengers raise their arms. `VISITORS`, `RIDER_FILL` in `config.ini`.
+
 ---
 
 ## 10. Interaction system
@@ -415,6 +435,10 @@ lit     = (z − bias ≤ shadowMap(uv)) ? 1 : 0
 PCF     = average of lit over a 3×3 texel neighbourhood (hardware-filtered, sampler2DShadow)
 I       = I_ambient + shadow · I_sun + I_local
 ```
+
+**Optimisation.** Grass, paths and road are kept in a separate batch (`Park::m_flat`) that is not drawn
+into the shadow map: nothing lies below them, so they cast no shadow, but they would fill all 16 million
+texels. This cut the time of the shadow pass by more than half.
 
 **Implementation.** `src/gfx/ShadowMap.*` (FBO + 4096² `GL_DEPTH_COMPONENT24` texture with
 `GL_COMPARE_REF_TO_TEXTURE`), `ShadowMap::computeLightSpace()` (orthographic box covering the

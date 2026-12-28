@@ -216,6 +216,10 @@ mat4 FerrisWheel::seatMatrix(int seat) const {
     return cabinMatrix(i) * translate(0.0f, -1.95f, -0.5f) * rotateY(PI);
 }
 
+std::vector<mat4> FerrisWheel::companionSeats(int) const {
+    return std::vector<mat4>(1, translate(0.0f, 0.0f, -1.0f) * rotateY(PI));   // opposite bench, face to face
+}
+
 void FerrisWheel::selectCabin(int delta) {
     selectedCabin = ((selectedCabin + delta) % m_cabinCount + m_cabinCount) % m_cabinCount;
 }

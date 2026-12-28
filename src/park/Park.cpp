@@ -29,7 +29,7 @@ std::string format(const char* fmt, ...) {
 const vec3 DEMO_CENTER(-14.0f, 0.0f, 32.0f);
 }
 
-Park::Park(GameContext& context) : m_ctx(context) {
+Park::Park(GameContext& context) : m_ctx(context), m_crowd(context) {
     // ---- rides (each adds its own static structure + colliders) ----
     m_ferris.reset(new FerrisWheel(vec3(-38.0f, 0.0f, -42.0f), m_static, m_collision));
     m_coaster.reset(new RollerCoaster(vec3(-14.0f, 0.0f, 4.0f), m_static, m_collision));
@@ -61,10 +61,12 @@ Park::Park(GameContext& context) : m_ctx(context) {
     registerInteractions();
     buildStreetLights();
     buildScenery();                            // last: fills the remaining free space
+    buildPeople();
 
     m_static.upload();
+    m_flat.upload();
     std::printf("[park] built: %u static vertices in %d cells, %d colliders, %d interactive objects\n",
-                m_static.vertexCount(), m_static.cellCount(), m_collision.colliderCount(), m_interactions.count());
+                staticVertexCount(), staticCellCount(), m_collision.colliderCount(), m_interactions.count());
 }
 
 Park::~Park() {}
@@ -73,6 +75,7 @@ Park::~Park() {}
 void Park::update(float dt, const vec3& playerPos) {
     m_time += dt;
     for (size_t i = 0; i < m_rides.size(); ++i) m_rides[i]->update(dt);
+    m_crowd.update(dt, playerPos);
     m_gateLeft.update(dt);
     m_gateRight.update(dt);
     if (m_demoOrbit) m_demoAngle += dt * 0.6f;
@@ -90,9 +93,13 @@ static vec3 demoLightPosition(float angle) {
 void Park::draw(Renderer& r) const {
     m_static.draw(r);
     for (size_t i = 0; i < m_rides.size(); ++i) m_rides[i]->draw(r);
+    m_crowd.draw(r);
     m_gateLeft.draw(r);
     m_gateRight.draw(r);
     r.draw(m_demoLightMesh, translate(demoLightPosition(m_demoAngle)));
+    // Ground last: pixels already covered by objects are skipped by the depth test.
+    // Leaving it out of the shadow map saves filling the whole map every frame.
+    if (!r.isShadowPass()) m_flat.draw(r);
 }
 
 void Park::collectLights(std::vector<PointLight>& points, std::vector<SpotLight>& spots, float night) const {

@@ -243,6 +243,15 @@ mat4 PirateShip::seatMatrix(int seat) const {
     return shipMatrix() * translate(x, y, 0.6f) * rotateY(yaw);
 }
 
+std::vector<mat4> PirateShip::companionSeats(int seat) const {
+    // seatMatrix() is at the +Z end of the bench; bow riders have -Z on their right, stern riders on their left
+    float toward = seat % 2 == 0 ? 1.0f : -1.0f;
+    std::vector<mat4> places;
+    places.push_back(translate(toward * 0.6f, 0.0f, 0.0f));
+    places.push_back(translate(toward * 1.2f, 0.0f, 0.0f));
+    return places;
+}
+
 void PirateShip::draw(Renderer& r) const {
     r.draw(m_shipMesh, shipMatrix());
 }
