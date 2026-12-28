@@ -66,8 +66,9 @@ Park::Park(GameContext& context) : m_ctx(context), m_crowd(context) {
 
     m_static.upload();
     m_flat.upload();
-    std::printf("[park] built: %u static vertices in %d cells, %d colliders, %d interactive objects\n",
-                staticVertexCount(), staticCellCount(), m_collision.colliderCount(), m_interactions.count());
+    m_plants.upload();
+    std::printf("[park] built: %u static vertices in %d cells, %d colliders, %d interactive objects, %d plants\n",
+                staticVertexCount(), staticCellCount(), m_collision.colliderCount(), m_interactions.count(), m_plants.count());
 }
 
 Park::~Park() {}
@@ -95,6 +96,7 @@ void Park::draw(Renderer& r) const {
     m_static.draw(r);
     for (size_t i = 0; i < m_rides.size(); ++i) m_rides[i]->draw(r);
     m_crowd.draw(r);
+    m_plants.draw(r);
     m_gateLeft.draw(r);
     m_gateRight.draw(r);
     r.draw(m_demoLightMesh, translate(demoLightPosition(m_demoAngle)));

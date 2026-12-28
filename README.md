@@ -27,7 +27,7 @@ and Phong shading, day and night, and a separate ray-tracing demo.
 | Park train | Stadium track with sleepers, locomotive, 3 cars, spinning wheels, station with roof |
 | Popcorn shop | Striped kiosk, counter, popcorn machine with glass, cups, giant popcorn bucket, sign with bulbs |
 | Shading demo | 3 low-poly spheres (metal / plastic / matte) on a deliberately coarse floor under a spotlight, plus an orbiting point light: the best spot to compare Gouraud and Phong |
-| Environment | Paths, central plaza with fountain, benches, bins, ≈40 street lights, trees, conifers, bushes, flower beds, fence, signs, direction post, queue barriers, road, parking lot with cars, procedural sky with clouds, sun, stars |
+| Environment | Paths, central plaza with fountain, benches, bins, ≈40 street lights, trees with branches and leaves, birches, conifers with needles, bushes, flower beds, fence, signs, direction post, queue barriers, road, parking lot with cars, procedural sky with clouds, sun, stars |
 
 ## 2. Features (required items)
 
@@ -44,6 +44,7 @@ and Phong shading, day and night, and a separate ray-tracing demo.
 * **Procedural surface detail**: wood grain, planks, paving, stone blocks, bark, grass, foliage, asphalt and more, computed in the shader with bump mapping (no image textures)
 * **Glow (bloom)**: lamps, bulbs and lit signs have a soft halo at night (multi-pass post-processing, `BLOOM` in `config.ini`)
 * **Ambient occlusion**: corners and contact areas are darker (screen-space, `AMBIENT_OCCLUSION`)
+* **Grown plants**: trees grow their branches with the space colonization method and carry thousands of leaves, conifers carry needles; every plant has three levels of detail, sunlight shines through the leaves
 * **Water, wind and sky light**: rippling water and glass that reflect the sky (Phong mode), a fountain with thousands of drops, swaying trees and waving flags (`WIND`), all animated in the shaders
 * **Sunset and moonrise**: `N` lets the sun sink with long shadows and a red sky, the lamps come on and the moon rises
 * **Sound**: fountain, wind, birds, crickets, footsteps and ride noises, all synthesised in code (no audio files), with left/right and distance
@@ -141,7 +142,9 @@ src/
   scene/Collision.*           player collision + walkable platforms
   scene/Interaction.*         proximity interaction system
   scene/StaticBatch.*         static geometry merged per 40 m cell + frustum culling
-  scene/Props.*               reusable models: trees, benches, lamps, booths, fences, signs ...
+  scene/PlantShapes.*         grows the models of trees, conifers and bushes
+  scene/Vegetation.*          all plants of the park, levels of detail, shadows
+  scene/Props.*               reusable models: flower beds, benches, lamps, booths, fences, signs ...
   anim/RideController.*       STOPPED/STARTING/RUNNING/STOPPING state machine
   anim/PathCurve.*            Catmull-Rom spline, arc-length table, track frames + banking
   rides/Ride.h                ride base class

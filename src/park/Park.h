@@ -26,6 +26,7 @@
 #include "scene/Collision.h"
 #include "scene/Interaction.h"
 #include "scene/StaticBatch.h"
+#include "scene/Vegetation.h"
 
 class Renderer;
 class Ride;
@@ -95,6 +96,7 @@ private:
     GameContext& m_ctx;
     StaticBatch m_static;
     StaticBatch m_flat;       // grass, paths, road: nothing lies below them, so they cast no shadow
+    Vegetation m_plants;      // trees and bushes
     CollisionWorld m_collision;
     InteractionSystem m_interactions;
 

@@ -1,4 +1,5 @@
 #include "scene/Props.h"
+#include "scene/PlantShapes.h"
 
 using namespace Materials;
 
@@ -32,72 +33,38 @@ void flag(MeshBuilder& b, const mat4& M, float x0, float x1, float y0, float y1,
     }
 }
 
-// ------------------------------------------------------------------ trees ----
-void tree(MeshBuilder& b, const vec3& pos, float s, Random& rng) {
-    float trunkH = 2.4f * s;
-    Material bark = Materials::bark(rgb(95, 68, 45));
-    b.addCylinder(translate(pos + vec3(0, trunkH * 0.5f, 0)) * scale(0.32f * s, trunkH, 0.32f * s), bark, 8, false);
-    // two short branches
-    b.addTube(pos + vec3(0, trunkH * 0.65f, 0), pos + vec3(0.7f * s, trunkH * 1.0f, 0.2f * s), 0.07f * s, bark, 6, false);
-    b.addTube(pos + vec3(0, trunkH * 0.55f, 0), pos + vec3(-0.6f * s, trunkH * 0.95f, -0.3f * s), 0.07f * s, bark, 6, false);
-
-    vec3 baseGreen = mix(rgb(56, 102, 42), rgb(88, 124, 50), rng.next01());
-    int blobs = 4 + (int)(rng.next01() * 3.0f);
-    for (int i = 0; i < blobs; ++i) {
-        float a = rng.range(0.0f, TWO_PI);
-        float r = (i == 0) ? 0.0f : rng.range(0.6f, 1.1f) * s;
-        float d = (i == 0) ? 2.6f * s : rng.range(1.5f, 2.1f) * s;
-        vec3 c = pos + vec3(std::cos(a) * r, trunkH + rng.range(0.4f, 1.3f) * s, std::sin(a) * r);
-        vec3 col = baseGreen * rng.range(0.85f, 1.12f);
-        b.addSphere(translate(c) * scale(d, d * 0.85f, d), foliage(col), 10, 7);
-    }
-}
-
-void conifer(MeshBuilder& b, const vec3& pos, float s, Random& rng) {
-    Material bark = Materials::bark(rgb(85, 60, 40));
-    b.addCylinder(translate(pos + vec3(0, 0.8f * s, 0)) * scale(0.3f * s, 1.6f * s, 0.3f * s), bark, 8, false);
-    vec3 green = mix(rgb(34, 74, 46), rgb(48, 90, 54), rng.next01());
-    for (int i = 0; i < 3; ++i) {
-        float w = (2.6f - i * 0.65f) * s;
-        float h = (2.4f - i * 0.3f) * s;
-        float y = (1.4f + i * 1.25f) * s;
-        b.addCone(translate(pos + vec3(0, y + h * 0.5f, 0)) * scale(w, h, w), foliage(green * (1.0f + i * 0.06f)), 10);
-    }
-}
-
-void deadTree(MeshBuilder& b, const vec3& pos, float s, Random& rng) {
-    Material bark = Materials::bark(rgb(55, 45, 40));
-    vec3 top = pos + vec3(0, 3.2f * s, 0);
-    b.addTube(pos, top, 0.18f * s, bark, 7, false);
-    for (int i = 0; i < 5; ++i) {
-        float a = rng.range(0.0f, TWO_PI);
-        vec3 start = pos + vec3(0, rng.range(1.6f, 3.0f) * s, 0);
-        vec3 end = start + vec3(std::cos(a) * 1.3f * s, rng.range(0.4f, 1.2f) * s, std::sin(a) * 1.3f * s);
-        b.addTube(start, end, 0.06f * s, bark, 5, false);
-        vec3 twig = end + vec3(std::cos(a + 0.8f) * 0.5f * s, 0.4f * s, std::sin(a + 0.8f) * 0.5f * s);
-        b.addTube(end, twig, 0.03f * s, bark, 4, false);
-    }
-}
-
-void bush(MeshBuilder& b, const vec3& pos, float s, Random& rng) {
-    vec3 green = mix(rgb(50, 94, 42), rgb(74, 112, 48), rng.next01());
-    for (int i = 0; i < 3; ++i) {
-        vec3 o(rng.range(-0.4f, 0.4f) * s, 0.35f * s, rng.range(-0.4f, 0.4f) * s);
-        float d = rng.range(0.8f, 1.2f) * s;
-        b.addSphere(translate(pos + o) * scale(d, d * 0.75f, d), foliage(green * rng.range(0.9f, 1.1f)), 8, 6);
-    }
-}
-
+// ---------------------------------------------------------------- flowers ----
 void flowerBed(MeshBuilder& b, const vec3& c, float sx, float sz, Random& rng) {
     b.addBlock(c + vec3(0, 0.12f, 0), vec3(sx, 0.24f, sz), concrete(rgb(180, 172, 160)));
     b.addBlock(c + vec3(0, 0.25f, 0), vec3(sx - 0.25f, 0.04f, sz - 0.25f), granular(rgb(70, 50, 35)));
     const vec3 colors[5] = {rgb(230, 40, 60), rgb(250, 210, 40), rgb(240, 120, 200), rgb(250, 250, 250), rgb(150, 70, 220)};
-    int count = (int)(sx * sz * 3.0f);
-    for (int i = 0; i < count; ++i) {
-        vec3 p = c + vec3(rng.range(-sx * 0.42f, sx * 0.42f), 0.38f, rng.range(-sz * 0.42f, sz * 0.42f));
-        b.addSphere(translate(p + vec3(0, -0.06f, 0)) * scale(0.22f, 0.12f, 0.22f), foliage(rgb(50, 120, 45)), 6, 4);
-        b.addSphere(translate(p + vec3(0, 0.04f, 0)) * scale(0.13f), plastic(colors[rng.nextUInt() % 5]), 6, 4);
-    }
+    // rows of plants: a tuft of long leaves, a stem and a flower with six petals
+    const float GAP = 0.27f;
+    int nx = (int)((sx - 0.5f) / GAP), nz = (int)((sz - 0.5f) / GAP);
+    for (int i = 0; i <= nx; ++i)
+        for (int k = 0; k <= nz; ++k) {
+            vec3 p = c + vec3((i - nx * 0.5f) * GAP + rng.range(-0.06f, 0.06f), 0.27f, (k - nz * 0.5f) * GAP + rng.range(-0.06f, 0.06f));
+            float height = rng.range(0.16f, 0.27f), turn = rng.range(0.0f, TWO_PI);
+            vec3 green = mix(rgb(62, 112, 44), rgb(96, 136, 56), rng.next01());
+            for (int j = 0; j < 7; ++j) {
+                float a = turn + j * 2.4f;
+                vec3 out(std::cos(a), 0.0f, std::sin(a)), dir = normalize(out + vec3(0, rng.range(0.5f, 1.6f), 0));
+                vec3 up = normalize(vec3(0, 1, 0) - out * 0.8f);
+                PlantShapes::leaf(b, p, dir, up, rng.range(0.13f, 0.20f), 0.055f, normalize(up + vec3(0, 1, 0)), green * rng.range(0.7f, 1.05f), 0.5f, false);
+            }
+            vec3 top = p + vec3(rng.range(-0.03f, 0.03f), height, rng.range(-0.03f, 0.03f));
+            b.addTube(p, top, 0.005f, foliage(green * 0.8f), 3, false);
+            vec3 color = colors[(i / 3 + k / 3 + rng.nextUInt() % 9 / 8) % 5] * rng.range(0.85f, 1.0f);
+            vec3 axis = normalize(vec3(rng.range(-0.4f, 0.4f), 1.0f, rng.range(-0.4f, 0.4f)));
+            vec3 e1 = normalize(cross(axis, vec3(0, 0, 1))), e2 = cross(axis, e1);
+            float size = rng.range(0.055f, 0.08f);
+            for (int j = 0; j < 6; ++j) {
+                float a = turn + TWO_PI * j / 6.0f;
+                vec3 out = e1 * std::cos(a) + e2 * std::sin(a);
+                PlantShapes::leaf(b, top, normalize(out + axis * 0.45f), normalize(axis - out * 0.45f), size, size * 0.8f, axis, color, 0.5f, false);
+            }
+            b.addSphere(translate(top + axis * 0.012f) * scale(0.028f), foliage(color.x > 0.9f && color.y > 0.75f && color.z < 0.5f ? rgb(120, 70, 30) : rgb(240, 195, 60)), 5, 3);
+        }
 }
 
 // --------------------------------------------------------------- benches ----

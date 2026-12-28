@@ -11,10 +11,6 @@
 
 namespace Props {
 
-void tree(MeshBuilder& b, const vec3& pos, float size, Random& rng);
-void conifer(MeshBuilder& b, const vec3& pos, float size, Random& rng);
-void deadTree(MeshBuilder& b, const vec3& pos, float size, Random& rng);
-void bush(MeshBuilder& b, const vec3& pos, float size, Random& rng);
 void flowerBed(MeshBuilder& b, const vec3& center, float sizeX, float sizeZ, Random& rng);
 void bench(MeshBuilder& b, const vec3& pos, float yaw);
 void trashBin(MeshBuilder& b, const vec3& pos);

@@ -46,6 +46,8 @@
 #define CLOTH_CHECKS  2
 #define CLOTH_DENIM   3
 #define CLOTH_KNIT    4
+#define SURF_LEAF     24   // q.x = -1..1 across the leaf, q.y = 0..1 along it, q.z = random
+#define SURF_BRANCH   25   // bark of a tree that sways
 
 // Extra number per vertex (colour channel a) of cloth and hair, set by the fragment shader:
 // cloth = pattern, hair = height above the scalp 0..1 (negative: closed surface).
@@ -194,7 +196,13 @@ void surfaceDetail(int type, vec3 q, float px, out vec3 tint, out float height, 
         tint = (1.0 + tone * vec3(0.9, 1.05, 1.2)) * (1.0 + 0.14 * id * resolved(WIDTH, px));
         tint = mix(tint, vec3(0.22), gap);
         height = height * (1.0 - gap) - 0.004 * gap * grooveDepth(0.008, px);
-    } else if (type == SURF_BARK) {
+    } else if (type == SURF_LEAF) {
+        // pale midrib and side veins, visible from nearby
+        float rib = (1.0 - smoothstep(0.03, 0.13, abs(q.x))) * resolved(0.25, px);
+        float veins = sin((q.y - 0.35 * abs(q.x)) * 44.0) * resolved(0.10, px);
+        tint = vec3(1.0 + 0.40 * rib + 0.07 * veins);
+        gloss = 0.8 + 0.4 * q.z;
+    } else if (type == SURF_BARK || type == SURF_BRANCH) {
         float ridges = layer(q, vec3(2.5, 17.0, 17.0), px);
         float cracks = layer(q, vec3(9.0, 48.0, 48.0), px);
         tint = vec3(1.0 + 0.34 * ridges + 0.20 * cracks);

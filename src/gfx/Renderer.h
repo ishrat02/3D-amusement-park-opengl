@@ -40,6 +40,8 @@ public:
     // ---- drawing ----
     // highlight is added as an emissive colour (used to mark the selected cabin)
     void draw(const Mesh& mesh, const mat4& model, const vec3& highlight = vec3(0.0f));
+    // Colour factor of the following objects (plants of the same model differ a little)
+    void setTint(const vec3& tint);
     // Mesh bent by a skeleton: bones = pairs of quaternions (rotation, dual part)
     void drawSkinned(const Mesh& mesh, const mat4& model, const vec4* bones, int boneCount, unsigned int firstIndex = 0, unsigned int indexCount = 0);
     // Between these calls pixels between the strands of hair are left out (shader variant CUTOUT).
@@ -50,6 +52,7 @@ public:
     void beginTransparent();
     void endTransparent();
     bool isShadowPass() const { return m_inShadowPass; }
+    const vec3& cameraPosition() const { return m_cameraPos; }
     // Frustum culling test for the current scene pass (always true in shadow pass)
     bool isVisible(const vec3& boundsMin, const vec3& boundsMax) const;
 
@@ -74,4 +77,5 @@ private:
     GLuint m_emptyVAO = 0;
     bool m_inShadowPass = false;
     Frustum m_frustum;
+    vec3 m_cameraPos;
 };

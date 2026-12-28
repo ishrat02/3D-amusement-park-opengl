@@ -8,6 +8,8 @@
 // =============================================================================
 #define MOVE_FOLIAGE 9
 #define MOVE_FLAG    16
+#define MOVE_LEAF    24
+#define MOVE_BRANCH  25
 #define MOVE_DROPLET 17
 #define MOVE_STREAM  20
 
@@ -113,11 +115,12 @@ void animateObject(inout vec3 p, inout vec3 n, inout vec4 surface, float flightT
 
 // Leaves and branches, in world space: slow swaying of the crown + fast flutter.
 vec3 windOffset(vec3 worldPos, int type) {
-    if (type != MOVE_FOLIAGE || uWind <= 0.0) return vec3(0.0);
-    float flexible = clamp(worldPos.y * 0.25, 0.05, 1.5);
+    if ((type != MOVE_FOLIAGE && type != MOVE_LEAF && type != MOVE_BRANCH) || uWind <= 0.0) return vec3(0.0);
+    float flexible = clamp(worldPos.y * 0.25, 0.0, 1.5);
     float gust = 0.6 + 0.4 * sin(uTime * 0.35 + worldPos.x * 0.03);  // gusts travel through the park
     float a = dot(worldPos.xz, vec2(0.31, 0.23));
     vec2 sway = vec2(0.5 + sin(uTime * 1.3 + a), 0.6 * sin(uTime * 1.05 + a * 1.3));
     vec3 flutter = sin(uTime * vec3(5.1, 4.3, 4.7) + worldPos.yzx * 3.1);
-    return uWind * flexible * (0.055 * gust * vec3(sway.x, 0.0, sway.y) + 0.012 * flutter);
+    float leaf = type == MOVE_BRANCH ? 0.0 : 0.010;          // wood bends, only leaves tremble
+    return uWind * (flexible * 0.055 * gust * vec3(sway.x, 0.0, sway.y) + leaf * min(worldPos.y * 2.0, 1.0) * flutter);
 }

@@ -22,6 +22,7 @@ uniform mat4 uProjection;
 uniform mat3 uNormalMatrix;
 uniform mat4 uLightSpace;
 uniform float uShadowNormalOffset;
+uniform vec3 uTint;            // colour factor of the object (1 = unchanged)
 
 // Per-vertex lighting results (interpolated linearly across the triangle)
 out vec3 vAmbientLocal;   // ambient + point + spot light colour
@@ -41,13 +42,14 @@ void main() {
     vec4 worldPos = uModel * vec4(position, 1.0);
     worldPos.xyz += windOffset(worldPos.xyz, int(aSurface.w + 0.5));
     vec3 N = normalize(uNormalMatrix * normal);
-    vec3 albedo = srgbToLinear(aColor.rgb);
+    vec3 albedo = srgbToLinear(aColor.rgb * uTint);
 
     // ---- the Phong illumination model, evaluated at the VERTEX ----
     LightingResult light = computeLighting(worldPos.xyz, N, albedo, aMaterial);
 
     vAmbientLocal = light.ambient + light.local;
     vSunLight     = light.sun;
+    if (int(aSurface.w + 0.5) == MOVE_LEAF) vSunLight += leafGlow(worldPos.xyz, N, albedo, aMaterial.y);
     vEmissive     = vec4(albedo * aColor.a, aColor.a);
     vWorldPos     = worldPos.xyz;
     vSurfaceCoords = surface.xyz;

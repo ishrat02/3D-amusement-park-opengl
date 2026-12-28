@@ -80,6 +80,15 @@ struct LightingResult {
 
 // P = world position, N = unit normal, albedo = linear surface colour,
 // material = (k_a, k_d, k_s, n)
+// Leaves are thin: sunlight from behind shines through them, yellower than the light they
+// reflect, and strongest when one looks towards the sun.
+vec3 leafGlow(vec3 P, vec3 N, vec3 albedo, float kd) {
+    vec3 L = normalize(uSunDirection);
+    float behind = max(0.35 - dot(N, L), 0.0) / 1.35;
+    float towards = max(dot(normalize(P - uViewPos), L), 0.0);
+    return kd * albedo * uSunColor * behind * (0.45 + 0.55 * towards * towards) * vec3(0.95, 1.0, 0.45);
+}
+
 LightingResult computeLighting(vec3 P, vec3 N, vec3 albedo, vec4 material) {
     float ka = material.x;
     float kd = material.y;

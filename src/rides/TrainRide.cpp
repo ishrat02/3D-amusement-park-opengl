@@ -105,13 +105,10 @@ void TrainRide::buildTrack(StaticBatch& batch, CollisionWorld& col) {
         col.addCircle(benches[i], 0.6f, 1.6f);
     }
 
-    // central island inside the loop: grass, flower beds, tunnel-like hill
+    // central island inside the loop: flower beds (Park adds the trees)
     Random rng(77);
     Props::flowerBed(b, c + vec3(-8.0f, 0.0f, 0.0f), 6.0f, 3.0f, rng);
     Props::flowerBed(b, c + vec3(8.0f, 0.0f, 0.0f), 6.0f, 3.0f, rng);
-    Props::tree(b, c + vec3(0.0f, 0.0f, 0.0f), 1.2f, rng);
-    Props::conifer(b, c + vec3(-14.0f, 0.0f, -3.0f), 1.0f, rng);
-    Props::conifer(b, c + vec3(14.0f, 0.0f, 3.0f), 1.0f, rng);
 }
 
 void TrainRide::buildMeshes() {

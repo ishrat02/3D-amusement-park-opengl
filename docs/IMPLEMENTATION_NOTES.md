@@ -548,6 +548,13 @@ Directly lit and self-luminous pixels are darkened less, because only ambient li
 * **Fountain** (`Park::buildFountainWater`): every drop is one small strip of two triangles. The vertex shader evaluates `p = p0 + v0 t + ½ g t²` with `t = fract(time / T + phase) · T`, so thousands of drops need one draw call and no CPU work.
 * **Falling water** (`surface.glsl::waterOpacity`, `Renderer::beginTransparent`): transparent sheets whose shape is the path of a thrown object, `r = r0 + v t, y = y0 - g t^2 / 2`. The noise pattern depends on the moment a drop left the rim (`time - t`), so it accelerates with the water; the sheet is closed at the rim and tears into strands. Foam and ripples mark the landing ring. **Jets and drops** (`motion.glsl::animateObject`, `Park::buildFountainWater`): each of the 16 side jets is a bundle of 420 drops with almost the same start velocity. The small differences add up, so a jet leaves the nozzle as one clear stream and lands as spray. A drop is a thin strip that always faces the camera and is as long as its way during a short exposure (long when fast, round at the top of the arc). Strips thinner than a pixel are widened and made more transparent, which avoids flicker. A small change of pressure over time makes the jets sway. Drawn last with alpha blending and without depth writing.
 
+* **Plants** (`scene/PlantShapes.cpp`, `scene/Vegetation.cpp`):
+  * *Branches* grow by space colonization (Runions et al. 2007): the crown is filled with random points; in every step each point pulls the nearest twig by one step and disappears when a twig comes close. The thickness follows the pipe model, `r_parent^2.35 = sum(r_child^2.35)`.
+  * *Leaves* are folded pieces of geometry (4 triangles near, 2 further away), not images. Their lighting normal is a mix of the leaf's own direction and the outward direction of the crown, so the crown looks round and still sparkles. Leaves deep inside are darker (less daylight).
+  * *Light through leaves* (`lighting.glsl::leafGlow`): a leaf lit from behind glows yellow-green, most of all when looking towards the sun. Works in both shading modes.
+  * *Levels of detail*: all versions of a plant share one skeleton; the simpler ones use the first part of the shuffled list of leaves and draw them larger, so the crown covers the same area. The shadow map uses a fourth, very simple version, merged into a few meshes.
+  * *Variety*: 10 models are shared by about 360 plants; size, direction and a colour factor (`uTint`) differ.
+
 **Demo:** look along the fountain basin at a flat and at a steep angle; `WIND = 0` or `2` + F5; key `1` / `2` at the water.
 
 ---

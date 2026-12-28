@@ -131,10 +131,10 @@ void Park::buildFence() {
     Random rng(99);
     for (float x = PARK_MIN_X + 3.0f; x < PARK_MAX_X - 3.0f; x += 4.5f) {
         if (x > 16.0f) continue;   // coaster area
-        Props::bush(m_static.at(vec3(x, 0, PARK_MIN_Z + 1.5f)), vec3(x, 0, PARK_MIN_Z + 1.5f), rng.range(0.8f, 1.2f), rng);
+        m_plants.addBush(vec3(x, 0, PARK_MIN_Z + 1.5f), rng.range(0.85f, 1.3f), rng);
     }
     for (float z = PARK_MIN_Z + 3.0f; z < PARK_MAX_Z - 3.0f; z += 4.5f) {
-        Props::bush(m_static.at(vec3(PARK_MIN_X + 1.5f, 0, z)), vec3(PARK_MIN_X + 1.5f, 0, z), rng.range(0.8f, 1.2f), rng);
+        m_plants.addBush(vec3(PARK_MIN_X + 1.5f, 0, z), rng.range(0.85f, 1.3f), rng);
     }
 }
 
@@ -641,6 +641,11 @@ void Park::buildScenery() {
         reserve(p.x - 1.8f, p.z - 1.8f, p.x + 1.8f, p.z + 1.8f);
     }
 
+    // island inside the loop of the train
+    m_plants.addTree(m_train->center + vec3(0.0f, 0.0f, 0.0f), 1.15f, rng);
+    m_plants.addConifer(m_train->center + vec3(-14.0f, 0.0f, -3.0f), 0.95f, rng);
+    m_plants.addConifer(m_train->center + vec3(14.0f, 0.0f, 3.0f), 0.95f, rng);
+
     // trees and bushes in the free areas of the park
     int trees = 0;
     for (int attempt = 0; attempt < 2500 && trees < 120; ++attempt) {
@@ -649,9 +654,10 @@ void Park::buildScenery() {
         if (!isFree(x, z, 2.2f)) continue;
         vec3 p(x, 0.0f, z);
         float size = rng.range(0.85f, 1.3f);
-        if (rng.next01() < 0.7f) Props::tree(m_static.at(p), p, size, rng);
-        else Props::conifer(m_static.at(p), p, size, rng);
-        m_collision.addCircle(p, 0.4f);
+        bool conifer = rng.next01() > 0.7f;
+        if (conifer) m_plants.addConifer(p, size, rng);
+        else m_plants.addTree(p, size, rng);
+        m_collision.addCircle(p, conifer ? 1.0f * size : 0.35f);   // branches of conifers reach the ground
         reserve(x - 2.5f, z - 2.5f, x + 2.5f, z + 2.5f);
         ++trees;
     }
@@ -661,7 +667,9 @@ void Park::buildScenery() {
         float z = rng.range(PARK_MIN_Z + 2.0f, PARK_MAX_Z - 2.0f);
         if (!isFree(x, z, 0.9f)) continue;
         vec3 p(x, 0.0f, z);
-        Props::bush(m_static.at(p), p, rng.range(0.7f, 1.2f), rng);
+        float size = rng.range(0.75f, 1.25f);
+        m_plants.addBush(p, size, rng);
+        m_collision.addCircle(p, 0.5f * size, 0.8f);
         reserve(x - 1.0f, z - 1.0f, x + 1.0f, z + 1.0f);
         ++bushes;
     }
@@ -687,9 +695,10 @@ void Park::buildScenery() {
         if (insidePark || onRoad || !isFree(x, z, 1.0f)) continue;
         vec3 p(x, 0.0f, z);
         float size = rng.range(1.0f, 1.6f);
-        if (rng.next01() < 0.55f) Props::conifer(m_static.at(p), p, size, rng);
-        else Props::tree(m_static.at(p), p, size, rng);
-        m_collision.addCircle(p, 0.45f);
+        bool conifer = rng.next01() < 0.55f;
+        if (conifer) m_plants.addConifer(p, size, rng);
+        else m_plants.addTree(p, size, rng);
+        m_collision.addCircle(p, conifer ? 1.0f * size : 0.45f);
         reserve(x - 3.0f, z - 3.0f, x + 3.0f, z + 3.0f);
         ++outside;
     }

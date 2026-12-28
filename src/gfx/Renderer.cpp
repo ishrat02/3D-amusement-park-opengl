@@ -114,6 +114,7 @@ void Renderer::beginScenePass(const mat4& view, const mat4& proj, const vec3& ca
     m_active = phong ? &m_phong : &m_gouraud;
     startSceneShader(*m_active, view, proj, camPos, L);
     m_frustum.fromMatrix(proj * view);
+    m_cameraPos = camPos;
 }
 
 void Renderer::startSceneShader(Shader& s, const mat4& view, const mat4& proj, const vec3& camPos, const FrameLighting& L) {
@@ -122,6 +123,11 @@ void Renderer::startSceneShader(Shader& s, const mat4& view, const mat4& proj, c
     s.setMat4("uProjection", proj);        // P
     uploadLighting(s, L, camPos);
     s.setInt("uShadowMap", 0);
+    s.setVec3("uTint", vec3(1.0f));
+}
+
+void Renderer::setTint(const vec3& tint) {
+    if (!m_inShadowPass) m_active->setVec3("uTint", tint);
 }
 
 void Renderer::beginCutout() {

@@ -20,6 +20,7 @@ uniform mat4 uProjection;     // P : camera -> clip (perspective)
 uniform mat3 uNormalMatrix;   // (M^-1)^T for normals
 uniform mat4 uLightSpace;     // sun projection * sun view (shadow mapping)
 uniform float uShadowNormalOffset;
+uniform vec3 uTint;            // colour factor of the object (1 = unchanged)
 uniform vec3 uViewPos;         // camera position
 
 out vec3 vWorldPos;
@@ -40,7 +41,7 @@ void main() {
     worldPos.xyz += windOffset(worldPos.xyz, int(aSurface.w + 0.5));
     vWorldPos = worldPos.xyz;
     vNormal   = normalize(uNormalMatrix * normal);
-    vColor    = aColor;
+    vColor    = vec4(aColor.rgb * uTint, aColor.a);
     vMaterial = aMaterial;
     vSurfaceCoords = surface.xyz;
     vSurfaceType   = int(aSurface.w + 0.5);
