@@ -16,7 +16,7 @@ const float FLOOR = 0.26f, ROOF = 4.0f;
 const float REACH = 0.36f, ROUND = 0.62f;                  // outline: two circles at +-REACH with radius ROUND
 const float MASS = 1.0f, INERTIA = 0.36f, BOUNCE = 0.55f;  // per car; moment of inertia relative to the mass
 const vec3  WHEEL(0.0f, 0.675f, -0.140f);                // middle of the steering wheel
-const float WHEEL_R = 0.150f, RIM = 0.017f;
+const float WHEEL_R = 0.150f, RIM = 0.017f, WHEEL_TILT = 0.72f;
 const float EYE = 1.10f;                                   // eye of the driver above the floor
 const vec3 CAR_COLORS[6] = {rgb(212, 30, 44), rgb(26, 96, 204), rgb(246, 186, 28), rgb(36, 156, 84), rgb(236, 96, 168), rgb(120, 60, 180)};
 
@@ -190,7 +190,7 @@ void BumperCars::buildCars() {
     for (int i = 0; i < COLORS; ++i) m_carMeshes[i].upload(built[i]);
     // steering wheel: turns around Y
     MeshBuilder w;
-    w.addTorus(mat4(), plastic(rgb(28, 28, 32)), WHEEL_R, RIM, 28, 8);
+    w.addTorus(mat4(), plastic(rgb(28, 28, 32)), WHEEL_R, RIM, 56, 14);
     for (int i = 0; i < 3; ++i) {
         const float a = TWO_PI * i / 3.0f + PI * 0.5f;
         w.addTube(vec3(0, -0.015f, 0), vec3(std::cos(a) * 0.148f, 0, std::sin(a) * 0.148f), 0.012f, metal(rgb(222, 224, 230)), 6, false);
@@ -349,7 +349,16 @@ mat4 BumperCars::seatMatrix(int seat) const {
     return translate(seat == m_player ? c.head : vec3(0.0f)) * carMatrix(seat % CARS) * translate(0.0f, EYE, 0.27f);
 }
 
-RiderFit BumperCars::riderFit(int) const { return RiderFit(RiderPose::Steering, RIM, WHEEL + vec3(WHEEL_R, 0.0f, 0.0f) - vec3(0.0f, EYE, 0.27f), vec3(-1, 0, 0)); }
+RiderFit BumperCars::riderFit(int) const {
+    const vec3 eye(0.0f, EYE, 0.27f);
+    RiderFit f(RiderPose::Steering, RIM, WHEEL + vec3(WHEEL_R, 0.0f, 0.0f) - eye, vec3(-1, 0, 0));
+    f.wheel = true;
+    f.center = WHEEL - eye;
+    f.tilt = WHEEL_TILT;
+    return f;
+}
+
+float BumperCars::wheelTurn(int seat) const { return 1.6f * m_cars[seat].wheel; }
 
 void BumperCars::draw(Renderer& r) const {
     for (int i = 0; i < CARS; ++i) {
@@ -357,7 +366,7 @@ void BumperCars::draw(Renderer& r) const {
         const vec3 p = M.translation();
         if (!r.isVisible(p - vec3(1.2f, 0.2f, 1.2f), p + vec3(1.2f, 4.0f, 1.2f))) continue;
         r.draw(m_carMeshes[i % COLORS], M);
-        if (!r.isShadowPass()) r.draw(m_wheel, M * translate(WHEEL) * rotateX(0.72f) * rotateY(1.6f * m_cars[i].wheel));
+        if (!r.isShadowPass()) r.draw(m_wheel, M * translate(WHEEL) * rotateX(WHEEL_TILT) * rotateY(wheelTurn(i)));
     }
 }
 

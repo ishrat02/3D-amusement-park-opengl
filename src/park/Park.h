@@ -64,6 +64,7 @@ public:
 
     void update(float dt, const vec3& playerPos);
     void draw(Renderer& r) const;
+    const std::vector<PointLight>& streetLights() const { return m_nightLights; }
     void drawTransparent(Renderer& r) const;          // water in the air, fireworks: after the sky
     void collectLights(std::vector<PointLight>& points, std::vector<SpotLight>& spots, float night) const;
 

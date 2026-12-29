@@ -58,6 +58,7 @@ bool Application::init() {
 
 void Application::createPark() {
     m_park.reset();                       // free the old GPU meshes first
+    m_hands.forgetRide();
     m_park.reset(new Park(m_ctx));
     m_feet = m_park->playerStart();
     m_yaw = m_park->playerStartYaw();
@@ -69,6 +70,7 @@ void Application::createPark() {
     m_ride = nullptr;
     m_ctx.playerIsRiding = false;
     m_ctx.playerRide = nullptr;
+    m_renderer.createLampMap(m_park->streetLights());
 }
 
 void Application::reloadAll() {
@@ -312,7 +314,9 @@ void Application::updateRideCamera() {
     Platform& in = m_platform;
     m_ride->steer((in.keyDown('W') ? 1.0f : 0.0f) - (in.keyDown('S') ? 1.0f : 0.0f), (in.keyDown('D') ? 1.0f : 0.0f) - (in.keyDown('A') ? 1.0f : 0.0f));
     m_rideYaw = clampf(m_rideYaw + in.mouseDeltaX() * cfg.mouseSensitivity, -160.0f, 160.0f);
-    m_ridePitch = clampf(m_ridePitch - in.mouseDeltaY() * cfg.mouseSensitivity, -80.0f, 80.0f);
+    // a head cannot look into its own collar, least of all over the shoulder
+    const float lowest = lerpf(-50.0f, -20.0f, smoothstep(50.0f, 120.0f, std::fabs(m_rideYaw)));
+    m_ridePitch = clampf(m_ridePitch - in.mouseDeltaY() * cfg.mouseSensitivity, lowest, 80.0f);
 
     mat4 seat = m_ride->seatMatrix(m_seat);          // world matrix of the passenger's head
     float y = radians(m_rideYaw), p = radians(m_ridePitch);
@@ -337,7 +341,7 @@ void Application::boardRide(Ride* ride, int seat) {
     m_ride = ride;
     m_seat = seat;
     m_rideYaw = 0.0f;
-    m_ridePitch = 0.0f;
+    m_ridePitch = ride->riderFit(seat).barRadius > 0.0f ? -14.0f : 0.0f;     // the hands are in view
     m_ctx.playerIsRiding = true;
     if (FerrisWheel* f = dynamic_cast<FerrisWheel*>(ride)) {
         f->selectedCabin = seat;
@@ -786,7 +790,7 @@ void Application::render() {
         m_lighting.ambient += m_park->fireworks().flash() * m_dayNight.nightFactor();     // bursts light up the park
         float night = m_dayNight.nightFactor();
         m_park->collectLights(m_allPointLights, m_allSpotLights, night);
-        selectPointLights(m_allPointLights, m_camera.position, m_lighting.pointLights);
+        m_lighting.lampCutoff = selectPointLights(m_allPointLights, m_camera.position, m_lighting.pointLights);
         selectSpotLights(m_allSpotLights, m_camera.position, m_lighting.spotLights);
         m_lighting.totalPointLights = (int)m_allPointLights.size();
         m_lighting.lightSpace = ShadowMap::computeLightSpace(m_lighting.sunDirection, vec3(0.0f, 0.0f, -5.0f), cfg.shadowArea);
@@ -795,10 +799,13 @@ void Application::render() {
         m_renderer.time = m_time;
 
         // ---- pass 1: shadow maps (depth from the sun): whole park, then the surroundings of the viewer ----
+        const bool rides = m_mode == CameraMode::Ride && m_ride;
         m_renderer.beginShadowPass(m_lighting.lightSpace);
         m_park->draw(m_renderer);
+        if (rides) m_hands.drawRiding(m_renderer, *m_ride, m_seat);
         m_renderer.beginShadowPass(m_lighting.nearLightSpace, true);
         m_park->draw(m_renderer);
+        if (rides) m_hands.drawRiding(m_renderer, *m_ride, m_seat);
         m_renderer.endShadowPass(w, h);
 
         // ---- pass 2: lit scene + sky from the camera ----
@@ -810,6 +817,7 @@ void Application::render() {
         mat4 projection = m_camera.projectionMatrix(); // P
         m_renderer.beginScenePass(view, projection, m_camera.position, m_lighting);
         m_park->draw(m_renderer);
+        if (rides) m_hands.drawRiding(m_renderer, *m_ride, m_seat);
         m_hands.draw(m_renderer, m_camera, m_park->crowd().popcorn(), m_stride, m_walkAmount);
         m_renderer.drawSky(view, projection, m_camera.position, m_lighting);   // after the objects, most of it is hidden
         m_park->drawTransparent(m_renderer);

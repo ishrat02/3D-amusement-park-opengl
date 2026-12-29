@@ -1,6 +1,7 @@
 // =============================================================================
 //  PlayerHands.h  -  The arms of the player, seen while popcorn, soda or a teddy bear is held
 // -----------------------------------------------------------------------------
+//  In a ride the whole body is drawn in the seat, holding bar, harness or steering wheel.
 //  The arms are cut out of the figure of a visitor (all triangles that follow the bones
 //  of the arms), so they bend with the same skeleton and the same skinning. The body hangs
 //  below the camera:  M = inverse(V) * T(eye -> hip joints)
@@ -12,6 +13,7 @@
 class Renderer;
 class PopcornModel;
 class Camera;
+class Ride;
 
 class PlayerHands {
 public:
@@ -26,10 +28,18 @@ public:
     void letGo() { m_shown = 0.0f; m_fill = -1.0f; }        // the box has left the hand
     vec3 boxPosition(const Camera& camera) const;
     // walked = progress in steps, amount = 0 standing .. 1 walking
+    // Body, arms and legs in a ride. The camera is where the head would be, so the head only casts a shadow.
+    void drawRiding(Renderer& r, const Ride& ride, int seat) const;
+    void forgetRide() { m_ride = nullptr; }
     void draw(Renderer& r, const Camera& camera, const PopcornModel& popcorn, float walked, float amount) const;
 
 private:
-    Mesh m_arms, m_bearMesh;
+    Mesh m_arms, m_bearMesh, m_body, m_head;
+    // poses for the seat taken last: hands on the bar, or on the steering wheel at several angles
+    static const int TURNS = 9;
+    mutable const Ride* m_ride = nullptr;
+    mutable int  m_rideSeat = -1;
+    mutable Pose m_ridePose[TURNS];
     PosedBones m_bones;
     Snacking m_snack;
     float m_fill = -1.0f, m_shown = 0.0f;

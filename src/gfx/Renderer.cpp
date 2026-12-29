@@ -5,6 +5,7 @@
 
 namespace {
 const int NEAR_SHADOW_UNIT = 4; // texture unit of the small shadow map around the viewer
+const int LAMP_UNIT = 5;       // texture unit of the light map of the street lamps
 const int GROUND_UNIT = 3;      // texture unit of the ground map
 // Uniform names of the light arrays, generated once: "uPointLights[3].position" ...
 struct LightUniformNames {
@@ -114,6 +115,7 @@ void Renderer::beginScenePass(const mat4& view, const mat4& proj, const vec3& ca
 
     m_shadowMap.bindTexture(0);
     m_nearShadowMap.bindTexture(NEAR_SHADOW_UNIT);
+    if (m_lampMap) { glActiveTexture(GL_TEXTURE0 + LAMP_UNIT); glBindTexture(GL_TEXTURE_2D, m_lampMap); }
     glActiveTexture(GL_TEXTURE0);
     const bool phong = shadingMode == ShadingMode::Phong;
     startSceneShader(phong ? m_phongCutout : m_gouraudCutout, view, proj, camPos, L);
@@ -131,6 +133,9 @@ void Renderer::startSceneShader(Shader& s, const mat4& view, const mat4& proj, c
     s.setInt("uShadowMap", 0);
     s.setInt("uNearShadowMap", NEAR_SHADOW_UNIT);
     s.setInt("uGround", GROUND_UNIT);
+    s.setInt("uLampMap", LAMP_UNIT);
+    s.setVec4("uLampRect", m_lampRect);
+    s.setVec4("uLampFade", vec4(L.lampCutoff, LIGHT_FADE_BAND, m_lampMap ? L.night : 0.0f, 0.0f));
     s.setVec3("uTint", vec3(1.0f));
 }
 
@@ -234,6 +239,38 @@ void Renderer::drawPart(const Mesh& mesh, const mat4& model, unsigned int first,
     mesh.draw(first, count);
     ++drawCalls;
     trianglesDrawn += count / 3;
+}
+
+void Renderer::createLampMap(const std::vector<PointLight>& lamps) {
+    const float CELL = 0.4f;
+    if (lamps.empty()) return;
+    vec3 lo(1e9f), hi(-1e9f);
+    for (size_t i = 0; i < lamps.size(); ++i) {
+        lo = minv(lo, lamps[i].position - vec3(lamps[i].radius));
+        hi = maxv(hi, lamps[i].position + vec3(lamps[i].radius));
+    }
+    const int W = (int)std::ceil((hi.x - lo.x) / CELL), H = (int)std::ceil((hi.z - lo.z) / CELL);
+    std::vector<vec3> light(W * H, vec3(0.0f));
+    for (size_t n = 0; n < lamps.size(); ++n) {
+        const PointLight& l = lamps[n];
+        const int reach = (int)std::ceil(l.radius / CELL), cx = (int)((l.position.x - lo.x) / CELL), cz = (int)((l.position.z - lo.z) / CELL);
+        for (int z = maxi(0, cz - reach); z <= mini(H - 1, cz + reach); ++z)
+            for (int x = maxi(0, cx - reach); x <= mini(W - 1, cx + reach); ++x) {
+                const vec3 to = l.position - vec3(lo.x + (x + 0.5f) * CELL, 0.05f, lo.z + (z + 0.5f) * CELL);
+                const float d = length(to), k = d / l.radius;
+                if (k >= 1.0f) continue;
+                const float window = 1.0f - k * k * k * k;                      // same formula as distanceAttenuation()
+                light[z * W + x] += l.color * (l.intensity * (to.y / d) * window * window / (1.0f + 4.5f * k + 75.0f * k * k));
+            }
+    }
+    m_lampRect = vec4(lo.x, lo.z, 1.0f / (W * CELL), 1.0f / (H * CELL));
+    if (!m_lampMap) glGenTextures(1, &m_lampMap);
+    glBindTexture(GL_TEXTURE_2D, m_lampMap);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGB16F, W, H, 0, GL_RGB, GL_FLOAT, &light[0].x);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
 }
 
 void Renderer::setGroundMap(GLuint texture, const vec4& rect) {

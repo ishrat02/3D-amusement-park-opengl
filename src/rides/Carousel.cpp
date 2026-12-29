@@ -154,12 +154,29 @@ void horse(MeshBuilder& b, const Coat& c, bool fine) {
     b.addSphere(translate(0, -0.005f, -0.505f) * scale(0.075f, 0.075f, 0.035f), gilt, 12, 6);                            // rosette on the chest
     // twisted brass pole, runs through the deck and the ceiling
     const Material brass = metal(rgb(232, 190, 84));
-    b.addTube(vec3(0, -1.30f, POLE_Z), vec3(0, 2.72f, POLE_Z), 0.024f, brass, 12, true);
-    const int TURNS = fine ? 150 : 0;
-    for (int i = 0; i < TURNS; ++i) {
-        auto at = [](float k) { float a = 0.62f * k; return vec3(0.022f * std::cos(a), 0.31f + 2.1f * k / 150.0f, POLE_Z + 0.022f * std::sin(a)); };
-        b.addTube(at((float)i), at(i + 1.0f), 0.009f, brass, 5, false);
-    }
+    if (!fine) { b.addTube(vec3(0, -1.30f, POLE_Z), vec3(0, 2.72f, POLE_Z), 0.026f, brass, 12, true); return; }
+    b.addTube(vec3(0, -1.30f, POLE_Z), vec3(0, 0.32f, POLE_Z), 0.025f, brass, 24, true);
+    b.addTube(vec3(0, 2.40f, POLE_Z), vec3(0, 2.72f, POLE_Z), 0.025f, brass, 24, true);
+    // the twisted part: radius r(a, y) with three ridges that climb around the pole
+    const int AROUND = 36, RINGS = 260;
+    auto surface = [](float a, float y) {
+        const float ridge = 0.5f + 0.5f * std::cos(3.0f * a - 100.0f * y);
+        const float r = 0.0235f + 0.0045f * std::sqrt(ridge);
+        return vec3(r * std::cos(a), y, POLE_Z + r * std::sin(a));
+    };
+    const unsigned int start = (unsigned int)b.vertices.size();
+    for (int j = 0; j <= RINGS; ++j)
+        for (int i = 0; i <= AROUND; ++i) {
+            const float a = TWO_PI * i / AROUND, y = lerpf(0.31f, 2.41f, (float)j / RINGS), h = 0.002f;
+            const vec3 n = cross(surface(a, y + h) - surface(a, y - h), surface(a + h, y) - surface(a - h, y));
+            b.addVertex(surface(a, y), normalize(n), brass);
+        }
+    for (int j = 0; j < RINGS; ++j)
+        for (int i = 0; i < AROUND; ++i) {
+            const unsigned int v = start + j * (AROUND + 1) + i, up = v + AROUND + 1;
+            b.addTriangle(v, up, up + 1);
+            b.addTriangle(v, up + 1, v + 1);
+        }
 }
 }
 

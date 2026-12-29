@@ -37,9 +37,9 @@ void CollisionWorld::addPlatform(float minX, float minZ, float maxX, float maxZ,
     m_platforms.push_back(p);
 }
 
-vec3 CollisionWorld::resolve(const vec3& position, float r, float feet) const {
+vec3 CollisionWorld::resolve(const vec3& position, float r, float feet, int iterations) const {
     vec3 p = position;
-    for (int iteration = 0; iteration < 3; ++iteration) {
+    for (int iteration = 0; iteration < iterations; ++iteration) {
         for (size_t i = 0; i < m_boxes.size(); ++i) {
             const BoxCollider& b = m_boxes[i];
             if (b.enabled && !*b.enabled) continue;

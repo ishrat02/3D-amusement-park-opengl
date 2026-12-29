@@ -3,6 +3,8 @@
 #include "park/Popcorn.h"
 #include "park/Soda.h"
 #include "park/Teddy.h"
+#include "people/Crowd.h"
+#include "rides/Ride.h"
 #include "scene/Camera.h"
 
 constexpr float PlayerHands::BITE;
@@ -36,33 +38,69 @@ void holdBear(Pose& p, float amount) {
 void PlayerHands::init() {
     typedef PersonStyle P;
     const PersonStyle style = {rgb(204, 158, 128), rgb(60, 42, 32), rgb(74, 96, 124), rgb(58, 76, 108), rgb(40, 38, 40), P::Short, P::Trousers, 0.505f,
-                               false, 0.30f, false, false, false, false, false, P::Knit, P::Denim};
-    PersonShape all;
-    buildPersonShape(all, style, 0, false);
-    // keep the triangles that belong to the arms
-    auto onArm = [&](unsigned int v) {
-        const BoneWeights& w = all.weights[v];
-        float sum = 0.0f;
-        for (int k = 0; k < 4; ++k) if (w.bone[k] >= skeleton::UPPER_ARM_L && w.bone[k] <= skeleton::THUMB_R) sum += w.weight[k];
-        return sum > 0.6f;
-    };
-    MeshBuilder arms;
-    std::vector<BoneWeights> weights;
-    std::vector<int> number(all.mesh.vertices.size(), -1);
-    for (size_t i = 0; i < all.mesh.indices.size(); i += 3) {
-        const unsigned int* t = &all.mesh.indices[i];
-        if (!onArm(t[0]) || !onArm(t[1]) || !onArm(t[2])) continue;
-        for (int k = 0; k < 3; ++k) {
-            if (number[t[k]] < 0) {
-                number[t[k]] = (int)arms.vertices.size();
-                arms.vertices.push_back(all.mesh.vertices[t[k]]);
-                weights.push_back(all.weights[t[k]]);
+                               false, 0.30f, false, false, false, false, false, P::Plain, P::Denim};
+    // keeps the triangles whose corners follow the bones from 'first' to 'last' (or all others)
+    auto part = [](const PersonShape& all, int first, int last, bool inside, Mesh& out) {
+        auto wanted = [&](unsigned int v) {
+            const BoneWeights& w = all.weights[v];
+            float sum = 0.0f;
+            for (int k = 0; k < 4; ++k) if (w.bone[k] >= first && w.bone[k] <= last) sum += w.weight[k];
+            return (sum > 0.6f) == inside;
+        };
+        MeshBuilder b;
+        std::vector<BoneWeights> weights;
+        std::vector<int> number(all.mesh.vertices.size(), -1);
+        for (size_t i = 0; i < all.mesh.indices.size(); i += 3) {
+            const unsigned int* t = &all.mesh.indices[i];
+            if (!wanted(t[0]) || !wanted(t[1]) || !wanted(t[2])) continue;
+            for (int k = 0; k < 3; ++k) {
+                if (number[t[k]] < 0) {
+                    number[t[k]] = (int)b.vertices.size();
+                    b.vertices.push_back(all.mesh.vertices[t[k]]);
+                    weights.push_back(all.weights[t[k]]);
+                }
+                b.indices.push_back((unsigned int)number[t[k]]);
             }
-            arms.indices.push_back((unsigned int)number[t[k]]);
+        }
+        out.upload(b);
+        out.uploadBones(weights);
+    };
+    PersonShape standing, seated;
+    buildPersonShape(standing, style, 0, false);
+    part(standing, skeleton::UPPER_ARM_L, skeleton::THUMB_R, true, m_arms);
+    // the bones of the face have the highest numbers: they count as head
+    buildPersonShape(seated, style, 0, true);
+    for (size_t i = 0; i < seated.weights.size(); ++i)
+        for (int k = 0; k < 4; ++k) if (seated.weights[i].bone[k] >= skeleton::EYE_L) seated.weights[i].bone[k] = skeleton::HEAD;
+    part(seated, skeleton::HEAD, skeleton::HEAD, false, m_body);
+    part(seated, skeleton::HEAD, skeleton::HEAD, true, m_head);
+}
+
+void PlayerHands::drawRiding(Renderer& r, const Ride& ride, int seat) const {
+    const float LARGEST = 1.0f;                               // the hands follow the wheel up to this angle
+    const RiderFit fit = ride.riderFit(seat);
+    if (m_ride != &ride || m_rideSeat != seat) {
+        m_ride = &ride;
+        m_rideSeat = seat;
+        const Pose rest = Crowd::poseFor(&ride, fit, false).pose;
+        const mat4 toHips = inverse(Crowd::hipsInSeat(ride));
+        for (int i = 0; i < TURNS; ++i) {
+            m_ridePose[i] = rest;
+            if (!fit.wheel) continue;
+            const mat4 W = translate(fit.center) * rotateX(fit.tilt) * rotateY(LARGEST * (2.0f * i / (TURNS - 1) - 1.0f));
+            for (int side = 0; side < 2; ++side) {
+                const vec3 out(side ? 1.0f : -1.0f, 0.0f, 0.0f);
+                reachFor(m_ridePose[i], side, skeleton::gripPoint(side, fit.barRadius), transformPoint(toHips * W, out * fit.hand.x), transformVector(W, out * -1.0f), 0.10f);
+            }
         }
     }
-    m_arms.upload(arms);
-    m_arms.uploadBones(weights);
+    const float at = clampf(ride.wheelTurn(seat) / LARGEST, -1.0f, 1.0f) * 0.5f * (TURNS - 1) + 0.5f * (TURNS - 1);
+    const int first = maxi(0, mini((int)at, TURNS - 2));
+    PosedBones bones;
+    bones.set(mix(m_ridePose[first], m_ridePose[first + 1], at - first));
+    const mat4 M = ride.seatMatrix(seat) * Crowd::hipsInSeat(ride);
+    r.drawSkinned(m_body, M, bones.bone, skeleton::BONE_COUNT);
+    if (r.isShadowPass()) r.drawSkinned(m_head, M, bones.bone, skeleton::BONE_COUNT);
 }
 
 bool PlayerHands::update(float dt, float& fill, bool soda, bool visible, int teddy, bool showTeddy) {

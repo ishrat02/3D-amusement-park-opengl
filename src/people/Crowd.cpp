@@ -8,7 +8,7 @@
 
 namespace {
 const float PERSONAL_SPACE = 0.75f;     // people closer than this step aside (m)
-const float BODY_RADIUS = 0.24f;
+const float BODY_RADIUS = 0.24f, ELBOW_RADIUS = 0.31f;
 const float CLOSE_DISTANCE = 4.5f;       // full detail: face, fingers, laces
 const float MIDDLE_DISTANCE = 13.0f, FAR_DISTANCE = 35.0f;
 const float DRAW_DISTANCE = 120.0f;
@@ -117,7 +117,7 @@ void Crowd::addStanding(const vec3& pos, float yaw) {
     if (m_seller < 0) m_seller = (int)(m_walkers.size() + m_fixed.size()) - 1;
 }
 
-void Crowd::addRiders(Ride* ride, float seatOffsetY, bool shins, bool raiseArms) {
+void Crowd::addRiders(Ride* ride, bool shins, bool raiseArms) {
     if (cfg.riderFill <= 0.0f) return;
     if (m_models.empty()) buildModels();
     for (int seat = 0; seat < ride->seatCount(); ++seat) {
@@ -128,7 +128,7 @@ void Crowd::addRiders(Ride* ride, float seatOffsetY, bool shins, bool raiseArms)
             r.ride = ride;
             r.seat = seat;
             r.mainSeat = c < 0;
-            r.local = (c < 0 ? mat4() : companions[c]) * translate(0.0f, seatOffsetY - PersonModel::HIP_TO_EYE, 0.05f);
+            r.local = (c < 0 ? mat4() : companions[c]) * hipsInSeat(*ride);
             const RiderFit fit = ride->riderFit(seat);
             r.model = nextModel();
             while (fit.pose == RiderPose::Astride && m_traits[r.model].skirt) r.model = nextModel();
@@ -140,7 +140,7 @@ void Crowd::addRiders(Ride* ride, float seatOffsetY, bool shins, bool raiseArms)
                 if (m_riderPoses[i].ride == ride && m_riderPoses[i].kind == fit.pose) r.pose = (int)i;
             if (r.pose < 0) {
                 r.pose = (int)m_riderPoses.size();
-                m_riderPoses.push_back(poseFor(ride, fit, r.mainSeat ? r.local : translate(0.0f, seatOffsetY - PersonModel::HIP_TO_EYE, 0.05f), raiseArms));
+                m_riderPoses.push_back(poseFor(ride, fit, raiseArms));
             }
             m_riders.push_back(r);
         }
@@ -148,7 +148,7 @@ void Crowd::addRiders(Ride* ride, float seatOffsetY, bool shins, bool raiseArms)
 }
 
 // The same pose for all passengers of a ride: legs and hands fit to its seat
-Crowd::RidingPose Crowd::poseFor(const Ride* ride, const RiderFit& fit, const mat4& hips, bool raiseArms) {
+Crowd::RidingPose Crowd::poseFor(const Ride* ride, const RiderFit& fit, bool raiseArms) {
     RidingPose out;
     out.ride = ride;
     out.kind = fit.pose;
@@ -156,7 +156,7 @@ Crowd::RidingPose Crowd::poseFor(const Ride* ride, const RiderFit& fit, const ma
     out.pose = fit.pose == RiderPose::Astride ? astridePose() : (fit.pose == RiderPose::Steering ? steeringPose() : (fit.pose == RiderPose::Harness ? harnessPose() : sittingPose()));
     if (fit.legs)
         for (int side = 0; side < 2; ++side) { out.pose.hip[side] = fit.hip; out.pose.knee[side] = fit.knee; out.pose.ankle[side] = fit.ankle; }
-    if (fit.barRadius > 0.0f) out.pose = holdBar(out.pose, fit.barRadius, transformPoint(inverse(hips), fit.hand), fit.palm);
+    if (fit.barRadius > 0.0f) out.pose = holdBar(out.pose, fit.barRadius, transformPoint(inverse(hipsInSeat(*ride)), fit.hand), fit.palm);
     out.bones.set(out.pose);
     out.cheering = out.bones;
     return out;
@@ -307,6 +307,10 @@ void Crowd::update(float dt, const vec3& playerPos) {
             vec3 d = w.pos - m_obstacles[k].center; d.y = 0.0f;
             float dist = length(d), minDist = m_obstacles[k].radius + BODY_RADIUS;
             if (dist < minDist && dist > 1e-4f) w.pos += d * ((minDist - dist) / dist);   // slide around it
+        }
+        if (m_solid) {
+            const vec3 free = m_solid(w.pos, ELBOW_RADIUS * w.size);
+            w.pos.x = free.x; w.pos.z = free.z;
         }
         if (m_shop >= 0 && std::fabs(w.pos.x - m_counter.x) < 4.0f && w.pos.z < m_counter.z) w.pos.z = minf(w.pos.z, m_counter.z - 0.72f);   // nobody is pushed into the counter
         if (m_ground) w.pos.y = expApproach(w.pos.y, m_ground(w.pos.x, w.pos.z), 14.0f, dt);

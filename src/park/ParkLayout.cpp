@@ -830,6 +830,8 @@ void Park::buildPeople() {
         return maxf(brick, pathHeight(x, z));
     });
 
+    c.setSolids([this](const vec3& p, float radius) { return m_collision.resolve(p, radius, p.y, 1); });
+
     // ---- way points on the paths ----
     const float WIDE = 1.9f, NARROW = 0.9f;
     int ring[8];                                             // around the fountain
@@ -897,13 +899,16 @@ void Park::buildPeople() {
     }
 
     // ---- passengers (seat height correction, legs visible, may raise their arms) ----
-    c.addRiders(m_ferris.get(), 0.0f, true, false);
-    c.addRiders(m_coaster.get(), 0.02f, true, true);
-    c.addRiders(m_pirate.get(), 0.0f, true, true);
-    c.addRiders(m_swing.get(), -0.04f, true, false);
-    c.addRiders(m_train.get(), 0.04f, true, false);
-    c.addRiders(m_carousel.get(), 0.0f, true, false);
-    c.addRiders(m_tower.get(), 0.0f, true, true);
-    c.addRiders(m_bumpers.get(), 0.0f, true, false);
-    c.addRiders(m_cups.get(), 0.0f, true, false);
+    c.addRiders(m_ferris.get(), true, false);
+    m_coaster->riderOffsetY = 0.02f;
+    c.addRiders(m_coaster.get(), true, true);
+    c.addRiders(m_pirate.get(), true, true);
+    m_swing->riderOffsetY = -0.04f;
+    c.addRiders(m_swing.get(), true, false);
+    m_train->riderOffsetY = 0.04f;
+    c.addRiders(m_train.get(), true, false);
+    c.addRiders(m_carousel.get(), true, false);
+    c.addRiders(m_tower.get(), true, true);
+    c.addRiders(m_bumpers.get(), true, false);
+    c.addRiders(m_cups.get(), true, false);
 }

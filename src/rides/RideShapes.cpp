@@ -63,7 +63,7 @@ void pipe(MeshBuilder& b, const mat4& M, const std::vector<vec3>& points, float 
         }
     }
     line.push_back(points.back());
-    const int SIDES = maxi(10, MeshBuilder::segmentsFor(radius, 10));
+    const int SIDES = maxi(16, MeshBuilder::segmentsFor(radius, 16));
     vec3 across;
     unsigned int last = 0;
     for (size_t i = 0; i < line.size(); ++i) {
@@ -83,8 +83,8 @@ void pipe(MeshBuilder& b, const mat4& M, const std::vector<vec3>& points, float 
         }
         last = ring;
     }
-    b.addSphere(M * translate(points.front()) * scale(2.0f * radius), mat, 10, 6);
-    b.addSphere(M * translate(points.back()) * scale(2.0f * radius), mat, 10, 6);
+    b.addSphere(M * translate(points.front()) * scale(2.0f * radius), mat, 16, 12);
+    b.addSphere(M * translate(points.back()) * scale(2.0f * radius), mat, 16, 12);
 }
 
 void roundFence(MeshBuilder& b, CollisionWorld& col, const vec3& c, float radius, float gateAngle, const vec3& color) {

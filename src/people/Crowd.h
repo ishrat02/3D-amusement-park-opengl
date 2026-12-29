@@ -50,11 +50,17 @@ public:
     int  addNode(float x, float z, float spread);
     void connect(int a, int b);
     void addObstacle(const vec3& center, float radius);  // round object close to the way points
+    // Pushes a person (position, radius) out of fences, booths, benches ...
+    void setSolids(const std::function<vec3(const vec3&, float)>& f) { m_solid = f; }
     void setGroundHeight(const std::function<float(float, float)>& f) { m_ground = f; }
     void addSitting(const mat4& eye);                   // seat given by the eye position (looks along -Z)
     void addStanding(const vec3& pos, float yaw);       // yaw 0 looks along -Z
     // Fills about cfg.riderFill of the seats (including Ride::companionSeats).
-    void addRiders(Ride* ride, float seatOffsetY, bool showShins, bool raiseArms);
+    struct RidingPose { const Ride* ride; RiderPose kind; bool cheers; Pose pose; PosedBones bones, cheering; };
+    // Figure in a seat: hips relative to Ride::seatMatrix(), and the pose that fits to bars, wheel and leg room
+    static mat4 hipsInSeat(const Ride& ride) { return translate(0.0f, ride.riderOffsetY - PersonModel::HIP_TO_EYE, 0.05f); }
+    static RidingPose poseFor(const Ride* ride, const RiderFit& fit, bool raiseArms);
+    void addRiders(Ride* ride, bool showShins, bool raiseArms);
     void populate(int walkers);                         // call after the graph is complete
     void setPopcornShop(int node, const vec3& counter) { m_shop = node; m_counter = counter; }
     void addBin(const vec3& pos) { m_bins.push_back(pos); }
@@ -116,10 +122,7 @@ private:
     struct Fixed { mat4 root; vec3 pos; int model; bool sitting; float gaze; PosedBones bones; Attention mind; float yaw; Snack snack; int bin; };
     struct Rider { const Ride* ride; int seat; bool mainSeat; mat4 local; int model; bool shins, raiseArms; int pose; };
 
-    struct RidingPose { const Ride* ride; RiderPose kind; bool cheers; Pose pose; PosedBones bones, cheering; };
-
     void buildModels();
-    static RidingPose poseFor(const Ride* ride, const RiderFit& fit, const mat4& hips, bool raiseArms);
     void chooseNext(Walker& w);
     int  nextModel(bool child = false);
     static int detailFor(const Renderer& r, float dist);
@@ -157,6 +160,7 @@ private:
     float  m_bearing = 0.0f;
     std::vector<RidingPose> m_riderPoses;
     std::function<float(float, float)> m_ground;
+    std::function<vec3(const vec3&, float)> m_solid;
     Random m_rng{4711};
     int   m_adults = 0, m_lastModel = 0, m_lastChild = 0;
     vec3  m_viewer;

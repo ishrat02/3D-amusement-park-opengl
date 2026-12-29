@@ -9,7 +9,7 @@ constexpr float PersonModel::STRIDE;
 
 // ------------------------------------------------------------------- poses --
 namespace {
-const float POLE_RADIUS = 0.028f, POLE_AHEAD = 0.390f;       // pole of the carousel horses, seen from the hips (see Carousel.cpp)
+const float POLE_RADIUS = 0.030f, POLE_AHEAD = 0.390f;       // pole of the carousel horses, seen from the hips (see Carousel.cpp)
 
 mat4 pelvisMatrix(const Pose& p) { return translate(p.sway, 0.0f, 0.0f) * rotateY(p.pelvisYaw) * rotateZ(p.pelvisRoll); }
 mat4 chestMatrix(const Pose& p, const mat4& pelvis) {
@@ -126,7 +126,7 @@ Pose astridePose() {
         p.hip[side] = 0.80f;
         p.knee[side] = 1.08f;
         p.ankle[side] = 0.28f;                               // the soles stay level in the stirrups
-        p.fingers[side] = 1.05f;
+        p.fingers[side] = 0.90f;
         // both hands around the pole, one above the other
         reachFor(p, side, gripPoint(side, POLE_RADIUS), vec3(0.0f, side ? 0.40f : 0.29f, -POLE_AHEAD), vec3(side ? -1.0f : 1.0f, 0.0f, 0.0f));
     }

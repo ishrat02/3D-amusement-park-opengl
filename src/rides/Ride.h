@@ -27,6 +27,9 @@ struct RiderFit {
     vec3  palm;                   // the palm of the right hand looks in this direction
     bool  legs = false;           // use the three angles below (radians)
     float hip = 0.0f, knee = 0.0f, ankle = 0.0f;
+    bool  wheel = false;          // the bar is a steering wheel around 'center', tilted by 'tilt'; see Ride::wheelTurn()
+    vec3  center;
+    float tilt = 0.0f;
     RiderFit() {}
     RiderFit(RiderPose p) : pose(p) {}
     RiderFit(RiderPose p, float radius, const vec3& at, const vec3& palmTo) : pose(p), barRadius(radius), hand(at), palm(palmTo) {}
@@ -48,6 +51,7 @@ public:
     virtual std::vector<mat4> companionSeats(int seat) const { (void)seat; return std::vector<mat4>(); }
 
     virtual RiderFit riderFit(int seat) const { (void)seat; return RiderFit(); }
+    virtual float wheelTurn(int seat) const { (void)seat; return 0.0f; }      // angle of the steering wheel
     virtual void seatTaken(int seat) { (void)seat; }                  // a visitor will always sit here
 
     // ---- rides that the player controls (bumper cars, tea cups) ----
@@ -68,6 +72,7 @@ public:
     const std::string& name() const { return m_name; }
 
     int  price;
+    float riderOffsetY = 0.0f;   // height of the sitting figures, relative to seatMatrix()
     vec3 center;          // used to find the "current ride" near the player
     vec3 boardingPoint;   // where the player stands to board
     vec3 exitPoint;       // where the player is placed after the ride

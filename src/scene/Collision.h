@@ -38,7 +38,7 @@ public:
     void addPlatform(float minX, float minZ, float maxX, float maxZ, float height);
 
     // Pushes the circle (position.xz, radius) out of all colliders.
-    vec3 resolve(const vec3& position, float radius, float feetHeight) const;
+    vec3 resolve(const vec3& position, float radius, float feetHeight, int iterations = 3) const;
     // Ground height at x,z (0 or the height of a walkable platform)
     float groundHeight(float x, float z) const;
 

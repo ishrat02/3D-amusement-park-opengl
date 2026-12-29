@@ -97,6 +97,7 @@ typedef std::ptrdiff_t GLintptr;
 #define GL_DRAW_FRAMEBUFFER         0x8CA9
 #define GL_RENDERBUFFER             0x8D41
 #define GL_COLOR_ATTACHMENT0        0x8CE0
+#define GL_RGB16F                   0x881B
 #define GL_RGBA16F                  0x881A
 #define GL_BGR                      0x80E0
 #define GL_PACK_ALIGNMENT           0x0D05

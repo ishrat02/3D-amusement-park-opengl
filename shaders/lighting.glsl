@@ -41,6 +41,9 @@ uniform int   uNumPointLights;
 uniform PointLight uPointLights[MAX_POINT_LIGHTS];
 uniform int   uNumSpotLights;
 uniform SpotLight  uSpotLights[MAX_SPOT_LIGHTS];
+uniform sampler2D uLampMap;      // light of all street lamps on the ground, seen from above
+uniform vec4  uLampRect;         // smallest x and z, 1 / size
+uniform vec4  uLampFade;         // distance at which the list of point lights ends, width of the transition, strength
 uniform float uSpecularScale;    // global k_s multiplier  (config)
 uniform float uShininessScale;   // global n multiplier    (config)
 
@@ -117,6 +120,16 @@ LightingResult computeLighting(vec3 P, vec3 N, vec3 albedo, vec4 material) {
         vec3 L = toLight / max(d, 0.0001);
         float att = distanceAttenuation(d, uPointLights[i].radius);
         r.local += att * phongDiffuseSpecular(N, L, V, uPointLights[i].color, albedo, kd, ks, shininess);
+    }
+
+    // ---- lamps too far away for the list ----  (they fade out there while they fade in here)
+    if (uLampFade.z > 0.0) {
+        float share = 1.0 - clamp((uLampFade.x - length(uViewPos - P)) / uLampFade.y, 0.0, 1.0);
+        if (share > 0.0) {
+            vec3 lamps = textureLod(uLampMap, (P.xz - uLampRect.xy) * uLampRect.zw, 0.0).rgb;
+            float low = 1.0 - smoothstep(1.8, 4.5, P.y);                          // the map is valid close to the ground
+            r.local += share * low * uLampFade.z * (0.2 + 0.8 * max(N.y, 0.0)) * kd * albedo * lamps;
+        }
     }
 
     // ---- spot lights ----

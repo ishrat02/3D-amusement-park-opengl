@@ -44,6 +44,10 @@ Uniform arrays are limited, so `selectPointLights()` (`src/gfx/Lighting.cpp`) so
 lights by distance to the camera and keeps the 16 closest. Lights near the cut-off fade out
 smoothly so nothing pops.
 
+**Lamps beyond the 16.** `Renderer::createLampMap` computes once, for a 0.4 m grid seen from above, how much light all
+street lamps together throw on the ground. `lighting.glsl` adds this diffuse light near the ground where the list of
+16 fades out (`uLampFade`), so the paths around far lamps stay lit.
+
 **Source files.** `shaders/lighting.glsl`, `shaders/phong.frag`, `shaders/gouraud.vert`,
 `src/gfx/Lighting.h/.cpp`, `src/gfx/Renderer.cpp` (`uploadLighting`), `src/park/Park.cpp`
 (`collectLights`), `src/core/Config.h` (`sunIntensity`, `ambientIntensity`, `streetLightIntensity` ...).
@@ -492,6 +496,10 @@ the closest litter bin within 9 m, stretches the arm over it and lets go; compan
 
 **Player** (`PlayerHands`). The arms are the triangles of a figure that follow the arm bones, drawn with
 `M = V⁻¹ · T(eye → hips)`, so they stay in front of the camera.
+
+**On a ride** (`PlayerHands::drawRiding`) the player gets a seated figure in the same pose as the other riders
+(`Crowd::poseFor`), without its head, because the camera is there; the head is only drawn into the shadow maps. For the
+bumper cars nine poses for different steering-wheel angles are prepared and the nearest one is shown.
 
 **Soda** (`src/park/Soda.cpp`). The cup is a profile turned around its axis, the straw a bent pipe. Only the left hand is
 needed: inverse kinematics finds the position in which the end of the straw touches the lips. A cup is round, so it may turn in the

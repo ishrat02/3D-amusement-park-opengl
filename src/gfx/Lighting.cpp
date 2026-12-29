@@ -65,7 +65,7 @@ void DayNightCycle::apply(FrameLighting& L) const {
     L.night = n;
 }
 
-void selectPointLights(const std::vector<PointLight>& all, const vec3& cam, std::vector<PointLight>& out) {
+float selectPointLights(const std::vector<PointLight>& all, const vec3& cam, std::vector<PointLight>& out) {
     out.clear();
     std::vector<std::pair<float, int> > order;
     order.reserve(all.size());
@@ -78,14 +78,14 @@ void selectPointLights(const std::vector<PointLight>& all, const vec3& cam, std:
     // Distance of the first light that did NOT make it into the list
     float cutoff = 1e30f;
     if ((int)order.size() > MAX_POINT_LIGHTS) cutoff = order[MAX_POINT_LIGHTS].first;
-    const float fadeBand = 12.0f;
 
     for (int k = 0; k < (int)order.size() && k < MAX_POINT_LIGHTS; ++k) {
         PointLight l = all[order[k].second];
-        float fade = saturate((cutoff - order[k].first) / fadeBand);
+        float fade = saturate((cutoff - order[k].first) / LIGHT_FADE_BAND);
         l.intensity *= fade;
         out.push_back(l);
     }
+    return cutoff;
 }
 
 void selectSpotLights(const std::vector<SpotLight>& all, const vec3& cam, std::vector<SpotLight>& out) {

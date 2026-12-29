@@ -57,6 +57,7 @@ struct FrameLighting {
     float night;                // 0 = full day, 1 = full night
     mat4 lightSpace;            // sun projection * view (for shadow mapping)
     mat4 nearLightSpace;        // the same for the small, sharp map around the viewer
+    float lampCutoff = 1e30f;   // distance of the first light that did not fit into pointLights
     int  totalPointLights;      // before selection (for the debug panel)
 };
 
@@ -81,7 +82,9 @@ private:
 
 // Picks the MAX_POINT_LIGHTS lights that matter most for the camera position.
 // Lights near the cut-off are faded out smoothly to avoid popping.
-void selectPointLights(const std::vector<PointLight>& all, const vec3& cameraPos,
+// Returns the distance of the first light that is left out; lights fade out over LIGHT_FADE_BAND before it.
+const float LIGHT_FADE_BAND = 12.0f;
+float selectPointLights(const std::vector<PointLight>& all, const vec3& cameraPos,
                        std::vector<PointLight>& out);
 void selectSpotLights(const std::vector<SpotLight>& all, const vec3& cameraPos,
                       std::vector<SpotLight>& out);

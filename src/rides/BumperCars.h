@@ -26,6 +26,7 @@ public:
     int  seatCount() const override { return CARS; }
     mat4 seatMatrix(int seat) const override;
     RiderFit riderFit(int) const override;
+    float wheelTurn(int seat) const override;
     void seatTaken(int seat) override { m_cars[seat].driver = true; }
     void playerEnters(int seat) override;
     void playerLeaves() override { m_player = -1; }

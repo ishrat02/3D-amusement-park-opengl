@@ -43,6 +43,9 @@ public:
     void draw(const Mesh& mesh, const mat4& model, const vec3& highlight = vec3(0.0f));
     void drawPart(const Mesh& mesh, const mat4& model, unsigned int firstIndex, unsigned int indexCount);
     // Map of the lawn for the blades of grass (Grass.h); rect = smallest x, z and 1 / size
+    // Light that the street lamps throw on the ground, seen from above. It replaces the lamps that are too far
+    // away for the list of point lights.
+    void createLampMap(const std::vector<PointLight>& lamps);
     void setGroundMap(GLuint texture, const vec4& rect);
     // Colour factor of the following objects (plants of the same model differ a little)
     void setTint(const vec3& tint);
@@ -83,7 +86,8 @@ private:
     Shader m_phong, m_gouraud, m_phongCutout, m_gouraudCutout, m_shadow, m_sky, m_rayTrace;
     Shader* m_active = nullptr;
     ShadowMap m_shadowMap, m_nearShadowMap;
-    GLuint m_emptyVAO = 0;
+    GLuint m_emptyVAO = 0, m_lampMap = 0;
+    vec4 m_lampRect;
     bool m_inShadowPass = false;
     Frustum m_frustum;
     vec3 m_cameraPos;
