@@ -253,7 +253,7 @@ void surfaceDetail(int type, vec3 q, float px, out vec3 tint, out float height, 
         float blotches = 0.6 * layer(q, vec3(28.0), px) + 0.4 * layer(ROTATE * q, vec3(75.0), px);
         float pores    = layer(q, vec3(900.0), px);
         tint = 1.0 + blotches * vec3(0.015, 0.035, 0.035) + 0.02 * pores;
-        height = 0.00005 * pores;
+        height = 0.00003 * pores;
         gloss = 1.0 + 0.3 * blotches;
     } else if (type == SURF_CLOTH) {
         int kind = int(surfaceVariant + 0.5);

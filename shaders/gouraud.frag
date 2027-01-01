@@ -46,7 +46,7 @@ void main() {
         emitted = ledColor(vSurfaceCoords, uTime) * emission;
         emission = max(emitted.r, max(emitted.g, emitted.b));
     }
-    float shadow = shadowFactor(vLightSpacePos, vNearLightSpacePos);
+    float shadow = shadowFactor(vLightSpacePos, vNearLightSpacePos, normalize(vNormal));
     vec3 color = vAmbientLocal + vSunLight * shadow;
     vec3 tint; float height, gloss;
     surfaceDetail(vSurfaceType, vSurfaceCoords, pixelFootprint(vSurfaceCoords), tint, height, gloss);

@@ -82,6 +82,7 @@ void HUD::draw(TextRenderer& t, const HudInfo& in) const {
               "G      fireworks     B      let balloon fly\n"
               "CLICK  eat / drink   V      teddy in hand / bag\n"
               "L      other people's eyes   J  parachute jump\n"
+              "O      view from a hot-air balloon\n"
               "M      sound on/off  H      hide help\n"
               "K      next season   ESC    pause / menu",
               small, GOLD);

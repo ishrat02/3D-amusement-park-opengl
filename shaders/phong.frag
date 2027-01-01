@@ -68,7 +68,7 @@ void main() {
     material.z *= gloss;
 
     LightingResult light = computeLighting(vWorldPos, N, albedo, material);
-    float shadow = shadowFactor(vLightSpacePos, vNearLightSpacePos);
+    float shadow = shadowFactor(vLightSpacePos, vNearLightSpacePos, normalize(vNormal));
 
     vec3 color = light.ambient + light.sun * shadow + light.local;
     if (vSurfaceType == SURF_SKIN) color += skinGlow(N, albedo, material.y) * mix(0.45, 1.0, shadow);

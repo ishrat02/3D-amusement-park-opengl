@@ -611,7 +611,7 @@ void Application::takePhoto() {
 
 int Application::groupSize(int group) const {
     const Crowd& c = m_park->crowd();
-    return group == 0 ? c.walkerCount() : (group == 1 ? c.riderCount() : (int)Parachutes::GUESTS);
+    return group == 0 ? c.walkerCount() : (group == 1 ? c.riderCount() : (group == 2 ? (int)Parachutes::GUESTS : (int)Balloons::HOT_AIR_COUNT));
 }
 
 void Application::follow(int group, int who) {
@@ -620,7 +620,8 @@ void Application::follow(int group, int who) {
     m_mode = CameraMode::Follow;
     m_group = group;
     m_who[group] = (who % groupSize(group) + groupSize(group)) % groupSize(group);
-    m_rideYaw = m_ridePitch = 0.0f;
+    m_rideYaw = 0.0f;
+    m_ridePitch = group == 3 ? -18.0f : 0.0f;                         // the park lies below
     m_followStarts = true;
     m_ctx.playerIsRiding = true;                                      // nobody looks at the camera or steps aside
     m_showMap = false;
@@ -650,7 +651,16 @@ void Application::updateFollow(float dt) {
     const int who = m_who[m_group];
     Crowd::Eyes e;
     float reach = 2.7f;
-    if (m_group == 2) {
+    if (m_group == 3) {                                               // a place at the edge of the basket
+        const Balloons& balloons = m_park->balloons();
+        const mat4 basket = balloons.basket(who);
+        e.head = balloons.basketView(who);
+        e.chest = transformPoint(basket, vec3(0.0f, 9.0f, 0.0f));
+        e.yaw = std::atan2(basket.translation().x, basket.translation().z);
+        e.rides = true;
+        reach = 30.0f;
+        m_followName = "HOT-AIR BALLOON " + std::to_string(who + 1);
+    } else if (m_group == 2) {
         const mat4 hips = chutes.hips(who);
         e.head = chutes.head(who);
         e.chest = transformPoint(hips, vec3(0.0f, 1.6f, 0.0f));
@@ -666,10 +676,10 @@ void Application::updateFollow(float dt) {
         e = crowd.walkerEyes(who);
         m_followName = Conversation::nameOf(crowd.visitor(who)) + (e.where.empty() ? "" : " " + e.where);
     }
-    const float side = m_fromBehind ? 180.0f : 75.0f;
+    const bool free = m_fromBehind || m_group == 3;                   // in the basket one can turn around
     m_rideYaw += in.mouseDeltaX() * cfg.mouseSensitivity;
-    m_rideYaw = m_fromBehind ? wrapf(m_rideYaw + 180.0f, 360.0f) - 180.0f : clampf(m_rideYaw, -side, side);
-    m_ridePitch = clampf(m_ridePitch - in.mouseDeltaY() * cfg.mouseSensitivity, m_fromBehind ? -75.0f : -58.0f, m_fromBehind ? 40.0f : 70.0f);
+    m_rideYaw = free ? wrapf(m_rideYaw + 180.0f, 360.0f) - 180.0f : clampf(m_rideYaw, -75.0f, 75.0f);
+    m_ridePitch = clampf(m_ridePitch - in.mouseDeltaY() * cfg.mouseSensitivity, free ? -75.0f : -58.0f, m_fromBehind ? 40.0f : (m_group == 3 ? 85.0f : 70.0f));
     const float y = radians(m_rideYaw), p = radians(m_ridePitch);
     const vec3 local(std::sin(y) * std::cos(p), std::sin(p), -std::cos(y) * std::cos(p));
 
@@ -697,10 +707,18 @@ void Application::updateFollow(float dt) {
     m_followStarts = false;
 }
 
-// Out of a balloon high above the park; two seconds later the canopy opens.
+// Out of a balloon high above the park; two seconds later the canopy opens. Somebody who is in
+// one of the hot-air balloons jumps out of that one.
 void Application::jumpWithParachute() {
-    const vec3 from(clampf(0.4f * m_feet.x, -25.0f, 20.0f), 112.0f, clampf(0.4f * m_feet.z + 42.0f, 20.0f, 70.0f));
-    m_park->parachutes().jump(from, 0.0f);
+    const bool basket = m_mode == CameraMode::Follow && m_group == 3;
+    vec3 from(clampf(0.4f * m_feet.x, -25.0f, 20.0f), 112.0f, clampf(0.4f * m_feet.z + 42.0f, 20.0f, 70.0f));
+    float yaw = 0.0f;
+    if (basket) {
+        const mat4 M = m_park->balloons().basket(m_who[3]);
+        from = transformPoint(M, vec3(0.0f, 1.2f, -2.2f));
+        yaw = std::atan2(M.translation().x, M.translation().z);       // towards the park
+    }
+    m_park->parachutes().jump(from, yaw);
     m_mode = CameraMode::Chute;
     m_ctx.playerIsRiding = true;
     m_fromBehind = false;
@@ -837,11 +855,12 @@ void Application::handleInteractionKeys() {
 
     if (outOfBody()) {
         if (m_showMap) return;                                        // the arrows belong to the map
-        if (in.keyPressed('L') || in.keyPressed('C')) { m_fromBehind = !m_fromBehind; m_rideYaw = 0.0f; m_ridePitch = m_fromBehind ? -12.0f : 0.0f; m_followStarts = true; }
+        if (in.keyPressed('L') || in.keyPressed('C')) { m_fromBehind = !m_fromBehind; m_rideYaw = 0.0f; m_ridePitch = m_fromBehind ? -12.0f : (m_mode == CameraMode::Follow && m_group == 3 ? -18.0f : 0.0f); m_followStarts = true; }
         const int sideways = in.keyPressed(Key::Right) ? 1 : (in.keyPressed(Key::Left) ? -1 : 0);
         const int group = in.keyPressed(Key::Down) ? 1 : (in.keyPressed(Key::Up) ? GROUPS - 1 : 0);
         if (m_mode == CameraMode::Chute) {
-            if (sideways != 0) follow(2, sideways > 0 ? 0 : Parachutes::GUESTS - 1);
+            if (in.keyPressed('O')) follow(3, m_who[3]);
+            else if (sideways != 0) follow(2, sideways > 0 ? 0 : Parachutes::GUESTS - 1);
             else if (in.keyPressed('Q')) {                            // no patience: at once to the ground below
                 m_feet = m_park->parachutes().position(Parachutes::PLAYER);
                 m_feet = m_park->collision().resolve(vec3(m_feet.x, 0.0f, m_feet.z), cfg.playerRadius, 0.0f);
@@ -854,6 +873,7 @@ void Application::handleInteractionKeys() {
             return;
         }
         if (in.keyPressed('Q')) leaveFollow();
+        else if (in.keyPressed('O') && m_group != 3) follow(3, m_who[3]);
         else if (sideways != 0) { const bool behind = m_fromBehind; follow(m_group, m_who[m_group] + sideways); m_fromBehind = behind; }
         else if (group != 0) {
             int g = (m_group + group) % GROUPS;
@@ -894,6 +914,7 @@ void Application::handleInteractionKeys() {
         return;
     }
     if (in.keyPressed('J')) { jumpWithParachute(); return; }
+    if (in.keyPressed('O')) { follow(3, m_who[3]); return; }
     if (in.keyPressed('E')) {
         if (m_personInView >= 0) { talkTo(m_personInView); return; }
         interactions.primary();
@@ -957,6 +978,7 @@ void Application::updateSound(float dt) {
     m_lastEar = ear;
     float rush = m_mode == CameraMode::Ride || (outOfBody() && speed < 60.0f) ? clampf(speed / 20.0f, 0.0f, 1.3f) : 0.0f;
     if (m_mode == CameraMode::Chute || (m_mode == CameraMode::Follow && m_group == 2)) rush = maxf(rush, 0.45f);
+    if (m_mode == CameraMode::Follow && m_group == 3) rush = 0.20f + (m_fromBehind ? 0.25f : 0.60f) * smoothstep(0.2f, 1.0f, m_park->balloons().burner(m_who[3]));     // the burner roars
     s.rush = rush * rush;
 
     s.stepOnStone = m_park->isPaved(m_feet.x, m_feet.z);
@@ -1091,8 +1113,11 @@ void Application::fillHud(HudInfo& in) const {
             std::snprintf(buf, sizeof(buf), "\nCabin #%d   LEFT / RIGHT: switch to another cabin", m_seat + 1);
             in.prompt += buf;
         }
+    } else if (m_mode == CameraMode::Follow && m_group == 3) {
+        std::snprintf(buf, sizeof(buf), "%s    Height: %.0f m\n", m_followName.c_str(), m_park->balloons().basket(m_who[3]).translation().y);
+        in.prompt = std::string(buf) + "LEFT / RIGHT: next balloon   J: jump out with a parachute   Mouse: look around\n" + (m_fromBehind ? "L: back into the basket" : "L: look from outside") + "   UP / DOWN: other people   Q: back to yourself";
     } else if (m_mode == CameraMode::Follow) {
-        in.prompt = std::string(m_fromBehind ? "Following " : "Through the eyes of ") + m_followName + "\nLEFT / RIGHT: next person   UP / DOWN: walkers, riders, parachutists\n"
+        in.prompt = std::string(m_fromBehind ? "Following " : "Through the eyes of ") + m_followName + "\nLEFT / RIGHT: next person   UP / DOWN: walkers, riders, parachutists, balloons\n"
                   + (m_fromBehind ? "L: look through the eyes" : "L: look from behind") + "   Mouse: look around   Q: back to yourself";
     } else if (m_mode == CameraMode::Chute) {
         const Parachutes& chutes = m_park->parachutes();

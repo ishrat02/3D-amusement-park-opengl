@@ -104,10 +104,10 @@ private:
     float m_seated = 0.0f;        // 0 = standing .. 1 = sitting
     bool  m_gettingUp = false;
 
-    // following: 0 = visitors, 1 = people on the rides, 2 = parachutists
-    static const int GROUPS = 3;
+    // following: 0 = visitors, 1 = people on the rides, 2 = parachutists, 3 = hot-air balloons
+    static const int GROUPS = 4;
     int   groupSize(int group) const;
-    int   m_group = 0, m_who[GROUPS] = {0, 0, 0};
+    int   m_group = 0, m_who[GROUPS] = {0, 0, 0, 0};
     bool  m_fromBehind = false;
     vec3  m_followView = vec3(0.0f, 0.0f, -1.0f), m_followUp = vec3(0.0f, 1.0f, 0.0f);
     bool  m_followStarts = true;  // no smoothing in the first frame

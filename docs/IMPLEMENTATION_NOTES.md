@@ -237,6 +237,7 @@ forward(yaw, pitch) = (cos yaw cos pitch, sin pitch, sin yaw cos pitch)
   `M_eye = M_seat_or_walker · M_hips · M_chest · M_neck · T(eye)` (`PosedBones::head`, `Crowd::walkerEyes`, `Crowd::riderEyes`).
   A person glances around quickly, so the view direction follows with an exponential filter, `v += (v_head − v)(1 − e^(−5·dt))`.
   From behind, the camera goes back along the view ray until a collider is in the way.
+* Hot-air balloon (`O`): `Balloons::basket()` moves each balloon on a circle around the park, `Balloons::basketView()` is a place at the edge of the basket.
 
 **Source files.** `src/scene/Camera.h`, `src/app/Application.cpp`, `src/math/MathLib.h::lookAt`,
 `src/scene/Collision.*`.
@@ -448,6 +449,11 @@ the other and breathe (`idlePose`).
 **Steering** (`src/people/Crowd.cpp`): velocity = (towards the next way point) + (separation from close
 people and from the player, slightly to one side, so that people pass each other).
 **Passengers** use `M = M_seat(t) · M_local` and inherit the whole motion of their ride.
+**Eyes, brows and ears** (`PersonShape.cpp`): the grid of the head is too coarse for eyelids, so it leaves a hole around each eye.
+`eyelids()` fills it with rings that start on the eyeball and run over the moist edge and the line of the lashes onto the skin, with
+the fold of the upper lid. The upper rings share the bone of the lid, so edge and lashes move down with every blink. Eyebrows are
+84 short hairs each; ears are solids of their own, placed where the head really ends (`sideOfHead()`).
+
 **Attention** (`Crowd::bringToLife`): eyes jump from point to point and rest there, lids blink every 3 to 5 seconds.
 Somebody within about 5 m looks at the player: first the eyes, then the head follows more slowly; some raise a hand
 and wave. All angles are smoothed exponentially, `x += (goal - x)(1 - e^(-k dt))`.
@@ -590,7 +596,7 @@ texels. This cut the time of the shadow pass by more than half.
 park), `Renderer::beginShadowPass()` (`glPolygonOffset`), `shaders/shadow.*`,
 `shaders/common_frag.glsl::shadowFactor()`. Acne is avoided by offsetting along the normal
 (`SHADOW_NORMAL_OFFSET`) plus a bias that follows the slope of the surface: `depthSlope()` finds the depth change per
-texel from the screen derivatives, so walls in grazing sunlight show no stripes.
+texel from the normal, so walls in grazing sunlight show no stripes.
 
 **How to demonstrate.** Look at the shadows of the Ferris wheel, the coaster supports and the
 trees. Start the pirate ship: its shadow swings on the ground (the shadow map is re-rendered every

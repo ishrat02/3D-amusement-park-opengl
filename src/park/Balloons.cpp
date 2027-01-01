@@ -1,4 +1,5 @@
 #include "park/Balloons.h"
+#include "people/Crowd.h"
 #include "gfx/Renderer.h"
 #include "rides/RideShapes.h"
 #include "scene/Collision.h"
@@ -26,7 +27,7 @@ void balloonShape(MeshBuilder& b, const mat4& M, const vec3& color, int segments
 }
 
 struct Traveller { float radius, height, speed, start, size; };
-const Traveller HOT_AIR[3] = {{125.0f, 66.0f, 0.0042f, 3.9f, 1.0f}, {160.0f, 92.0f, -0.0030f, 5.2f, 1.1f}, {185.0f, 58.0f, 0.0025f, 0.9f, 0.95f}};
+const Traveller HOT_AIR[Balloons::HOT_AIR_COUNT] = {{125.0f, 66.0f, 0.0042f, 3.9f, 1.0f}, {160.0f, 92.0f, -0.0030f, 5.2f, 1.1f}, {185.0f, 58.0f, 0.0025f, 0.9f, 0.95f}};
 }
 
 const char* Balloons::colorName(int color) {
@@ -117,17 +118,42 @@ void Balloons::build(MeshBuilder& b, const vec3& pos, CollisionWorld& col) {
         const Material gores[6] = {fabric(cloths[k][0]), fabric(cloths[k][0]), fabric(cloths[k][1]), fabric(cloths[k][2]), fabric(cloths[k][2]), fabric(cloths[k][1])};
         RideShapes::lathe(h, mat4(), skin, gores, 6, 36);
         h.addTorus(translate(0, 4.6f, 0), fabric(cloths[k][1]), 1.5f, 0.08f, 24, 6);
-        std::vector<vec2> basket = {vec2(0.0f, 0.0f), vec2(0.80f, 0.0f), vec2(0.92f, 0.15f), vec2(0.98f, 1.10f), vec2(0.90f, 1.12f), vec2(0.86f, 0.2f), vec2(0.0f, 0.1f)};
-        RideShapes::lathe(h, mat4(), basket, wood(rgb(150, 100, 58)), 20);
-        h.addTorus(translate(0, 1.12f, 0), wood(rgb(92, 58, 34)), 0.95f, 0.07f, 24, 6);
+        // wicker basket: rolls of willow around upright canes
+        std::vector<vec2> basket = {vec2(0.0f, 0.0f), vec2(0.84f, 0.0f)};
+        const int ROLLS = 15, FINE = 5;
+        for (int side = 0; side < 2; ++side)
+            for (int i = 0; i <= ROLLS * FINE; ++i) {
+                const float t = (float)i / (ROLLS * FINE), high = side ? 1.0f - t : t, roll = 0.018f * std::fabs(std::sin(PI * ROLLS * high));
+                basket.push_back(vec2((side ? 0.875f - roll : 0.915f + roll) + 0.06f * high, 0.06f + 1.05f * high));
+            }
+        basket.push_back(vec2(0.0f, 0.1f));
+        RideShapes::lathe(h, mat4(), basket, plastic(rgb(176, 124, 74)), 36);
+        for (int i = 0; i < 28; ++i) {
+            const float a = TWO_PI * (i + 0.5f) / 28.0f;
+            for (int side = 0; side < 2; ++side) {
+                const float r = side ? 0.868f : 0.926f;
+                h.addTube(vec3(r * std::cos(a), 0.10f, r * std::sin(a)), vec3((r + 0.06f) * std::cos(a), 1.10f, (r + 0.06f) * std::sin(a)), 0.012f, plastic(rgb(132, 86, 48)), 6, false);
+            }
+        }
+        h.addCylinder(translate(0, 0.085f, 0) * scale(1.72f, 0.05f, 1.72f), planks(rgb(172, 128, 82)), 36, true);
+        h.addTorus(translate(0, 1.12f, 0), wood(rgb(92, 58, 34)), 0.955f, 0.055f, 48, 10);
         for (int i = 0; i < 8; ++i) {
             const float a = TWO_PI * i / 8.0f;
-            h.addTube(vec3(0.92f * std::cos(a), 1.1f, 0.92f * std::sin(a)), vec3(1.5f * std::cos(a), 4.6f, 1.5f * std::sin(a)), 0.025f, wood(rgb(92, 58, 34)), 5, false);
+            h.addTube(vec3(0.92f * std::cos(a), 1.1f, 0.92f * std::sin(a)), vec3(1.5f * std::cos(a), 4.6f, 1.5f * std::sin(a)), 0.010f, fabric(rgb(150, 128, 96)), 8, false);
         }
         h.addCylinder(translate(0, 2.9f, 0) * scale(0.45f, 0.35f, 0.45f), metal(steel()), 12, true);
-        h.addCone(translate(0, 3.75f, 0) * scale(0.38f, 1.4f, 0.38f), emissive(rgb(255, 170, 70), 3.0f), 12);       // flame of the burner
+        // frame that carries the burner, gas bottles in the corner
+        for (int i = 0; i < 4; ++i) {
+            const float a = TWO_PI * (i + 0.5f) / 4.0f;
+            h.addTube(vec3(0.90f * std::cos(a), 1.12f, 0.90f * std::sin(a)), vec3(0.20f * std::cos(a), 2.80f, 0.20f * std::sin(a)), 0.014f, metal(steel()), 10, false);
+        }
+        for (int i = 0; i < 2; ++i) h.addCylinder(translate(0.62f - 0.10f * i, 0.42f, 0.34f + 0.26f * i) * scale(0.24f, 0.66f, 0.24f), metal(rgb(150, 156, 164)), 18, true);
         m_hotAir[k].upload(h);
     }
+    MeshBuilder fire;                                         // starts at the burner, length 1
+    fire.addCone(translate(0, 0.5f, 0) * scale(0.34f, 1.0f, 0.34f), emissive(rgb(255, 150, 60), 2.6f), 16);
+    fire.addCone(translate(0, 0.3f, 0) * scale(0.20f, 0.6f, 0.20f), emissive(rgb(150, 190, 255), 3.0f), 12);
+    m_flame.upload(fire);
 }
 
 void Balloons::give(int color, const vec3& hand) {
@@ -164,6 +190,15 @@ void Balloons::move(Balloon& b, float dt, const vec3& wind, bool tied) const {
 
 void Balloons::update(float dt, const vec3& wind) {
     m_time += dt;
+    for (int i = 0; i < HOT_AIR_COUNT; ++i)
+        for (int k = 0; k < 2; ++k) {
+            const float t = m_time + 3.1f * i + 1.7f * k;
+            Pose p = idlePose(t, 0.6f + i + 0.5f * k);
+            p.headYaw = 0.45f * std::sin(0.31f * t) + 0.15f * std::sin(0.83f * t);
+            p.headPitch = -0.20f + 0.10f * std::sin(0.23f * t);
+            p.blink = wrapf(t, 3.7f) < 0.2f ? std::sin(PI * wrapf(t, 3.7f) / 0.2f) : 0.1f;
+            m_passengers[i][k].set(p);
+        }
     if (m_held) {
         if (distance(m_mine.p, m_hand) > 6.0f) m_mine.p = m_hand + vec3(0, STRING, 0);         // after a journey by map
         const int steps = maxi(1, (int)std::ceil(dt / 0.01f));
@@ -198,10 +233,37 @@ void Balloons::draw(Renderer& r) const {
     }
     if (r.isShadowPass()) return;
     for (int i = 0; i < 3; ++i) {
-        const Traveller& t = HOT_AIR[i];
-        const float a = t.start + t.speed * m_time;
-        const vec3 p(t.radius * std::cos(a), t.height + 5.0f * std::sin(0.06f * m_time + 2.0f * i), t.radius * std::sin(a));
-        if (r.isVisible(p - vec3(10.0f, 0.0f, 10.0f), p + vec3(10.0f, 26.0f, 10.0f)))
-            r.draw(m_hotAir[i], translate(p) * rotateY(0.02f * m_time) * scale(t.size));
+        const mat4 M = basket(i);
+        const vec3 p = M.translation();
+        if (!r.isVisible(p - vec3(10.0f, 1.0f, 10.0f), p + vec3(10.0f, 27.0f, 10.0f))) continue;
+        r.draw(m_hotAir[i], M * scale(HOT_AIR[i].size));
+        const float fire = burner(i) * (0.92f + 0.08f * std::sin(31.0f * m_time) * std::sin(23.0f * m_time + i));
+        if (fire > 0.01f) r.draw(m_flame, M * scale(HOT_AIR[i].size) * translate(0.0f, 3.06f, 0.0f) * scale(0.5f + 0.5f * fire, 1.7f * fire, 0.5f + 0.5f * fire));
+    }
+}
+
+mat4 Balloons::basket(int i) const {
+    const Traveller& t = HOT_AIR[i];
+    const float a = t.start + t.speed * m_time;
+    const vec3 p(t.radius * std::cos(a), t.height + 5.0f * std::sin(0.06f * m_time + 2.0f * i), t.radius * std::sin(a));
+    return translate(p) * rotateY(0.5f * PI - a + 0.06f * std::sin(0.11f * m_time + i)) * rotateX(0.010f * std::sin(0.7f * m_time + i)) * rotateZ(0.012f * std::sin(0.55f * m_time + 2.0f * i));
+}
+
+float Balloons::burner(int i) const {
+    const float t = wrapf(m_time + 4.7f * i, 13.0f);
+    return maxf(0.14f, smoothstep(0.0f, 0.25f, t) * smoothstep(3.4f, 3.0f, t));
+}
+
+void Balloons::drawPassengers(Renderer& r, const Crowd& crowd) const {
+    if (r.isShadowPass()) return;
+    const vec3 place[2] = {vec3(-0.44f, 0.0f, -0.22f), vec3(-0.05f, 0.0f, 0.50f)};
+    const float yaw[2] = {0.35f, -0.25f};
+    const int WHO[HOT_AIR_COUNT][2] = {{1, 6}, {9, 8}, {7, 10}};
+    for (int i = 0; i < HOT_AIR_COUNT; ++i) {
+        const mat4 M = basket(i);
+        const vec3 p = M.translation();
+        if (distance(p, r.cameraPosition()) > 150.0f || !r.isVisible(p - vec3(1.5f), p + vec3(1.5f, 3.0f, 1.5f))) continue;
+        for (int k = 0; k < 2; ++k)
+            crowd.drawFigure(r, WHO[i][k], M * translate(place[k] + vec3(0.0f, 0.11f * HOT_AIR[i].size + m_passengers[i][k].hipHeight, 0.0f)) * rotateY(yaw[k]), m_passengers[i][k]);
     }
 }

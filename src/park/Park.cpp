@@ -185,6 +185,7 @@ void Park::draw(Renderer& r) const {
     r.setSnow(false);
     m_canToss.draw(r);
     m_balloons.draw(r);
+    m_balloons.drawPassengers(r, m_crowd);
     m_gateLeft.draw(r);
     m_gateRight.draw(r);
     r.draw(m_demoLightMesh, translate(demoLightPosition(m_demoAngle)));
@@ -245,6 +246,8 @@ void Park::collectLights(std::vector<PointLight>& points, std::vector<SpotLight>
             l.intensity *= night;
             points.push_back(l);
         }
+        for (int i = 0; i < Balloons::HOT_AIR_COUNT; ++i)             // the burners light up their baskets
+            points.push_back(PointLight(transformPoint(m_balloons.basket(i), vec3(0.0f, 3.5f, 0.0f)), vec3(1.0f, 0.62f, 0.28f), (0.8f + 4.5f * m_balloons.burner(i)) * night, 9.0f));
         for (size_t i = 0; i < m_nightSpots.size(); ++i) {
             SpotLight s = m_nightSpots[i];
             s.intensity *= night;

@@ -23,10 +23,13 @@ uniform vec3  uHighlight;
 // A surface that the sun only grazes falls quickly from texel to texel. slope = depth change
 // of the surface per unit of the map; it keeps a surface from shading itself in stripes.
 // Two maps: a small one with fine texels around the viewer and a large one for the whole park.
-vec2 depthSlope(vec3 dx, vec3 dy) {
-    float det = dx.x * dy.y - dx.y * dy.x;
-    if (abs(det) < 1e-14) return vec2(0.0);
-    return vec2(dy.y * dx.z - dx.y * dy.z, dx.x * dy.z - dy.x * dx.z) / det;
+// It comes from the smooth normal: with the triangle itself every facet of a face would be
+// lit differently.
+uniform mat4 uLightSpace;
+vec2 depthSlope(mat4 light, vec3 N) {
+    mat3 rows = transpose(mat3(light));
+    vec3 n = vec3(dot(rows[0], N) / dot(rows[0], rows[0]), dot(rows[1], N) / dot(rows[1], rows[1]), dot(rows[2], N) / dot(rows[2], rows[2]));
+    return n.z < -1e-6 ? -n.xy / n.z : vec2(0.0);
 }
 
 float shadowLookup(sampler2DShadow map, vec3 p, float bias, float texel, vec2 slope, float most) {
@@ -45,12 +48,13 @@ float shadowLookup(sampler2DShadow map, vec3 p, float bias, float texel, vec2 sl
     return lit / 144.0;
 }
 
-float shadowFactor(vec4 lightSpacePos, vec4 nearLightSpacePos) {
+float shadowFactor(vec4 lightSpacePos, vec4 nearLightSpacePos, vec3 N) {
     vec3 n = nearLightSpacePos.xyz / nearLightSpacePos.w, q = n * 0.5 + 0.5;
     vec3 p = lightSpacePos.xyz / lightSpacePos.w * 0.5 + 0.5;
-    vec2 nearSlope = depthSlope(dFdx(q), dFdy(q)), farSlope = depthSlope(dFdx(p), dFdy(p));
+    vec2 farSlope = depthSlope(uLightSpace, N);
     float edge = smoothstep(0.80, 0.97, max(max(abs(n.x), abs(n.y)), abs(n.z)));      // 0 = inside the small map, 1 = outside
-    float sharp = edge < 1.0 ? shadowLookup(uNearShadowMap, q, 0.4 * uShadowBias, uNearShadowTexel, nearSlope, 0.0010) : 1.0;
+    // the texels of the small map are so fine that the slope does not matter
+    float sharp = edge < 1.0 ? shadowLookup(uNearShadowMap, q, 0.4 * uShadowBias, uNearShadowTexel, vec2(0.0), 0.0) : 1.0;
     if (edge <= 0.0) return sharp;
     if (p.z > 1.0 || p.x < 0.0 || p.x > 1.0 || p.y < 0.0 || p.y > 1.0) return mix(sharp, 1.0, edge);
     return mix(sharp, shadowLookup(uShadowMap, p, uShadowBias, uShadowTexel, farSlope, 0.0010), edge);

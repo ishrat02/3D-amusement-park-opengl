@@ -410,7 +410,7 @@ void boneMatrices(const Pose& p, float headSize, mat4 out[BONE_COUNT]) {
         out[SHIN_L + side] = knee;
         out[FOOT_L + side] = knee * translate(0.0f, -SHIN, 0.0f) * rotateX(p.ankle[side]);
     }
-    out[EYELIDS] = face * rotateX(-1.08f * p.blink);         // both upper lids turn around the line through the eyes
+    out[EYELIDS] = face * rotateX(-0.80f * p.blink);         // both upper lids turn around the line through the eyes
     out[EYEBROWS] = out[HEAD] * translate(0.0f, p.brows, 0.0f);
     out[JAW] = out[HEAD] * translate(0.0f, JAW_Y * headSize, JAW_Z * headSize) * rotateX(-0.21f * p.mouth);
     out[MOUTH_CORNERS] = out[HEAD] * translate(0.0f, 0.0044f * p.smile, 0.0016f * p.smile);

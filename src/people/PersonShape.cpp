@@ -772,10 +772,14 @@ private:
     }
 
     // ---- head: origin = top of the neck, eyes 0.12 m above it ----
+    static constexpr float EYE_WIDTH = 0.0154f;                      // half width of the opening
+    float eyeUp() const { return 0.0056f + 0.0008f * fem + 0.0012f * kid + 0.0005f * st.feature(0); }
+    float eyeLow() const { return 0.0053f + 0.0006f * kid; }
+    float eyeTilt() const { return 0.07f + 0.05f * st.feature(1); }
     float eyeOpening(const vec3& q) const {                          // almond shape between the eyelids, q.x >= 0
-        const float w = 0.0163f, up = 0.0070f + 0.0009f * fem + 0.0014f * kid + 0.0006f * st.feature(0), low = 0.0066f + 0.0006f * kid;
+        const float w = EYE_WIDTH, up = eyeUp(), low = eyeLow();
         const float R = (w * w + up * up) / (2.0f * up), S = (w * w + low * low) / (2.0f * low);
-        float x = q.x - EYE_X, y = q.y - EYE_Y - (0.07f + 0.05f * st.feature(1)) * x;
+        float x = q.x - EYE_X, y = q.y - EYE_Y - eyeTilt() * x;
         float upper = std::sqrt(x * x + (y + R - up) * (y + R - up)) - R, lower = std::sqrt(x * x + (y - S + low) * (y - S + low)) - S;
         return maxf(upper, lower);
     }
@@ -784,6 +788,50 @@ private:
     float mouthWidth() const { return 0.0245f + 0.0015f * st.feature(2) - 0.0015f * fem - 0.0030f * kid; }
     // height of the line between the lips: straight in the middle, the corners turn up a little
     float smile(float x) const { float u = x / 0.0245f; return MOUTH_Y - 0.0006f * std::cos(3.0f * u) + 0.0026f * u * u * u * u / (1.0f + 0.6f * u * u); }
+
+    float earX = 0.0f;                                               // where the ears sit on the side of this head
+    float sideOfHead(float y, float z) const {                       // half width of the head at this place
+        float x = 0.115f;
+        for (int step = 0; step < 40; ++step) x -= 0.8f * maxf(0.0f, face(vec3(x, y, z)));
+        return x;
+    }
+
+    // Auricle: a thin plate that stands off at the back, a rolled rim, an inner fold, the hollow
+    // in front of the ear canal, and the lobe.
+    float ear(const vec3& p) const {
+        const float u = std::fabs(p.x) - earX, h = p.y - 0.1110f, w = p.z - 0.0150f, k = (1.0f - 0.06f * fem) * (1.0f + 0.05f * st.feature(14));
+        const float back = 0.44f * u + 0.90f * w, b = (0.90f * u - 0.44f * w) / k;             // turned out by 26 degrees
+        const float a = (0.98f * back - 0.19f * h) / k, v = (0.98f * h + 0.19f * back) / k;    // leans back a little
+        auto ring = [](float x, float y, float rx, float ry) {
+            const float k0 = std::sqrt(sqr(x / rx) + sqr(y / ry)), k1 = std::sqrt(sqr(x / (rx * rx)) + sqr(y / (ry * ry)));
+            return k1 < 1e-6f ? -rx : k0 * (k0 - 1.0f) / k1;
+        };
+        const float egg = 1.0f + 6.0f * v;                                                     // wider at the top
+        float d = ellipsoid(vec3(b, v, a / egg), vec3(0.0030f, 0.0f, 0.0f), vec3(0.0038f, 0.0285f, 0.0165f));
+        const float fold = ring(a / egg - 0.0005f, v + 0.0015f, 0.0088f, 0.0180f), inner = smoothstep(-0.004f, 0.003f, a);
+        d = smoothUnion(d, std::sqrt(fold * fold + sqr(b - 0.0052f)) - 0.0024f * inner + 0.004f * (1.0f - inner), 0.0035f);
+        d = smoothCut(d, ellipsoid(vec3(b, v, a), vec3(0.0088f, -0.0030f, -0.0030f), vec3(0.0078f, 0.0108f, 0.0066f)), 0.0035f);
+        const float rim = ring(a / egg, v, 0.0155f, 0.0275f), low = smoothstep(-0.008f, -0.022f, v - 0.35f * a);
+        d = smoothUnion(d, std::sqrt(rim * rim + sqr(b - 0.0056f)) - lerpf(0.0030f, 0.0016f, low), 0.0025f);
+        d = smoothUnion(d, ellipsoid(vec3(b, v, a), vec3(0.0036f, -0.0275f, -0.0035f), vec3(0.0040f, 0.0085f, 0.0075f)), 0.0060f);
+        d = smoothUnion(d, sphere(vec3(b, v, a), vec3(0.0046f, -0.0050f, -0.0125f), 0.0036f), 0.0050f);
+        d = smoothUnion(d, limb(vec3(b, v, a), vec3(0.0030f, -0.0080f, -0.0120f), vec3(0.0030f, -0.0250f, -0.0065f), 0.0028f, 0.0032f), 0.0050f);
+        return smoothUnion(d, ellipsoid(vec3(u, h, w), vec3(-0.0050f, -0.002f, -0.0010f), vec3(0.0080f, 0.0180f, 0.0100f)), 0.0050f);
+    }
+
+    template <class Weigh> void ears(const Weigh& weigh) {
+        for (int side = -1; side <= 1; side += 2) {
+            const float from = side < 0 ? -earX - 0.024f : earX - 0.008f;
+            part(Axis(from).to(from + 0.032f, 0.0016f), Axis(0.066f).to(0.147f, 0.0019f), Axis(-0.012f).to(0.044f, 0.0016f),
+                 [&](const vec3& p) { return ear(p); },
+                 [&](const vec3& p) {
+                     Material m = skin;
+                     const vec3 hollow(earX + 0.005f, 0.1065f, 0.0110f), q(std::fabs(p.x), p.y, p.z);
+                     m.color = m.color * mix(vec3(0.98f, 0.88f, 0.86f), vec3(0.68f, 0.50f, 0.47f), side01(0.0095f, 0.0020f, length(q - hollow)));
+                     return m;
+                 }, weigh);
+        }
+    }
 
     float face(const vec3& p) const {
         vec3 q(std::fabs(p.x), p.y, p.z);
@@ -815,9 +863,11 @@ private:
         d = smoothCut(d, limb(p, vec3(0, tip - 0.0090f, -0.0890f), vec3(0, MOUTH_Y + 0.0090f, -0.0870f), 0.0026f, 0.0030f), 0.006f);
         d = smoothCut(d, limb(q, vec3(0.0f, MOUTH_Y - 0.0135f, -0.0850f), vec3(0.012f, MOUTH_Y - 0.0125f, -0.0820f), 0.0030f, 0.0020f), 0.012f);
         // ears
-        float ear = ellipsoid(q, vec3(0.0760f, 0.110f, 0.012f), vec3(0.0080f, 0.028f, 0.0170f));
-        ear = smoothCut(ear, ellipsoid(q, vec3(0.0835f, 0.113f, 0.008f), vec3(0.0065f, 0.019f, 0.0100f)), 0.007f);
-        d = smoothUnion(d, ear, 0.008f);
+        if (lod > 0 && earX > 0.0f) {                                // from close by they are a part of their own, see ears()
+            float ear = ellipsoid(q, vec3(earX + 0.005f, 0.110f, 0.014f), vec3(0.0085f, 0.030f, 0.0170f));
+            ear = smoothCut(ear, ellipsoid(q, vec3(earX + 0.0125f, 0.113f, 0.008f), vec3(0.0065f, 0.019f, 0.0100f)), 0.007f);
+            d = smoothUnion(d, ear, 0.008f);
+        }
         return smoothUnion(d, limb(p, vec3(0, -0.02f, 0.021f), vec3(0, 0.06f, 0.019f), neck - 0.0080f, neck), 0.018f);
     }
 
@@ -857,12 +907,12 @@ private:
             // nostrils
             m.color = mix(m.color, st.skin * 0.50f, 0.8f * side01(0.0046f, 0.0022f, length(q - vec3(0.0060f, 0.0772f, -0.0935f))));
             // lashes: dark rim of the lids, thicker at the outer end
-            float lid = eyeOpening(q), outer = saturate((q.x - EYE_X) / 0.016f);
+            float lid = lod == 0 ? 1.0f : eyeOpening(q), outer = saturate((q.x - EYE_X) / 0.016f);
             float rim = p.y > EYE_Y ? (st.female ? 0.0017f + 0.0011f * outer : 0.0010f) : 0.0004f;
             m.color = mix(m.color, rgb(40, 27, 23), side01(rim + 0.0009f, rim - 0.0006f, lid) * (p.y > EYE_Y ? (st.female ? 0.95f : 0.75f) : 0.35f));
             // crease above the upper lid, soft shadow around the eye
             float crease = p.y > EYE_Y ? side01(0.0016f, 0.0004f, std::fabs(lid - 0.0052f)) : 0.0f;
-            m.color = mix(m.color, st.skin * vec3(0.72f, 0.60f, 0.57f), 0.55f * crease + 0.22f * side01(0.011f, 0.002f, lid));
+            m.color = mix(m.color, st.skin * vec3(0.72f, 0.60f, 0.57f), 0.55f * crease + 0.22f * side01(0.011f, 0.002f, lod == 0 ? eyeOpening(q) : lid));
             if (lod == 3 && lid < 0.002f) {                          // from afar the eyes are only painted
                 float iris = length(vec3(q.x - EYE_X, p.y - EYE_Y, 0.0f));
                 m.color = iris < 0.0080f ? rgb(52, 38, 30) : rgb(228, 224, 219);
@@ -880,6 +930,7 @@ private:
         return m;
     }
 
+    mutable float hairLine = 0.0f;                                   // distance of the last point from the border of the hair
     float hairShape(const vec3& p) const {
         vec3 q(std::fabs(p.x), p.y, p.z);
         const bool tidy = st.hair == PersonStyle::Ponytail || st.hair == PersonStyle::Bun;
@@ -925,8 +976,11 @@ private:
                 d = smoothUnion(d, limb(p, tiePoint() * 0.90f + vec3(0, 0.016f, 0), tiePoint(), 0.020f, 0.011f), 0.030f);   // gathered at the back
             }
         }
+        const float earHole = st.hair == PersonStyle::Long ? 1.0f : ellipsoid(q, vec3(maxf(earX, 0.070f) + 0.016f, 0.103f, 0.004f), vec3(0.018f, 0.036f, 0.024f));
+        hairLine = minf(faceHole, earHole);
+        if (st.hair != PersonStyle::Long) hairLine = minf(hairLine, p.y - lowest);              // long hair has no lower border on the head
         d = smoothCut(d, faceHole, 0.010f);
-        return smoothCut(d, st.hair == PersonStyle::Long ? 1.0f : ellipsoid(q, vec3(0.088f, 0.101f, 0.002f), vec3(0.016f, 0.036f, 0.022f)), 0.008f);
+        return smoothCut(d, earHole, 0.008f);
     }
 
     // Where combed back hair is tied together
@@ -955,9 +1009,12 @@ private:
         const vec3 poleBack = tidy ? normalize(cross(vec3(1, 0, 0), pole)) : vec3(0, 0, 1);
         const size_t endVertex = o.mesh.vertices.size(), endIndex = o.mesh.indices.size();
         std::vector<vec3> flow(endVertex - firstVertex);
+        std::vector<float> grown(endVertex - firstVertex, 1.0f);     // the hair gets shorter and thinner towards its border
         for (size_t i = firstVertex; i < endVertex; ++i) {
             Vertex& v = o.mesh.vertices[i];
             vec3 c = v.position - middle;
+            hairShape(v.position);
+            if (st.hair != PersonStyle::Long || c.y > 0.0f) grown[i - firstVertex] = smoothstep(-0.001f, curly ? 0.008f : 0.016f, hairLine);
             if (tidy) c = vec3(c.x, dot(c, pole), dot(c, poleBack));
             float r = maxf(0.004f, std::sqrt(c.x * c.x + c.z * c.z));
             float along = tidy || c.y > 0.0f ? 0.09f * std::atan2(r, c.y) : 0.1414f - c.y;
@@ -983,8 +1040,9 @@ private:
             unsigned int shift = (unsigned int)(o.mesh.vertices.size() - firstVertex);
             for (size_t i = firstVertex; i < endVertex; ++i) {
                 Vertex v = o.mesh.vertices[i];
-                v.position += (v.normal * (h * (1.0f - 0.35f * h)) + flow[i - firstVertex] * (0.9f * h * h)) * reach;
-                v.color.w = h;
+                const float full = grown[i - firstVertex];
+                v.position += (v.normal * (h * (1.0f - 0.35f * h)) + flow[i - firstVertex] * (0.9f * h * h)) * (reach * (0.25f + 0.75f * full));
+                v.color.w = minf(1.0f, h + 0.30f * (1.0f - full));
                 o.mesh.vertices.push_back(v);
                 BoneWeights w = o.weights[i];
                 o.weights.push_back(w);
@@ -1075,6 +1133,9 @@ private:
         // children have a larger head in relation to the body
         const mat4 place = translate(0.0f, NECK_Y, 0.0f) * scale(st.child ? CHILD_HEAD_SIZE : HEAD_SIZE);
         const size_t firstVertex = o.mesh.vertices.size();
+        earX = 0.0f;
+        earX = sideOfHead(0.1080f, 0.0120f) - 0.0005f;
+        makeEyeOutline();
         auto headWeights = [&](const vec3& p) {
             float chest = p.z > 0.0f ? smoothstep(0.02f, -0.12f, p.y) : 0.0f;       // long hair rests on the back
             return weights(HEAD, 1.0f - chest, CHEST, chest);
@@ -1084,13 +1145,8 @@ private:
             return weights(HEAD, 1.0f - corner - jaw, JAW, jaw, MOUTH_CORNERS, corner);
         };
         auto d = [&](const vec3& p) {
-            float f = face(p);
-            vec3 q(std::fabs(p.x), p.y, p.z);
-            if (lod == 0 && p.z < -0.05f) {
-                // eyelids lie on the eyeball and leave the almond-shaped opening free
-                f = smoothUnion(f, sphere(q, vec3(EYE_X, EYE_Y, EYE_Z), EYE_RADIUS + 0.0020f), 0.007f);
-                f = maxf(f, -maxf(eyeOpening(q), p.z + 0.058f));
-            }
+            float f = lod == 0 ? skinAroundEyes(p) : face(p);
+            if (lod == 0 && p.z < -0.05f) f = maxf(f, -maxf(eyeDistance(vec3(std::fabs(p.x), p.y, p.z)) - 0.0051f, p.z + 0.050f));     // place for eyelids()
             return maxf(f, 0.004f - p.y - 0.5f * maxf(0.0f, -p.z));
         };
         if (lod == 0) {
@@ -1099,17 +1155,31 @@ private:
             Y.to(0.038f, 0.0080f).to(0.066f, 0.0017f).to(0.094f, 0.0034f).to(0.108f, 0.0026f).to(0.131f, 0.0016f).to(0.160f, 0.0050f).to(0.245f, 0.0110f);
             Z.to(-0.060f, 0.0026f).to(-0.040f, 0.0045f).to(0.0f, 0.0095f).to(0.115f, 0.0140f);
             part(X, Y, Z, d, [&](const vec3& p) { return facePaint(p); }, faceWeights);
+            // the cut for the eyelids must not show in the shading of the skin next to it
+            for (size_t i = firstVertex; i < o.mesh.vertices.size(); ++i) {
+                Vertex& v = o.mesh.vertices[i];
+                if (v.position.z < -0.05f && eyeDistance(vec3(std::fabs(v.position.x), v.position.y, v.position.z)) < 0.0100f) v.normal = skinNormal(v.position);
+            }
         } else {
             float s = pick(0, 0.0140f, 0.028f), fine = pick(0, 0.0088f, 0.024f);
             part(Axis(-0.10f).to(0.10f, fine), Axis(-0.015f).to(0.15f, fine).to(0.25f, s), Axis(-0.13f).to(-0.05f, s).to(0.12f, s * 1.3f), d,
                  [&](const vec3& p) { return facePaint(p); }, faceWeights);
+        }
+        if (lod == 0) {
+            eyelids();
+            if (st.hair != PersonStyle::Long) ears(headWeights);
         }
         float s = pick(0.0088f, 0.0160f, 0.028f);
         bool longHair = st.hair == PersonStyle::Long;
         auto h = [&](const vec3& p) { return st.cap ? maxf(hairShape(p), p.y - 0.175f) : hairShape(p); };
         const size_t hairVertex = o.mesh.vertices.size(), hairIndex = o.mesh.indices.size();
         part(Axis(-0.13f).to(0.13f, s), Axis(longHair ? -0.17f : 0.02f).to(0.28f, s * (longHair ? 1.3f : 1.0f)), Axis(-0.14f).to(0.20f, s), h,
-             [&](const vec3&) { return hair; }, headWeights);
+             [&](const vec3& p) {
+                 Material m = hair;
+                 hairShape(p);
+                 if (lod == 0) m.color = mix(m.color, mix(st.skin * 0.80f, st.hairColor, 0.35f), 0.75f * smoothstep(0.009f, 0.0f, hairLine));
+                 return m;
+             }, headWeights);
         strands(hairVertex, hairIndex);
         if (st.hair == PersonStyle::Ponytail) ponytail(headWeights);
         if (st.hair == PersonStyle::Bun) bun(headWeights);
@@ -1171,25 +1241,177 @@ private:
             }, k ? below : fabric, weigh);
     }
 
+    // Outline of the eye opening: points on the almond and directions away from it. At the two
+    // corners the direction turns while the point stays, so strips around the eye get round ends.
+    struct Outline { float x, y, nx, ny; };
+    std::vector<Outline> outline;
+    void makeEyeOutline() {
+        const int ARC = 22, FAN = 5;
+        const float w = EYE_WIDTH;
+        outline.clear();
+        for (int half = 0; half < 2; ++half) {                       // upper edge from the temple to the nose, lower edge back
+            const float s = half ? -1.0f : 1.0f, high = half ? eyeLow() : eyeUp(), R = (w * w + high * high) / (2.0f * high), most = std::asin(w / R);
+            for (int i = 0; i <= ARC; ++i) {
+                const float a = most * (1.0f - 2.0f * i / ARC);
+                Outline p = {s * R * std::sin(a), s * (R * std::cos(a) - R + high), s * std::sin(a), s * std::cos(a)};
+                outline.push_back(p);
+            }
+            const float begin = 0.5f * PI + most, end = PI + 0.5f * PI - std::asin(w / ((w * w + sqr(half ? eyeUp() : eyeLow())) / (2.0f * (half ? eyeUp() : eyeLow()))));
+            for (int i = 1; i < FAN; ++i) {
+                const float a = lerpf(begin, end, (float)i / FAN);
+                Outline p = {-s * w, 0.0f, s * std::cos(a), s * std::sin(a)};
+                outline.push_back(p);
+            }
+        }
+        for (size_t i = 0; i < outline.size(); ++i) outline[i].y += eyeTilt() * outline[i].x;
+    }
+    float eyeDistance(const vec3& q) const {
+        const float x = q.x - EYE_X, y = q.y - EYE_Y;
+        if (std::fabs(x) > 0.032f || std::fabs(y) > 0.024f) return 0.02f;
+        float best = 1.0f;
+        for (size_t i = 0; i < outline.size(); ++i) {
+            const Outline &a = outline[i], &b = outline[(i + 1) % outline.size()];
+            const float dx = b.x - a.x, dy = b.y - a.y, t = saturate(((x - a.x) * dx + (y - a.y) * dy) / maxf(dx * dx + dy * dy, 1e-12f));
+            best = minf(best, sqr(x - a.x - t * dx) + sqr(y - a.y - t * dy));
+        }
+        return eyeOpening(q) < 0.0f ? -std::sqrt(best) : std::sqrt(best);
+    }
+
+    // The face with closed eyes: next to the opening the skin lies on the eyeball like a thin lid.
+    float skinAroundEyes(const vec3& p) const {
+        float f = face(p);
+        if (p.z > -0.045f || p.z < -0.11f) return f;
+        const vec3 q(std::fabs(p.x), p.y, p.z);
+        const float shell = sphere(q, vec3(EYE_X, EYE_Y, EYE_Z), EYE_RADIUS + 0.0019f);
+        f = smoothUnion(f, shell, 0.007f);
+        return smoothCut(f, maxf(eyeOpening(q) - 0.0020f, -shell), 0.0060f);
+    }
+    vec3 onSkin(float x, float y) const {                            // from the front onto the face
+        vec3 p(x, y, -0.118f);
+        for (int step = 0; step < 48; ++step) p.z += 0.8f * maxf(0.0f, skinAroundEyes(p));
+        return p;
+    }
+    vec3 skinNormal(const vec3& p) const {
+        const float h = 0.0008f;
+        return normalize(vec3(skinAroundEyes(p + vec3(h, 0, 0)) - skinAroundEyes(p - vec3(h, 0, 0)), skinAroundEyes(p + vec3(0, h, 0)) - skinAroundEyes(p - vec3(0, h, 0)),
+                              skinAroundEyes(p + vec3(0, 0, h)) - skinAroundEyes(p - vec3(0, 0, h))));
+    }
+    void triangleTowards(unsigned int a, unsigned int b, unsigned int c, const vec3& n) {      // front side = the side of n
+        const vec3 A = o.mesh.vertices[a].position, B = o.mesh.vertices[b].position, C = o.mesh.vertices[c].position;
+        if (dot(cross(B - A, C - A), n) >= 0.0f) o.mesh.addTriangle(a, b, c); else o.mesh.addTriangle(a, c, b);
+    }
+
+    // The upper edge of the opening follows the movable lid when the eye closes. share = how much.
+    // A lid is never quite up (Crowd::bringToLife: blink >= 0.1), so the edge is modelled a bit higher.
+    BoneWeights lidWeights(vec3& p, const vec3& center, float share) const {
+        p = center + transformVector(rotateX(0.08f * share), p - center);
+        return weights(HEAD, 1.0f - share, EYELIDS, share);
+    }
+
+    // Eyelids: rings around the opening. From the eyeball over the moist edge and the line of the
+    // lashes onto the skin, with the fold of the upper lid. Rings with two colours appear twice.
+    void eyelids() {
+        const int ROWS = 11, N = (int)outline.size();
+        const bool old = st.hair == PersonStyle::Thin;
+        const vec3 lash = mix(rgb(38, 26, 22), st.skin * 0.45f, st.female ? 0.0f : 0.35f), moist = st.skin * vec3(0.96f, 0.79f, 0.76f);
+        for (int side = -1; side <= 1; side += 2) {
+            const unsigned int base = (unsigned int)o.mesh.vertices.size();
+            const vec3 center(side * EYE_X, EYE_Y, EYE_Z);
+            for (int i = 0; i < N; ++i) {
+                const Outline& at = outline[i];
+                const float upper = smoothstep(-0.15f, 0.35f, at.ny), outer = saturate(0.5f + 0.5f * at.x / EYE_WIDTH), fold = smoothstep(0.25f, 0.80f, at.ny);
+                const float line = lerpf(0.0005f, (st.female ? 0.0013f + 0.0008f * outer : 0.0008f), upper);
+                const float away[ROWS] = {-0.0004f, 0.0f, 0.0f, line, line, 0.0024f, 0.0034f, 0.0041f, 0.0050f, 0.0072f, 0.0100f};
+                const float lift[ROWS] = {0, 0, 0, 0.0001f, 0.0001f, 0.0003f, 0.0003f - 0.0002f * fold, 0.0001f - 0.0008f * fold, 0.0002f + (old ? 0.0009f : 0.0005f) * fold, 0.0003f, -0.0003f};
+                const float follows[ROWS] = {0.95f, 0.95f, 0.95f, 0.95f, 0.95f, 0.85f, 0.55f, 0.35f, 0.18f, 0.04f, 0.0f}, moves = upper * std::pow(maxf(0.0f, 1.0f - sqr(at.x / EYE_WIDTH)), 0.6f);
+                for (int k = 0; k < ROWS; ++k) {
+                    const float x = EYE_X + at.x + at.nx * away[k], y = EYE_Y + at.y + at.ny * away[k];
+                    vec3 p(side * x, y, 0.0f), n;
+                    Material m = skin;
+                    if (k < 3) {
+                        const float r = EYE_RADIUS + (k == 0 ? -0.0006f : 0.0012f);
+                        p.z = EYE_Z - std::sqrt(maxf(1e-8f, r * r - sqr(x - EYE_X) - sqr(y - EYE_Y)));
+                        n = normalize(vec3(-side * at.nx * 0.6f, -at.ny * 0.6f, -1.0f));
+                        m.color = k < 2 ? moist : mix(moist, lash, 0.25f + 0.75f * upper);
+                        m.ks += k < 2 ? 0.25f : 0.0f;
+                    } else {
+                        p = onSkin(side * x, y);
+                        n = skinNormal(p);
+                        p += n * lift[k];
+                        if (k == 6) n = normalize(n + vec3(0.0f, 0.45f * fold, 0.0f));         // the lid turns into the fold ...
+                        if (k == 8) n = normalize(n - vec3(0.0f, 0.55f * fold, 0.0f));         // ... and the skin above hangs over it
+                        m = facePaint(p);
+                        if (k == 3) m.color = mix(moist, lash, 0.15f + 0.85f * upper);
+                        if (k == 7) m.color = mix(m.color, st.skin * vec3(0.62f, 0.46f, 0.43f), 0.75f * fold);
+                    }
+                    const BoneWeights w = lidWeights(p, center, follows[k] * moves);
+                    o.mesh.addVertex(p, n, m, p);
+                    o.weights.push_back(w);
+                }
+            }
+            for (int i = 0; i < N; ++i)
+                for (int k = 0; k + 1 < ROWS; ++k) {
+                    if (k == 1 || k == 3) continue;                  // the same place twice
+                    const unsigned int a = base + i * ROWS + k, b = base + (i + 1) % N * ROWS + k;
+                    const vec3 n = k == 0 ? vec3(-side * outline[i].nx, -outline[i].ny, -0.5f) : o.mesh.vertices[a].normal;
+                    triangleTowards(a, b, b + 1, n);
+                    triangleTowards(a, b + 1, a + 1, n);
+                }
+            if (!st.female) continue;
+            // upper lashes: fine bent hairs, longer towards the temple
+            Material hairs = skin;
+            hairs.color = rgb(30, 21, 18);
+            hairs.ks = 0.05f;
+            for (int i = 0; i < 17; ++i) {
+                const Outline& at = outline[1 + i];
+                const float outer = saturate(0.5f + 0.5f * at.x / EYE_WIDTH), reach = lerpf(0.0026f, 0.0058f, outer);
+                const float r = EYE_RADIUS + 0.0014f;
+                const vec3 from(center.x + side * at.x, center.y + at.y, center.z - std::sqrt(r * r - at.x * at.x - at.y * at.y));
+                const vec3 way = normalize(vec3(side * (at.nx * 0.5f + 0.35f * (outer - 0.3f)), 0.10f, -1.0f)), bend(0.0f, 0.9f, 0.1f);
+                const unsigned int first = (unsigned int)o.mesh.vertices.size();
+                for (int k = 0; k < 4; ++k) {
+                    const float t = k / 3.0f, half = 0.00030f * (1.0f - 0.85f * t);
+                    const vec3 p = from + (way * t + bend * (0.55f * t * t)) * reach;
+                    for (int e = -1; e <= 1; e += 2) {
+                        vec3 q = p + vec3(e * half, 0, 0);
+                        o.weights.push_back(lidWeights(q, center, 0.95f * std::pow(maxf(0.0f, 1.0f - sqr(at.x / EYE_WIDTH)), 0.6f)));
+                        o.mesh.addVertex(q, vec3(0, 0.5f, -1), hairs, p);
+                    }
+                }
+                for (unsigned int k = first; k < first + 6; k += 2)
+                    for (int face = 0; face < 2; ++face) {           // visible from both sides
+                        o.mesh.addTriangle(k, k + 1 + face, k + 2 - face);
+                        o.mesh.addTriangle(k + 1, k + 2 + (face ? 0 : 1), k + 2 + (face ? 1 : 0));
+                    }
+            }
+        }
+    }
+
     void eyes() {
-        static const vec3 IRIS[5] = {rgb(98, 62, 36), rgb(82, 50, 32), rgb(72, 120, 158), rgb(96, 122, 70), rgb(112, 76, 40)};
+        static const vec3 IRIS[5] = {rgb(98, 64, 40), rgb(80, 50, 33), rgb(92, 122, 146), rgb(104, 114, 78), rgb(112, 80, 48)};
         const vec3 iris = IRIS[st.skin.x > 0.85f ? 2 + (int)(st.hairColor.x * 97.0f) % 3 : (int)(st.shirt.y * 97.0f) % 2];
         // rings around the line of sight; colours change at double rings, so the borders are sharp
-        const float ring[] = {0.0f, 0.17f, 0.17f, 0.36f, 0.36f, 0.42f, 0.42f, 0.95f, 1.75f};
-        const vec3 color[] = {vec3(0.02f), vec3(0.02f), iris * 1.15f, iris * 0.85f, iris * 0.35f, iris * 0.35f, rgb(226, 221, 216), rgb(214, 204, 198), rgb(205, 180, 172)};
-        const int N = lod == 0 ? 24 : (lod == 1 ? 12 : 7);
+        const int RINGS = 14;
+        const vec3 white = rgb(222, 217, 211);
+        const float ring[RINGS] = {0.0f, 0.125f, 0.135f, 0.19f, 0.26f, 0.325f, 0.358f, 0.385f, 0.52f, 0.70f, 0.90f, 1.15f, 1.45f, 1.80f};
+        const vec3 color[RINGS] = {vec3(0.015f), vec3(0.015f), iris * 0.75f, iris * 1.18f, iris * 1.05f, iris * 0.72f, iris * 0.34f, white * 0.90f, white, white, rgb(218, 204, 197), rgb(212, 180, 172), rgb(205, 165, 156), rgb(205, 165, 156)};
+        const int N = lod == 0 ? 48 : (lod == 1 ? 12 : 7);
         for (int side = 0; side < 2; ++side) {
             const float s = side == 0 ? -1.0f : 1.0f;
             const vec3 center(s * EYE_X, EYE_Y, EYE_Z);
             MeshBuilder b;
-            for (int i = 0; i < 9; ++i)
+            for (int i = 0; i < RINGS; ++i)
                 for (int k = 0; k <= N; ++k) {
                     float a = TWO_PI * k / N;
                     vec3 n(std::sin(ring[i]) * std::cos(a), std::sin(ring[i]) * std::sin(a), -std::cos(ring[i]));
-                    float shade = 1.0f - 0.42f * smoothstep(0.05f, 0.42f, n.y);       // the lid throws a shadow
-                    b.addVertex(center + n * EYE_RADIUS, n, Material(color[i] * shade, 0.50f, 0.62f, 0.25f, 120.0f));
+                    float shade = 1.0f - 0.38f * smoothstep(0.02f, 0.34f, n.y);       // the lid throws a shadow
+                    if (lod == 0 && i >= 2 && i <= 5) {                               // fibres of the iris
+                        const float f = std::sin(k % N * 12.9898f + i / 4 * 1.7f) * 43758.5453f;
+                        shade *= 0.84f + 0.34f * (f - std::floor(f));
+                    }
+                    b.addVertex(center + n * EYE_RADIUS, n, Material(color[i] * shade, 0.50f, 0.62f, 0.22f, 110.0f));
                 }
-            for (int i = 0; i + 1 < 9; ++i)
+            for (int i = 0; i + 1 < RINGS; ++i)
                 for (int k = 0; k < N; ++k) {
                     unsigned int v0 = i * (N + 1) + k, v1 = v0 + N + 1;
                     b.addTriangle(v0, v0 + 1, v1 + 1);
@@ -1200,28 +1422,37 @@ private:
             // reflection of the sky: always at the same place, whatever the eye looks at
             if (lod < 2) {
                 MeshBuilder spot;
-                const vec3 n = normalize(vec3(-0.24f, 0.30f, -1.0f)), u = normalize(cross(n, vec3(0, 1, 0))), v = cross(u, n);
-                Material white(vec3(1.0f), 0.8f, 0.4f, 0.0f, 1.0f, 0.35f);
-                spot.addVertex(center + n * (EYE_RADIUS + 0.0005f), n, white);
-                for (int k = 0; k <= 10; ++k) {
-                    float a = TWO_PI * k / 10;
-                    spot.addVertex(center + normalize(n + (u * std::cos(a) + v * std::sin(a)) * 0.075f) * (EYE_RADIUS + 0.0005f), n, white);
+                const vec3 n = normalize(vec3(-0.13f, 0.155f, -1.0f)), u = normalize(cross(n, vec3(0, 1, 0))), v = cross(u, n);
+                Material bright(vec3(1.0f), 0.8f, 0.4f, 0.0f, 1.0f, 0.30f);
+                spot.addVertex(center + n * (EYE_RADIUS + 0.0003f), n, bright);
+                for (int k = 0; k <= 12; ++k) {
+                    float a = TWO_PI * k / 12;
+                    spot.addVertex(center + normalize(n + (u * std::cos(a) + v * std::sin(a)) * 0.052f) * (EYE_RADIUS + 0.0003f), n, bright);
                     if (k > 0) spot.addTriangle(0, k, k + 1);
                 }
                 attach(spot, mat4(), HEAD);
             }
+            if (lod == 0) {                                          // the small pink corner next to the nose
+                MeshBuilder corner;
+                const vec3 way = normalize(vec3(-s * (EYE_WIDTH - 0.0022f), -eyeTilt() * EYE_WIDTH, -std::sqrt(sqr(EYE_RADIUS) - sqr(EYE_WIDTH - 0.0022f))));
+                Material pink = skin;
+                pink.color = st.skin * vec3(0.95f, 0.73f, 0.70f);
+                pink.ks += 0.25f;
+                corner.addSphere(translate(center + way * (EYE_RADIUS - 0.0004f)) * scale(0.0040f, 0.0030f, 0.0030f), pink, 10, 8);
+                attach(corner, mat4(), HEAD);
+            }
 
             // movable upper lid: a piece of a sphere just above the eyeball, dark at the lashes
             MeshBuilder lid;
-            const int NU = lod == 0 ? 14 : 8, NV = lod == 0 ? 10 : 4;
-            const float open = 0.49f + 0.05f * fem + 0.08f * kid;
+            const int NU = lod == 0 ? 18 : 8, NV = lod == 0 ? 10 : 4;
+            const float open = std::asin(eyeUp() / EYE_RADIUS) + 0.105f;
             for (int i = 0; i <= NV; ++i)
                 for (int k = 0; k <= NU; ++k) {
                     float e = i == 0 ? open : (i == 1 ? open + 0.06f : lerpf(open + 0.06f, 2.35f, (float)(i - 1) / (NV - 1))), a = lerpf(-1.35f, 1.35f, (float)k / NU);
                     vec3 n(std::sin(a), std::cos(a) * std::sin(e), -std::cos(a) * std::cos(e));
                     Material m = skin;
                     m.color = i == 0 ? rgb(40, 27, 23) : st.skin * vec3(0.90f, 0.82f, 0.80f);
-                    lid.addVertex(center + n * (EYE_RADIUS + (lod == 0 ? 0.0011f : 0.0016f)), n, m);
+                    lid.addVertex(center + n * (EYE_RADIUS + (lod == 0 ? 0.0006f : 0.0016f)), n, m);
                 }
             for (int i = 0; i < NV; ++i)
                 for (int k = 0; k < NU; ++k) {
@@ -1265,35 +1496,86 @@ private:
             }
     }
 
-    // Raised strips of hair on the face; they can move up
+    // Eyebrows: a soft shade on the skin and many short hairs that lie on it; they can move up
     void eyebrows() {
-        Material brow = hair;
-        brow.emissive = -0.5f;
-        brow.color = mix(st.hairColor, rgb(60, 42, 32), st.hairColor.x > 0.5f ? 0.45f : 0.0f);
-        for (int side = -1; side <= 1; side += 2)
-            sheet(lod == 0 ? 14 : 6, 4, [&](float u, float v) {
-                float across = 2.0f * v - 1.0f, thick = (st.female ? 0.0023f : 0.0037f) * (1.0f + 0.25f * st.feature(11)) * (st.child ? 0.8f : 1.0f) * (1.0f - 0.65f * u * u) * (0.55f + 0.45f * saturate(u * 6.0f));
-                vec3 p(side * lerpf(0.0135f, 0.0520f, u), EYE_Y + 0.0205f + 0.0015f * fem + (0.0042f + 0.0012f * st.feature(12)) * std::sin(u * 2.6f) - 0.0040f * u + across * thick, -0.125f);
-                for (int step = 0; step < 24; ++step) p.z += 0.9f * maxf(0.0f, face(p));      // forward onto the skin
-                p.z -= 0.0022f * (1.0f - across * across) - 0.0006f;
-                return p;
-            }, brow, [&](const vec3&) { return weights(EYEBROWS, 1.0f); });
+        const vec3 color = mix(st.hairColor, rgb(70, 52, 40), st.hairColor.x > 0.5f ? 0.35f : 0.0f);
+        const float thick = (st.female ? 0.0024f : 0.0036f) * (1.0f + 0.25f * st.feature(11)) * (st.child ? 0.8f : 1.0f);
+        const bool near = lod == 0;
+        for (int side = -1; side <= 1; side += 2) {
+            // u = 0 next to the nose .. 1 at the temple, across = -1 .. 1
+            auto at = [&](float u, float across, float lift, vec3& n) {
+                const float half = thick * (1.0f - 0.72f * u * u) * (0.50f + 0.50f * saturate(u * 5.0f));
+                const float x = side * lerpf(0.0140f, 0.0510f, u), y = EYE_Y + 0.0190f + 0.0015f * fem + (0.0044f + 0.0012f * st.feature(12)) * std::sin(u * 2.6f) - 0.0040f * u + across * half;
+                const vec3 p = onSkin(x, y);
+                n = skinNormal(p);
+                return p + n * lift;
+            };
+            const int NU = near ? 16 : 7, NV = 4;
+            unsigned int base = (unsigned int)o.mesh.vertices.size();
+            for (int i = 0; i <= NU; ++i)
+                for (int k = 0; k <= NV; ++k) {
+                    vec3 n;
+                    const float u = (float)i / NU, across = 2.0f * k / NV - 1.0f, edge = (1.0f - sqr(across)) * smoothstep(0.0f, 0.10f, u) * smoothstep(1.0f, 0.85f, u);
+                    const vec3 p = at(u, across, near ? 0.0002f : lerpf(0.0006f, 0.0016f, edge), n);
+                    Material m = skin;
+                    m.color = mix(st.skin, color, near ? 0.60f * edge : 0.45f + 0.50f * edge);
+                    o.mesh.addVertex(p, n, m, p);
+                    o.weights.push_back(weights(EYEBROWS, 1.0f));
+                }
+            for (int i = 0; i < NU; ++i)
+                for (int k = 0; k < NV; ++k) {
+                    const unsigned int a = base + i * (NV + 1) + k, b = a + NV + 1;
+                    triangleTowards(a, b, b + 1, o.mesh.vertices[a].normal);
+                    triangleTowards(a, b + 1, a + 1, o.mesh.vertices[a].normal);
+                }
+            if (!near) continue;
+            const int HAIRS = 84;
+            for (int i = 0; i < HAIRS; ++i) {
+                const float f = std::sin(i * 78.233f + 1.3f) * 43758.5453f, rnd = f - std::floor(f), u = (i + 0.5f * rnd) / HAIRS * 0.93f;
+                const float row = 2.0f * ((i * 5) % 8 + rnd) / 8.0f - 1.0f;                     // spread over the width
+                const float up = lerpf(0.9f, -0.35f, smoothstep(0.0f, 0.55f, u)) - 0.5f * row * smoothstep(0.3f, 0.8f, u), width = 0.00034f + 0.00012f * rnd;
+                Material m = skin;
+                m.color = color * (0.72f + 0.45f * rnd);
+                m.ks = 0.08f;
+                const unsigned int first = (unsigned int)o.mesh.vertices.size();
+                for (int k = 0; k < 3; ++k) {
+                    vec3 n;
+                    const float t = 0.5f * k;
+                    const vec3 p = at(u + 0.125f * t * (0.55f + 0.45f * smoothstep(0.0f, 0.3f, u)), clampf(0.80f * row + up * t, -1.15f, 1.15f), 0.00035f + 0.0005f * t, n);
+                    for (int e = -1; e <= 1; e += 2) {
+                        o.mesh.addVertex(p + vec3(0.25f * side * -e, e, 0.0f) * (width * (1.0f - 0.80f * t)), n, m, p);
+                        o.weights.push_back(weights(EYEBROWS, 1.0f));
+                    }
+                }
+                for (unsigned int k = first; k < first + 4; k += 2) {
+                    triangleTowards(k, k + 1, k + 3, o.mesh.vertices[k].normal);
+                    triangleTowards(k, k + 3, k + 2, o.mesh.vertices[k].normal);
+                }
+            }
+        }
     }
 
     void glasses() {
         MeshBuilder b;
         Material frame = Materials::plastic(rgb(38, 34, 36));
+        const float r = 0.0013f, temple = maxf(sideOfHead(0.1235f, -0.050f), 0.060f) + 0.0022f, top = maxf(sideOfHead(0.1265f, -0.010f), earX) + 0.0022f;
         for (int side = -1; side <= 1; side += 2) {
-            b.addTorus(translate(side * 0.0340f, 0.1175f, -0.0935f) * rotateY(side * -0.16f) * rotateX(PI * 0.5f) * scale(1.0f, 1.0f, 0.86f), frame, 0.0245f, 0.0016f, 28, 6);
-            b.addTube(vec3(side * 0.0580f, 0.122f, -0.0895f), vec3(side * 0.0755f, 0.123f, -0.060f), 0.0015f, frame, 5, false);
-            b.addTube(vec3(side * 0.0755f, 0.123f, -0.060f), vec3(side * 0.0800f, 0.122f, 0.016f), 0.0015f, frame, 5, false);
+            b.addTorus(translate(side * 0.0340f, 0.1175f, -0.0935f) * rotateY(side * -0.16f) * rotateX(PI * 0.5f) * scale(1.0f, 1.0f, 0.86f), frame, 0.0245f, 0.0015f, 40, 8);
+            // the arm: hinge, along the temple, over the ear and down behind it
+            const vec3 way[] = {vec3(side * 0.0575f, 0.1220f, -0.0895f), vec3(side * minf(temple, 0.066f), 0.1230f, -0.0840f), vec3(side * temple, 0.1235f, -0.0500f), vec3(side * top, 0.1265f, -0.0100f),
+                                vec3(side * (earX + 0.0030f), 0.1310f, 0.0060f), vec3(side * (earX + 0.0015f), 0.1270f, 0.0240f), vec3(side * (earX + 0.0005f), 0.1100f, 0.0330f)};
+            for (int i = 0; i + 1 < 7; ++i) {
+                b.addTube(way[i], way[i + 1], r, frame, 8, false);
+                b.addSphere(translate(way[i + 1]) * scale(2.0f * r), frame, 8, 6);
+            }
         }
-        b.addTube(vec3(-0.0100f, 0.1215f, -0.0970f), vec3(0.0100f, 0.1215f, -0.0970f), 0.0015f, frame, 5, false);
+        b.addTube(vec3(-0.0100f, 0.1215f, -0.0970f), vec3(0.0100f, 0.1215f, -0.0970f), r, frame, 8, false);
         attach(b, mat4(), HEAD);
     }
 };
 constexpr float Sculptor::COLLAR;
 constexpr float Sculptor::MOUTH_Y;
+constexpr float Sculptor::EYE_WIDTH;
 
 } // namespace
 

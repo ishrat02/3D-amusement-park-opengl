@@ -5,6 +5,12 @@ Everything is implemented in this repository: the Win32 window/OpenGL context, t
 function loader, the vector/matrix math library, all shaders, all geometry (procedural) and all
 ride animations. There are **no third-party libraries**, no game engine, and no downloaded assets.
 
+| | |
+|---|---|
+| ![The park in summer](docs/images/summer.jpg) | ![The park at night](docs/images/night.jpg) |
+| ![Autumn](docs/images/autumn.jpg) | ![Winter](docs/images/winter.jpg) |
+| ![View from a hot-air balloon](docs/images/balloon.jpg) | ![A parachutist above the park](docs/images/parachute.jpg) |
+
 > Companion documents:
 > * [`docs/IMPLEMENTATION_NOTES.md`](docs/IMPLEMENTATION_NOTES.md): report-ready theory, formulas and code locations for every feature
 > * [`docs/REQUIREMENTS.md`](docs/REQUIREMENTS.md): requirement → feature → source file → demonstration table
@@ -29,7 +35,7 @@ and Phong shading, day and night, and a separate ray-tracing demo.
 | Sky Drop | 35 m free-fall tower with 12 seats: two drops, **magnetic brake** |
 | Bumper cars | Hall with 9 cars: **you drive one yourself**, visitors drive the others, every hit is computed |
 | Tea cups | Nine cups on three turntables on one platform; spin your own cup |
-| Balloons | Balloon seller near the plaza, three hot-air balloons in the sky |
+| Balloons | Balloon seller near the plaza, three hot-air balloons with passengers that you can visit |
 | Popcorn shop | Striped kiosk, machine with a kettle and jumping corn, filled boxes on the counter, soda machine with cups, giant popcorn box on the roof, sign with bulbs |
 | Can toss | Fairground booth with teddy bears: five balls, a pyramid of ten cans, **rigid-body physics**, prizes |
 | Fireworks | 45-second show behind the park every evening, five kinds of bursts that light up the park |
@@ -51,6 +57,7 @@ and Phong shading, day and night, and a separate ray-tracing demo.
 * **Your own body on the rides**: look down and you see your arms, hands and legs; the hands hold the bar, the harness, the pole of the horse or the steering wheel, and turn with it
 * **Four seasons** (`K`): blossoms and drifting petals in spring, green summer, red and golden leaves that fall in autumn, bare trees and snow in winter. Snow settles only where the sky is open, not below roofs. The visitors dress for it, and talk about it
 * **See the park with other people's eyes** (`L`): visitors, passengers of the rides or parachutists, through their eyes or from behind
+* **Hot-air balloon** (`O`): stand in the basket high above the park, with two other guests and a roaring burner; `LEFT` / `RIGHT` changes the balloon, and `J` jumps out of it with a parachute
 * **Parachute jump** (`J`): two seconds of free fall high above the park, then the canopy opens and you steer it down yourself. Other parachutists circle above the park and land on the meadow in the west
 * **Can toss**: aim with the mouse, hold the button to set the power, let go to throw. Every can and ball collides, tumbles and rolls by itself; throw all cans off the table to win a teddy bear, which you then carry with you, and credits
 * **Fireworks**: start by themselves after sunset, or with `G` at night; thousands of glowing sparks moved in the vertex shader, and the bang arrives later than the light
@@ -97,7 +104,8 @@ and Phong shading, day and night, and a separate ray-tracing demo.
 | `LEFT` / `RIGHT` | Select a Ferris-wheel cabin (at the platform), or switch cabin while riding |
 | `1` / `2` | **Gouraud** / **Phong** shading |
 | `K` | Next season: spring, summer, autumn, winter |
-| `L` | See with the eyes of the visitor in front of you (or the nearest one). Then: `LEFT` / `RIGHT` = next person, `UP` / `DOWN` = visitors, riders, parachutists, `L` = from behind, `Q` = back to yourself |
+| `L` | See with the eyes of the visitor in front of you (or the nearest one). Then: `LEFT` / `RIGHT` = next person, `UP` / `DOWN` = visitors, riders, parachutists, balloons, `L` = from behind, `Q` = back to yourself |
+| `O` | View from a hot-air balloon: `LEFT` / `RIGHT` = next balloon, `L` = from outside, `J` = jump out, `Q` = back |
 | `J` | Parachute jump. `A` / `D` = turn, `W` = faster, `S` = brake, `L` = view from outside, `Q` = land at once |
 | `N` | Sunset / sunrise: switch between day and night (`D` is already used to move right) |
 | `M` | Sound on / off |
@@ -217,7 +225,7 @@ shaders/
   fullscreen.vert, ssao / ssao_blur / bloom_down / bloom_up / post_composite.frag   post-processing
   ui.vert / ui.frag           HUD
   raytrace.vert / raytrace.frag  ray tracer
-docs/ IMPLEMENTATION_NOTES.md, REQUIREMENTS.md
+docs/ IMPLEMENTATION_NOTES.md, REQUIREMENTS.md, images/
 config.ini                    runtime parameters (F5 to reload)
 ```
 
