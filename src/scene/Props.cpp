@@ -61,7 +61,7 @@ void flowerBed(MeshBuilder& b, const vec3& c, float sx, float sz, Random& rng) {
             for (int j = 0; j < 6; ++j) {
                 float a = turn + TWO_PI * j / 6.0f;
                 vec3 out = e1 * std::cos(a) + e2 * std::sin(a);
-                PlantShapes::leaf(b, top, normalize(out + axis * 0.45f), normalize(axis - out * 0.45f), size, size * 0.8f, axis, color, 0.5f, false);
+                PlantShapes::leaf(b, top, normalize(out + axis * 0.45f), normalize(axis - out * 0.45f), size, size * 0.8f, axis, color, 4.5f, false);
             }
             b.addSphere(translate(top + axis * 0.012f) * scale(0.028f), foliage(color.x > 0.9f && color.y > 0.75f && color.z < 0.5f ? rgb(120, 70, 30) : rgb(240, 195, 60)), 5, 3);
         }

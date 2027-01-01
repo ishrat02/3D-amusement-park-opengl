@@ -42,6 +42,12 @@ void main() {
     vec4 worldPos = uModel * vec4(position, 1.0);
     worldPos.xyz += windOffset(worldPos.xyz, int(aSurface.w + 0.5));
     vec3 color = aColor.rgb * uTint;
+    int type = int(aSurface.w + 0.5);
+    if (type == MOVE_FLAKE) { worldPos.xyz = position; driftFlake(worldPos.xyz, normal, surface, color, uViewPos); }
+    if (type == MOVE_LEAF) {
+        if (leafGone(aSurface.z)) worldPos.xyz = vec3(0.0, -900.0, 0.0);      // all corners in one point: nothing is drawn
+        color = seasonLeafColor(color, aSurface.z, uModel[3].xz);
+    }
     if (int(aSurface.w + 0.5) == MOVE_BLADE) growBlade(uModel, clamp(aPosition.y / 0.065, 0.0, 1.0), worldPos.xyz, surface, color, uViewPos);
     vNormal   = normalize(uNormalMatrix * normal);
     if (int(aSurface.w + 0.5) == MOVE_LED) worldPos.xyz += lampGlare(worldPos.xyz, vNormal, uViewPos);

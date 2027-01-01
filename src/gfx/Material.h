@@ -22,7 +22,7 @@
 enum class SurfaceType {
     Plain = 0, Grass, Concrete, Paving, Wood, Planks, Bark, Metal, Paint, Foliage, Fabric,
     Asphalt, Granular, Stone, Water, Glass, Flag, Droplet, Waterfall, Foam, Stream,
-    Skin, Hair, Cloth, Leaf, Branch, Spark, Blade, Led, Plush
+    Skin, Hair, Cloth, Leaf, Branch, Spark, Blade, Led, Plush, Flake
 };
 
 struct Material {

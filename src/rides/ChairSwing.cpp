@@ -195,7 +195,9 @@ mat4 ChairSwing::seatMatrix(int seat) const {
 }
 
 void ChairSwing::draw(Renderer& r) const {
+    r.setSnow(true);
     r.draw(m_topMesh, topMatrix());
+    r.setSnow(false);
     for (int i = 0; i < m_chairCount; ++i) r.draw(m_chairMeshes[i % 4], chairMatrix(i));
 }
 

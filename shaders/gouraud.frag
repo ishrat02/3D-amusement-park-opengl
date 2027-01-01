@@ -10,6 +10,7 @@
 // =============================================================================
 
 #include "common_frag.glsl"
+#include "season.glsl"
 #include "surface.glsl"
 
 uniform vec3 uViewPos;
@@ -18,6 +19,8 @@ uniform float uTime;
 in vec3 vAmbientLocal;
 in vec3 vSunLight;
 in vec4 vEmissive;
+in vec3 vAlbedo;
+in vec3 vNormal;
 in vec3 vWorldPos;
 in vec4 vLightSpacePos;
 in vec4 vNearLightSpacePos;
@@ -47,12 +50,14 @@ void main() {
     vec3 color = vAmbientLocal + vSunLight * shadow;
     vec3 tint; float height, gloss;
     surfaceDetail(vSurfaceType, vSurfaceCoords, pixelFootprint(vSurfaceCoords), tint, height, gloss);
-    color *= tint;
+    // snow and leaves: the light that reached the vertices, on another colour
+    vec4 onTop = emission > 0.05 ? vec4(0.0) : seasonLayer(vSurfaceType, vWorldPos, normalize(vNormal), uViewPos, pixelFootprint(vWorldPos), height, gloss);
+    color = mix(color * tint, color / max(vAlbedo, vec3(0.03)) * onTop.rgb, onTop.a);
     color += emitted * uEmissiveScale;
     color += uHighlight;
     float fog = fogAmount(vWorldPos, uViewPos);
     color = mix(color, uFogColor, fog);
     float alpha = glowMask(emission * uEmissiveScale, fog);
-    if (vSurfaceType >= SURF_DROPLET && vSurfaceType <= SURF_STREAM) alpha = waterOpacity(vSurfaceType, vSurfaceCoords, uTime);
+    if (vSurfaceType == SURF_FLAKE || (vSurfaceType >= SURF_DROPLET && vSurfaceType <= SURF_STREAM)) alpha = waterOpacity(vSurfaceType, vSurfaceCoords, uTime);
     FragColor = vec4(toneMap(color), alpha);
 }

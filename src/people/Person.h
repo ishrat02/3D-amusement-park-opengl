@@ -57,6 +57,7 @@ Pose steeringPose();              // hands at a steering wheel
 Pose holdBar(Pose p, float radius, const vec3& right, const vec3& palmTo);   // both hands around a bar, mirrored; seen from the hips
 Pose harnessPose();               // hands at the bars in front of the chest
 Pose mix(const Pose& a, const Pose& b, float t);
+Pose chutePose(float pullLeft, float pullRight, float legs);    // below a parachute, hands at the steering lines (0 = up .. 1 = pulled); legs = angle of the hips
 Pose armsUpPose(float time);      // sitting with raised, waving arms (coaster, pirate ship)
 void waveHand(Pose& p, float t);  // raises the right arm and waves for WAVE_TIME seconds; t = time since the start
 const float WAVE_TIME = 2.6f;
@@ -124,6 +125,7 @@ struct PosedBones {
     float hipHeight = 0.0f;                        // puts the lower shoe exactly on the ground
     mat4  box;                                     // place of a box in the left hand: origin where it is held, +X away from the palm
     mat4  cup;                                     // the same for a cup: +Z = towards the person
+    mat4  head;                                    // origin between the eyes, -Z = direction of the face
     vec3  tips;                                    // ends of the fingers of the right hand
     void set(const Pose& pose, bool child = false);
 };
@@ -142,6 +144,7 @@ struct PersonStyle {
     bool cap, glasses, backpack, beard;
     bool child;
     Cloth shirtCloth, bottomCloth;
+    bool warm;                    // winter: scarf, tights below a skirt, the cap is a woollen hat
 
     // Every face is a little different: a number in [-1, 1] that belongs to feature k of this person
     float feature(int k) const {

@@ -30,6 +30,8 @@ public:
     // walked = progress in steps, amount = 0 standing .. 1 walking
     // Body, arms and legs in a ride. The camera is where the head would be, so the head only casts a shadow.
     void drawRiding(Renderer& r, const Ride& ride, int seat) const;
+    // Below a parachute: M = hip joints. withHead: seen from outside
+    void drawFlying(Renderer& r, const mat4& M, const PosedBones& bones, bool withHead) const;
     void forgetRide() { m_ride = nullptr; }
     void draw(Renderer& r, const Camera& camera, const PopcornModel& popcorn, float walked, float amount) const;
 

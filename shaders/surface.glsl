@@ -51,6 +51,7 @@
 #define SURF_BLADE    27   // blade of grass, q = (x, z of the root, height 0..1), see growBlade()
 #define SURF_PLUSH    29   // short fur of toys
 #define SURF_LED      28   // coloured lamps that play a light show, see ledColor()
+#define SURF_FLAKE    30   // snowflake, falling leaf or petal, see driftFlake()
 #define SURF_SPARK    26   // firework, moved by motion.glsl, drawn with additive blending
 
 // Extra number per vertex (colour channel a) of cloth and hair, set by the fragment shader:
@@ -143,7 +144,7 @@ void surfaceDetail(int type, vec3 q, float px, out vec3 tint, out float height, 
     tint = vec3(1.0);
     height = 0.0;
     gloss = 1.0;
-    if (type == SURF_PLAIN || (type >= SURF_WATER && type <= SURF_STREAM) || uSurfaceDetail <= 0.0) return;
+    if (type == SURF_PLAIN || type == SURF_FLAKE || (type >= SURF_WATER && type <= SURF_STREAM) || uSurfaceDetail <= 0.0) return;
 
     if (type == SURF_GRASS) {
         float patches = layer(q, vec3(0.22), px) * 0.6 + layer(q, vec3(1.3), px) * 0.4;
@@ -153,6 +154,7 @@ void surfaceDetail(int type, vec3 q, float px, out vec3 tint, out float height, 
         // dry patches are yellowish, lush ones bluish green
         tint = (1.0 + tone) * mix(vec3(0.90, 0.94, 1.05), vec3(1.20, 0.94, 1.05), 0.5 + 0.5 * patches);
         height = 0.010 * tufts + 0.0025 * blades;
+        tint *= vec3(1.0) + uSeason.x * vec3(-0.02, 0.10, -0.16) + uSeason.z * vec3(0.30, 0.00, -0.22) + uSeason.w * vec3(0.10, -0.12, -0.05);
     } else if (type == SURF_BLADE) {
         // the same patches as the ground below; dark between the roots, light at the tips
         vec3 g = vec3(q.x, 0.0, q.y);
@@ -212,7 +214,7 @@ void surfaceDetail(int type, vec3 q, float px, out vec3 tint, out float height, 
         float rib = (1.0 - smoothstep(0.03, 0.13, abs(q.x))) * resolved(0.25, px);
         float veins = sin((q.y - 0.35 * abs(q.x)) * 44.0) * resolved(0.10, px);
         tint = vec3(1.0 + 0.40 * rib + 0.07 * veins);
-        gloss = 0.8 + 0.4 * q.z;
+        gloss = 0.8 + 0.4 * fract(q.z);
     } else if (type == SURF_BARK || type == SURF_BRANCH) {
         float ridges = layer(q, vec3(2.5, 17.0, 17.0), px);
         float cracks = layer(q, vec3(9.0, 48.0, 48.0), px);
@@ -339,6 +341,10 @@ vec3 waterNormal(vec3 N, vec2 p, float time, float px) {
 //   foam     : q = (length along the ring, distance from the landing point, width)
 //              or  (x, z, -radius) for a round patch
 float waterOpacity(int type, vec3 q, float time) {
+    if (type == SURF_FLAKE) {
+        if (q.z > 0.0) return q.z * (1.0 - smoothstep(0.25, 1.0, length(q.xy)));                    // snow: soft disc
+        return -q.z * (1.0 - smoothstep(0.80, 1.0, length(q.xy * vec2(1.0, 1.55 + 0.45 * q.x))));   // leaf, petal
+    }
     if (type == SURF_DROPLET) return q.z * (1.0 - q.x * q.x) * (1.0 - q.y * q.y);
     if (type == SURF_STREAM) {
         // clear in the middle, brighter near the edges where it bends the light
@@ -420,6 +426,47 @@ vec3 ledColor(vec3 q, float time) {
         c = mix(vec3(0.02, 0.22, 1.0), vec3(0.50, 0.03, 1.0), q.x) * (0.05 + 0.75 * lit) + vec3(1.0, 0.9, 0.8) * head;
     }
     return c + 0.012;
+}
+
+// SEASONS: what lies on a surface - fallen leaves in autumn, snow in winter.
+// Returns the colour (linear) and in a how much of the surface it covers. n = normal of the geometry.
+uniform float uSnow;                                     // 1 = the object stands still and collects snow
+vec4 seasonLayer(int type, vec3 P, vec3 n, vec3 eye, float px, inout float height, inout float gloss) {
+    if (uSnow <= 0.0 || (uSeason.z <= 0.0 && uSeason.w <= 0.0)) return vec4(0.0);
+    if ((type >= SURF_WATER && type <= SURF_CLOTH) || type >= SURF_SPARK) return vec4(0.0);
+    if (n.y < 0.30 || dot(n, eye - P) < 0.0) return vec4(0.0);                                      // steep, or seen from below
+    bool path = type == SURF_PAVING || type == SURF_ASPHALT;
+    vec4 layer4 = vec4(0.0);
+    if (uSeason.z > 0.0 && n.y > 0.85 && P.y < 0.6 && (type == SURF_GRASS || path || type == SURF_CONCRETE)) {
+        float density = uSeason.z * (type == SURF_GRASS ? 0.85 : 0.10);
+        vec2 cell = floor(P.xz / LEAF_CELL), q = P.xz - (cell + 0.5) * LEAF_CELL;
+        float leaf = fallenLeaf(cell, density), fine = resolved(0.045, px);
+        if (leaf >= 0.0 && openSky(P) > 0.5) {
+            float a = leaf * 40.0;
+            q += 0.028 * vec2(sin(a * 3.0), cos(a * 5.0));
+            q = vec2(q.x * cos(a) - q.y * sin(a), q.x * sin(a) + q.y * cos(a)) / vec2(0.042, 0.026);
+            float shape = 1.0 - smoothstep(0.85, 1.0 + 20.0 * px, length(q * vec2(1.0, 1.0 + 0.5 * q.x)));
+            vec3 c = autumnLeaf(leaf) * (1.0 - 0.25 * (1.0 - smoothstep(0.05, 0.16, abs(q.y))));
+            layer4 = vec4(pow(c, vec3(2.2)), mix(0.16, shape, fine));
+        }
+    }
+    if (uSeason.w > 0.0) {
+        float drift = 0.60 * valueNoise(P * 0.55) + 0.28 * valueNoise(ROTATE * P * 2.3) + 0.12 * valueNoise(ROTATE * (ROTATE * P) * 7.0);
+        float amount = uSeason.w * smoothstep(0.38, 0.70, n.y + 0.22 * (drift - 0.5));
+        if (path) amount *= 0.50;                                                                   // swept
+        else if (P.y < 1.8 && n.y > 0.9 && (type == SURF_PLANKS || type == SURF_CONCRETE || type == SURF_METAL || type == SURF_WOOD)) amount *= 0.72;
+        if (type == SURF_LEAF || type == SURF_FOLIAGE) amount *= 0.86;
+        if (amount > 0.0) amount *= openSky(P);
+        float cover = smoothstep(0.0, 0.16, 1.20 * amount - drift - 0.07 * layer(ROTATE * P, vec3(23.0), px) - 0.05 * layer(P.zxy, vec3(61.0), px));
+        float bumps = layer(ROTATE * P, vec3(5.0), px), grains = layer(ROTATE * P, vec3(95.0), px);
+        vec3 snow = vec3(0.74, 0.78, 0.85) * (1.0 + 0.05 * bumps + 0.05 * grains);
+        float sparkle = hash13(floor(P * 210.0));
+        snow *= 1.0 + 1.4 * step(0.992, sparkle) * resolved(0.006, px);
+        layer4 = vec4(mix(layer4.rgb, snow, cover), max(layer4.a, cover));
+        height = mix(height, 0.010 * bumps + 0.0010 * grains, cover) + 0.012 * cover;
+        gloss *= 1.0 - 0.7 * cover;
+    }
+    return layer4;
 }
 
 // Size of one pixel on the surface (metres).

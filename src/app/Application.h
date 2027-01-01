@@ -26,7 +26,8 @@
 #include "ui/TextRenderer.h"
 
 // Sit: on a bench; Play: at the counter of the can toss, the mouse aims and throws
-enum class CameraMode { Walk, Fly, Ride, Sit, Play };
+// Follow: with the eyes of somebody else, or behind that person; Chute: below the player's parachute
+enum class CameraMode { Walk, Fly, Ride, Sit, Play, Follow, Chute };
 
 class Application {
 public:
@@ -64,6 +65,12 @@ private:
     void stampRidePass(const Ride& ride);
     void travelTo(int place);       // walk to a place chosen on the map
     void takePhoto();
+    void follow(int group, int who);          // see the park like somebody else
+    void leaveFollow();
+    void updateFollow(float dt);
+    void jumpWithParachute();
+    void updateChute(float dt);
+    bool outOfBody() const { return m_mode == CameraMode::Follow || m_mode == CameraMode::Chute; }
     void setPaused(bool paused);
 
     Platform      m_platform;
@@ -77,6 +84,7 @@ private:
     GameContext   m_ctx;
     std::unique_ptr<Park> m_park;
     DayNightCycle m_dayNight;
+    SeasonCycle m_seasons;
     FrameLighting m_lighting;
     std::vector<PointLight> m_allPointLights;
     std::vector<SpotLight>  m_allSpotLights;
@@ -95,6 +103,15 @@ private:
     float m_standYaw = 0.0f, m_standPitch = 0.0f;
     float m_seated = 0.0f;        // 0 = standing .. 1 = sitting
     bool  m_gettingUp = false;
+
+    // following: 0 = visitors, 1 = people on the rides, 2 = parachutists
+    static const int GROUPS = 3;
+    int   groupSize(int group) const;
+    int   m_group = 0, m_who[GROUPS] = {0, 0, 0};
+    bool  m_fromBehind = false;
+    vec3  m_followView = vec3(0.0f, 0.0f, -1.0f), m_followUp = vec3(0.0f, 1.0f, 0.0f);
+    bool  m_followStarts = true;  // no smoothing in the first frame
+    std::string m_followName;
 
     Conversation m_talk;
     int   m_personInView = -1;    // somebody close enough to talk to

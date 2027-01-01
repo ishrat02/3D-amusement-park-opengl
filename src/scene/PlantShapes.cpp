@@ -55,7 +55,8 @@ struct LeafSpot {
 };
 
 // Uses the first 'count' leaves; fewer leaves are drawn larger, so that they cover the same area.
-void addLeaves(MeshBuilder& b, const std::vector<LeafSpot>& spots, int count, float width, bool detailed) {
+// kind: added to the random number of the leaf, see season.glsl
+void addLeaves(MeshBuilder& b, const std::vector<LeafSpot>& spots, int count, float width, bool detailed, float kind = 0.0f) {
     count = mini(count, (int)spots.size());
     float grow = std::pow((float)spots.size() / maxi(count, 1), 0.47f);
     for (int i = 0; i < count; ++i) {
@@ -63,7 +64,7 @@ void addLeaves(MeshBuilder& b, const std::vector<LeafSpot>& spots, int count, fl
         float size = s.size * grow;
         // larger leaves stand for a group around the same place
         vec3 base = s.pos - s.dir * (0.5f * (size - s.size));
-        PlantShapes::leaf(b, base, s.dir, s.up, size, size * width, s.light, s.color, (float)(i % 61) / 61.0f, detailed);
+        PlantShapes::leaf(b, base, s.dir, s.up, size, size * width, s.light, s.color, kind + (float)(i % 61) / 61.0f, detailed);
     }
 }
 
@@ -527,10 +528,10 @@ void growBush(const BushStyle& s, PlantModel& out) {
             vec3 d = core.vertices[i].normal, q = vec3(d.x * crown.radius.x, d.y * crown.radius.y, d.z * crown.radius.z);
             vec3 p = crown.center + q * (rough / crown.depth(crown.center + q));
             core.vertices[i].position = vec3(p.x, maxf(p.y, 0.0f), p.z);
-            core.vertices[i].surface = vec4(1.0f, 0.5f, 0.5f, core.vertices[i].surface.w);
+            core.vertices[i].surface = vec4(1.0f, 0.5f, 2.5f, core.vertices[i].surface.w);
         }
         b.append(core, mat4());
-        addLeaves(b, spots, counts[lod], 0.58f, lod == 0);
+        addLeaves(b, spots, counts[lod], 0.58f, lod == 0, 2.0f);
     }
 
     // blossoms: five petals around a yellow middle
@@ -545,10 +546,13 @@ void growBush(const BushStyle& s, PlantModel& out) {
             float a = TWO_PI * k / 5.0f;
             vec3 d = normalize(e1 * std::cos(a) + e2 * std::sin(a) + axis * 0.35f);
             for (int lod = 0; lod < 2; ++lod)
-                leaf(out.lod[lod], p, d, perpendicular(d, axis), size, size * 0.85f, axis, color, 0.5f, lod == 0);
+                leaf(out.lod[lod], p, d, perpendicular(d, axis), size, size * 0.85f, axis, color, 4.5f, lod == 0);
         }
-        if (i % 2 == 0) leaf(out.lod[2], p - e1 * size, e1, axis, size * 2.2f, size * 2.0f, axis, color, 0.5f, false);
-        out.lod[0].addSphere(translate(p + axis * 0.008f) * scale(0.018f), Materials::foliage(rgb(235, 190, 60)), 5, 4);
+        if (i % 2 == 0) leaf(out.lod[2], p - e1 * size, e1, axis, size * 2.2f, size * 2.0f, axis, color, 4.5f, false);
+        MeshBuilder heart;
+        heart.addSphere(translate(p + axis * 0.008f) * scale(0.018f), Materials::leaf(rgb(235, 190, 60)), 5, 4);
+        for (size_t v = 0; v < heart.vertices.size(); ++v) heart.vertices[v].surface = vec4(1.0f, 0.5f, 4.5f, heart.vertices[v].surface.w);
+        out.lod[0].append(heart, mat4());
     }
 }
 

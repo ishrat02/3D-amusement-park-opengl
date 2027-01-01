@@ -68,11 +68,12 @@ void Park::buildGround() {
     b.addPlaneGrid(translate(0.0f, 0.0f, 0.0f) * scale(200.0f, 1.0f, 230.0f), grass(rgb(88, 122, 58)), 100, 115);
     for (size_t i = start; i < b.vertices.size(); ++i) {
         Vertex& v = b.vertices[i];
-        float f = grassVariation(v.position.x, v.position.z);
+        const float edge = maxf(std::fabs(v.position.x) / 100.0f, std::fabs(v.position.z) / 115.0f);
+        float f = lerpf(grassVariation(v.position.x, v.position.z), 0.9f, smoothstep(0.65f, 0.98f, edge));     // no visible border
         v.color.x *= f; v.color.y *= f; v.color.z *= f;
     }
     // huge distant ground (slightly lower to avoid z-fighting)
-    b.addPlaneGrid(translate(0.0f, -0.05f, 0.0f) * scale(1600.0f, 1.0f, 1600.0f), grass(rgb(84, 117, 56)), 4, 4);
+    b.addPlaneGrid(translate(0.0f, -0.05f, 0.0f) * scale(1600.0f, 1.0f, 1600.0f), grass(rgb(88, 122, 58) * 0.9f), 4, 4);
 }
 
 // ------------------------------------------------------------------- paths --

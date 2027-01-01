@@ -16,6 +16,7 @@ struct HudInfo {
     bool  showHelp = true, showDebug = false, paused = false, rayTracing = false;
     const char* shadingMode = "PHONG";
     const char* lightingMode = "DAY";
+    const char* season = "SUMMER";
     const char* cameraMode = "WALK";
     int   balance = 0, tickets = 0;
     std::string prompt;

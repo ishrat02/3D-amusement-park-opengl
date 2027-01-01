@@ -44,6 +44,11 @@ struct Speech {
 class Crowd {
 public:
     explicit Crowd(const GameContext& ctx) : m_ctx(ctx) { m_popcorn.build(); }
+    ~Crowd();
+
+    // Scarves, woollen hats, long sleeves and trousers. cold = 0 .. 1; not everybody changes at the same moment.
+    // The warm clothes are modelled in the background when they are needed for the first time (wait: right now).
+    void dressFor(float cold, bool wait = false);
 
     // ---- setup (done by the Park) ----
     // Way point at (x, z); people pass within 'spread' metres of it.
@@ -81,6 +86,13 @@ public:
     Visitor visitor(int id) const;
     vec3 facePosition(int id) const;
     void setSpeech(const Speech& s);
+
+    // ---- seeing the park through the eyes of somebody else ----
+    struct Eyes { mat4 head; vec3 chest; float yaw; bool rides; std::string where; };       // head: origin between the eyes; yaw of the body
+    Eyes walkerEyes(int i) const;
+    int  riderCount() const { return (int)m_riders.size(); }
+    Eyes riderEyes(int i) const;
+    void drawFigure(Renderer& r, int model, const mat4& hips, const PosedBones& bones) const;       // standing figure, M = hip joints
 
     const PopcornModel& popcorn() const { return m_popcorn; }
     int walkerCount() const { return (int)m_walkers.size(); }
@@ -123,6 +135,9 @@ private:
     struct Rider { const Ride* ride; int seat; bool mainSeat; mat4 local; int model; bool shins, raiseArms; int pose; };
 
     void buildModels();
+    static std::vector<PersonStyle> styles();
+    const PersonModel& figure(int model) const;
+    static unsigned long __stdcall sculptWarm(void* crowd);
     void chooseNext(Walker& w);
     int  nextModel(bool child = false);
     static int detailFor(const Renderer& r, float dist);
@@ -138,7 +153,10 @@ private:
     void updatePoses(float dt);                         // bones of all people close enough to be seen
 
     const GameContext& m_ctx;
-    std::vector<std::unique_ptr<PersonModel> > m_models;
+    std::vector<std::unique_ptr<PersonModel> > m_models, m_warmModels;
+    std::vector<PersonShape> m_warmShapes;             // made by another thread, then copied to the graphics card
+    void* m_tailor = nullptr;                           // ... this one
+    float m_cold = 0.0f;
     std::vector<Node> m_nodes;
     struct Obstacle { vec3 center; float radius; };
     std::vector<Obstacle> m_obstacles;

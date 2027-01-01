@@ -22,14 +22,14 @@ static vec3 directionFromAngles(float azimuthDeg, float elevationDeg) {
     return normalize(vec3(std::sin(az) * std::cos(el), std::sin(el), -std::cos(az) * std::cos(el)));
 }
 
-void DayNightCycle::apply(FrameLighting& L) const {
+void DayNightCycle::apply(FrameLighting& L, float sunHeight) const {
     float t = m_progress, n = m_night;
 
     // --- directional light: the sun sinks below the horizon, then the moon rises. ---
     // Both have no intensity at the moment of the exchange, so the shadows never jump.
     if (t < SUNSET_END) {
         float x = t / SUNSET_END;
-        float elevation = lerpf(cfg.sunElevation, -4.0f, 0.5f * x + 0.5f * smoothstep01(x));
+        float elevation = lerpf(cfg.sunElevation * sunHeight, -4.0f, 0.5f * x + 0.5f * smoothstep01(x));
         // Low sun: the light travels a long way through the air, which scatters blue away.
         float low = 1.0f - ramp(3.0f, 32.0f, elevation);
         L.sunDirection = directionFromAngles(cfg.sunAzimuth + 25.0f * x, elevation);
@@ -63,6 +63,41 @@ void DayNightCycle::apply(FrameLighting& L) const {
     L.fogDensity = lerpf(cfg.fogDensityDay, cfg.fogDensityNight, n);
     L.emissiveScale = lerpf(0.55f, 2.4f, n);
     L.night = n;
+}
+
+const char* SeasonCycle::name() const {
+    static const char* const names[4] = {"SPRING", "SUMMER", "AUTUMN", "WINTER"};
+    return names[(int)m_target];
+}
+
+void SeasonCycle::update(float dt) {
+    const float CHANGE = 6.0f;                               // seconds
+    const vec4 to = goal();
+    float *w = &m_weights.x;
+    const float* g = &to.x;
+    float sum = 0.0f;
+    for (int i = 0; i < 4; ++i) {
+        w[i] = w[i] < g[i] ? minf(g[i], w[i] + dt / CHANGE) : maxf(g[i], w[i] - dt / CHANGE);
+        sum += w[i];
+    }
+    for (int i = 0; i < 4; ++i) w[i] /= sum;
+}
+
+void SeasonCycle::apply(FrameLighting& L) const {
+    const float spring = m_weights.x, autumn = m_weights.z, winter = m_weights.w, day = 1.0f - L.night;
+    // autumn: low golden sun and haze; winter: weak sun behind grey clouds
+    L.sunColor = L.sunColor * (vec3(1.0f) + vec3(0.02f, -0.07f, -0.20f) * autumn + vec3(-0.42f, -0.38f, -0.30f) * winter);
+    L.ambient = L.ambient * (vec3(1.0f) + vec3(0.04f, -0.01f, -0.10f) * autumn + vec3(0.06f, 0.02f, -0.02f) * winter);
+    L.discColor = L.discColor * (1.0f - 0.65f * winter);
+    L.haloColor = L.haloColor * (1.0f - 0.35f * winter);
+    const float clear = 1.0f - 0.7f * L.dusk;
+    L.skyZenith = mix(L.skyZenith, mix(vec3(0.014f, 0.018f, 0.034f), vec3(0.30f, 0.38f, 0.50f), day), 0.75f * winter * clear);
+    L.skyHorizon = mix(L.skyHorizon, mix(vec3(0.050f, 0.060f, 0.095f), vec3(0.62f, 0.67f, 0.74f), day), 0.85f * winter * clear);
+    L.skyHorizon = mix(L.skyHorizon, vec3(0.62f, 0.64f, 0.70f), 0.55f * autumn * clear * day);
+    L.skyZenith = mix(L.skyZenith, vec3(0.10f, 0.27f, 0.60f), 0.5f * spring * clear * day);
+    L.fogColor = L.skyHorizon;
+    L.fogDensity *= 1.0f + 0.25f * autumn + 0.45f * winter;
+    L.clouds = 0.03f * spring + 0.07f * autumn + 0.30f * winter;
 }
 
 float selectPointLights(const std::vector<PointLight>& all, const vec3& cam, std::vector<PointLight>& out) {

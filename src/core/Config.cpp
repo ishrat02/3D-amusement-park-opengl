@@ -32,6 +32,7 @@ int buildTable(ConfigEntry* t) {
     ENTRY("FOG_DENSITY_DAY", fogDensityDay)       ENTRY("FOG_DENSITY_NIGHT", fogDensityNight)
     ENTRY("BLOOM", bloom)                         ENTRY("AMBIENT_OCCLUSION", ambientOcclusion)
     ENTRY("GRASS_BLADES", grassBlades)
+    ENTRY("SEASON", season)
     ENTRY("WIND", wind)
     ENTRY("DAY_NIGHT_TRANSITION", dayNightTransition)
     ENTRY("SHADOW_MAP_SIZE", shadowMapSize)       ENTRY("SHADOW_BIAS", shadowBias)

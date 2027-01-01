@@ -34,6 +34,9 @@ if(MSVC)
 else()
     target_compile_options(AmusementPark PRIVATE -Wall -O2)
     target_link_options(AmusementPark PRIVATE -static-libgcc -static-libstdc++)
+    if(CMAKE_SIZEOF_VOID_P EQUAL 4)
+        target_link_options(AmusementPark PRIVATE -Wl,--large-address-aware)   # up to 4 GB of memory
+    endif()
 endif()
 
 source_group(TREE "${CMAKE_SOURCE_DIR}" FILES ${SOURCES} ${SHADERS})

@@ -18,7 +18,7 @@ DWORD WINAPI worker(LPVOID data) {
 }
 }
 
-void parallelFor(int count, const std::function<void(int)>& job) {
+void parallelFor(int count, const std::function<void(int)>& job, bool background) {
     SYSTEM_INFO info;
     GetSystemInfo(&info);
     int extra = (int)info.dwNumberOfProcessors - 1;
@@ -30,6 +30,7 @@ void parallelFor(int count, const std::function<void(int)>& job) {
     int started = 0;
     for (int i = 0; i < extra; ++i) {
         HANDLE t = CreateThread(nullptr, 0, worker, &w, 0, nullptr);
+        if (t && background) SetThreadPriority(t, THREAD_PRIORITY_LOWEST);
         if (t) threads[started++] = t;
     }
     worker(&w);                                            // this thread helps, too

@@ -15,6 +15,9 @@
 #define MOVE_STREAM  20
 #define MOVE_BLADE   27
 #define MOVE_LED     28
+#define MOVE_FLAKE   30
+
+#include "season.glsl"
 
 // ---- people: a mesh that is bent by a skeleton (SKINNING) ----
 // Every vertex follows up to four bones. A bone is a DUAL QUATERNION (rotation +
@@ -46,6 +49,7 @@ void skin(inout vec3 p, inout vec3 n) {
 }
 
 uniform float uTime;
+uniform float uEmissiveScale;
 uniform float uWind;      // 0 = calm, 1 = light breeze
 uniform vec4  uBurst;     // fireworks: centre of the explosion, seconds since then
 
@@ -151,19 +155,59 @@ void growBlade(mat4 model, float height, inout vec3 p, inout vec4 surface, inout
     float d = distance(root, eye), density = 1.0 / (1.0 + d * d / 24.0);
     float grow = smoothstep(0.0, 0.08, density + 0.04 - surface.z) * (1.0 - smoothstep(0.55 * GRASS_RANGE, GRASS_RANGE, d)) * step(0.5, ground.r);
     vec3 way = p - root;
+    grow *= 1.0 - uSeason.w * smoothstep(0.004, 0.022, surface.z);       // only a few dry tufts look out of the snow
     way.xz *= 1.0 + 0.18 * d;                            // fewer blades have to cover the same ground
     float gust = 0.6 + 0.4 * sin(uTime * 0.35 + root.x * 0.03), a = dot(root.xz, vec2(0.9, 0.6));
     way.xz += uWind * gust * height * height * vec2(0.007 + 0.010 * sin(uTime * 2.3 + a), 0.008 * sin(uTime * 1.9 + a * 1.4));
     p = root + way * grow;
     color *= 2.0 * ground.g * 255.0 / 254.0;
+    float shade = dot(color, vec3(0.3, 0.6, 0.1)) / 0.41;
+    color = mix(color, color * vec3(0.98, 1.10, 0.84), uSeason.x);
+    color = mix(color, color * vec3(1.30, 1.00, 0.78), uSeason.z);
+    color = mix(color, vec3(0.66, 0.57, 0.38) * shade, uSeason.w);
+    if (uSeason.z > 0.0) {                               // fallen leaves lie on the blades
+        float leaf = fallenLeaf(floor(root.xz / LEAF_CELL), 0.85 * uSeason.z);
+        if (leaf >= 0.0 && distance(fract(root.xz / LEAF_CELL), vec2(0.5)) < 0.36) color = autumnLeaf(leaf) * 0.95;
+    }
     surface.xyz = vec3(root.xz, height);
 }
 
 // Lamps of the light show: the glare of a small bright lamp looks bigger than the lamp
 // itself, so at night the sphere grows with the distance and stays visible far away.
-uniform float uEmissiveScale;
 vec3 lampGlare(vec3 worldPos, vec3 normal, vec3 eye) {
     return normal * 0.0021 * min(distance(worldPos, eye), 90.0) * clamp((uEmissiveScale - 0.6) / 1.5, 0.0, 1.0);
+}
+
+// Snowflakes, falling leaves and petals: a box full of them moves with the camera. A flake that
+// leaves the box on one side comes back on the other, so a few thousand are enough for the whole park.
+// p = corner (-1 .. 1) and order (0 .. 1), surface = place in the box
+void driftFlake(inout vec3 p, inout vec3 n, inout vec4 surface, inout vec3 color, vec3 eye) {
+    vec2 corner = p.xy;
+    vec3 seed = surface.xyz;
+    float order = p.z, random = fract(order * 977.0), other = fract(order * 3571.0);
+    bool snow = uSeason.w > max(uSeason.x, uSeason.z), leaf = !snow && uSeason.z > uSeason.x;
+    float share = clamp(2.0 * max(uSeason.w, max(uSeason.x, uSeason.z)) - 1.0, 0.0, 1.0);
+    share *= snow ? 1.0 : (leaf ? 0.030 : 0.020);
+    vec3 box = vec3(26.0, 15.0, 26.0);
+    vec3 fall = snow ? vec3(0.55, -1.05 - 0.45 * random, 0.25) : (leaf ? vec3(0.75, -0.75 - 0.35 * random, 0.30) : vec3(0.55, -0.45 - 0.2 * random, 0.20));
+    fall.xz *= 0.4 + 0.6 * uWind;
+    float swing = snow ? 0.10 : 0.32, t = uTime * (0.9 + 0.8 * random) + 40.0 * random;
+    vec3 at = seed * box + fall * uTime + swing * vec3(sin(t * 1.9), 0.25 * sin(t * 3.8), cos(t * 1.6));
+    vec3 middle = eye + (fract((at - eye) / box) - 0.5) * box;
+    vec3 toEye = eye - middle;
+    float d = max(length(toEye), 0.01);
+    float opacity = (1.0 - smoothstep(9.0, 12.5, d)) * smoothstep(0.25, 0.8, d);
+    if (order >= share || middle.y < 0.02 || opacity <= 0.0 || openSky(middle) < 0.5) { p = vec3(0.0, -900.0, 0.0); return; }
+    vec3 right = normalize(cross(vec3(0.0, 1.0, 0.0), toEye) + vec3(1e-4)), up = cross(toEye / d, right);
+    float size = snow ? 0.0065 + 0.0075 * other : (leaf ? 0.034 + 0.016 * other : 0.0095);
+    float shown = max(size, 0.00085 * d);
+    opacity *= min(1.0, 1.6 * size * size / (shown * shown));
+    float turn = t * (snow ? 0.0 : 2.3), tumble = snow ? 1.0 : 0.25 + 0.75 * abs(sin(t * 1.7));
+    vec2 q = vec2(corner.x * cos(turn) - corner.y * sin(turn), (corner.x * sin(turn) + corner.y * cos(turn)) * tumble);
+    p = middle + (right * q.x + up * q.y) * shown;
+    n = vec3(0.0, 1.0, 0.0);
+    color = snow ? mix(vec3(0.80, 0.83, 0.90), vec3(1.0), clamp((uEmissiveScale - 0.6) / 1.5, 0.0, 1.0)) : (leaf ? autumnLeaf(0.95 * random) : mix(vec3(0.98, 0.78, 0.85), vec3(0.98, 0.95, 0.94), step(0.5, random)));
+    surface.xyz = vec3(corner, snow ? opacity : -opacity);
 }
 
 // Leaves and branches, in world space: slow swaying of the crown + fast flutter.

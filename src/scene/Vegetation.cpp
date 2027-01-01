@@ -91,6 +91,7 @@ void Vegetation::draw(Renderer& r) const {
         const Plant& p = *visible[i].second;
         bool bush = p.model >= FIRST_BUSH;
         float d = visible[i].first / p.size;
+        if (p.model < FIRST_CONIFER) d *= 1.0f - 0.8f * r.season.w;           // bare trees show their thin twigs
         int lod = d < (bush ? 6.0f : 8.0f) ? 0 : (d < (bush ? 16.0f : 26.0f) ? 1 : 2);
         r.setTint(p.tint);
         r.draw(m_models[p.model]->lod[lod], translate(p.pos) * rotateY(p.yaw) * scale(p.size));

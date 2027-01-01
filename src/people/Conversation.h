@@ -32,6 +32,7 @@ struct ParkKnowledge {
     bool fireworks = false;          // a show is running
     int  popcornPrice = 0, sodaPrice = 0, credits = 0, ticketsOwned = 0;
     bool night = false;
+    Season season = Season::Summer;
     vec3 playerPos, playerView;
 };
 

@@ -1,4 +1,7 @@
 #include "people/Crowd.h"
+#include <windows.h>
+#undef near
+#undef far
 #include <algorithm>
 #include "core/Config.h"
 #include "core/Parallel.h"
@@ -21,14 +24,14 @@ float yawOf(const vec3& d) { return std::atan2(-d.x, -d.z); }     // rotateY(yaw
 }
 
 // ------------------------------------------------------------------- setup --
-void Crowd::buildModels() {
+std::vector<PersonStyle> Crowd::styles() {
     typedef PersonStyle P;
     const vec3 skin[5] = {rgb(222, 180, 156), rgb(204, 158, 128), rgb(172, 125, 96), rgb(130, 90, 68), rgb(92, 64, 50)};
     const vec3 black = rgb(30, 25, 23), brown = rgb(74, 48, 32), chestnut = rgb(104, 62, 38), blond = rgb(188, 150, 92), gray = rgb(158, 156, 152);
     const vec3 jeans = rgb(58, 76, 108), darkJeans = rgb(38, 46, 66), charcoal = rgb(52, 53, 58), khaki = rgb(150, 132, 102), olive = rgb(86, 90, 64);
     const vec3 tan = rgb(128, 88, 58), dark = rgb(40, 38, 40);
     const float TEE = 0.17f, HALF = 0.24f, LONG = 0.505f;
-    const PersonStyle styles[] = {
+    const PersonStyle all[] = {
         // skin    hair      shirt               trousers/skirt      shoes  hair style   bottom      sleeve female build  cap    glasses backpack beard child  shirt cloth, bottom cloth
         {skin[0], brown,    rgb(150, 54, 50),   jeans,              rgb(186, 48, 44), P::Short,    P::Trousers, TEE,  false, 0.30f, false, false, false, false, false, P::Plain, P::Denim},
         {skin[1], black,    rgb(228, 224, 214), rgb(136, 58, 78),   tan,   P::Long,     P::Skirt,    TEE,  true,  0.15f, false, false, false, false, false, P::Stripes, P::Plain},
@@ -49,7 +52,13 @@ void Crowd::buildModels() {
         {skin[3], black,    rgb(84, 142, 186),  olive,              rgb(204, 74, 44), P::Curly,    P::Trousers, TEE,  false, 0.10f, false, false, false, false, true, P::Plain, P::Plain},
         {skin[2], brown,    rgb(110, 162, 104), darkJeans,          rgb(92, 150, 128), P::Long,     P::Trousers, LONG, true,  0.10f, false, false, false, false, true, P::Knit, P::Denim},
     };
-    const int count = (int)(sizeof(styles) / sizeof(styles[0]));
+    return std::vector<PersonStyle>(all, all + sizeof(all) / sizeof(all[0]));
+}
+
+void Crowd::buildModels() {
+    typedef PersonStyle P;
+    const std::vector<PersonStyle> styles = Crowd::styles();
+    const int count = (int)styles.size();
     // Sculpting takes time, so the figures are computed on all processor cores.
     const int LEVELS = PersonModel::DETAIL_LEVELS;
     std::vector<PersonShape> shapes(2 * count * LEVELS);              // first all standing, then the sitting ones
@@ -64,6 +73,56 @@ void Crowd::buildModels() {
         Traits t = {styles[i].female, styles[i].hair == P::Thin, styles[i].bottom == P::Skirt};
         m_traits.push_back(t);
     }
+}
+
+// The same people in warm clothes. The colour of the shirt stays, because the face depends on it.
+unsigned long __stdcall Crowd::sculptWarm(void* crowd) {
+    typedef PersonStyle P;
+    Crowd& c = *static_cast<Crowd*>(crowd);
+    std::vector<PersonStyle> styles = Crowd::styles();
+    const int count = (int)styles.size(), LEVELS = PersonModel::DETAIL_LEVELS;
+    for (int i = 0; i < count; ++i) {
+        P& s = styles[i];
+        s.warm = true;
+        s.sleeve = 0.505f;
+        if (s.bottom == P::Shorts) s.bottom = P::Trousers;
+        if (s.shirtCloth != P::Checks) s.shirtCloth = P::Knit;
+        s.cap = s.cap || (s.hair != P::Bun && (s.child || i % 3 != 0));       // hats for most of them
+    }
+    parallelFor(2 * count, [&](int i) { PersonModel::sculpt(styles[i % count], &c.m_warmShapes[i * LEVELS], i >= count); }, true);
+    return 0;
+}
+
+void Crowd::dressFor(float cold, bool wait) {
+    m_cold = cold;
+    const size_t count = m_models.size();
+    if (count == 0 || m_warmModels.size() == count || (cold <= 0.0f && !m_tailor)) return;
+    if (!m_tailor) {
+        m_warmShapes.assign(2 * count * PersonModel::DETAIL_LEVELS, PersonShape());
+        m_tailor = CreateThread(nullptr, 0, sculptWarm, this, 0, nullptr);
+        if (!m_tailor) return;
+    }
+    if (WaitForSingleObject(m_tailor, wait ? INFINITE : 0) != WAIT_OBJECT_0) return;
+    do {                                                              // one figure per frame, so the picture does not stop
+        const size_t i = m_warmModels.size(), LEVELS = PersonModel::DETAIL_LEVELS;
+        m_warmModels.push_back(std::unique_ptr<PersonModel>(new PersonModel()));
+        m_warmModels.back()->upload(&m_warmShapes[i * LEVELS], &m_warmShapes[(count + i) * LEVELS]);
+    } while (wait && m_warmModels.size() < count);
+    if (m_warmModels.size() < count) return;
+    std::vector<PersonShape>().swap(m_warmShapes);
+    CloseHandle(m_tailor);
+    m_tailor = nullptr;
+}
+
+Crowd::~Crowd() {
+    if (!m_tailor) return;
+    WaitForSingleObject(m_tailor, INFINITE);
+    CloseHandle(m_tailor);
+}
+
+const PersonModel& Crowd::figure(int model) const {
+    const bool warm = m_warmModels.size() == m_models.size() && m_cold > 0.25f + 0.6f * model / m_models.size();
+    return *(warm ? m_warmModels : m_models)[model];
 }
 
 // Deals the models out in turn (step 5 has no common factor with the number of adults),
@@ -618,6 +677,25 @@ void Crowd::updatePoses(float dt) {
     }
 }
 
+Crowd::Eyes Crowd::walkerEyes(int i) const {
+    const Walker& w = m_walkers[i];
+    const mat4 hips = walkerMatrix(w) * translate(0.0f, w.bones.hipHeight, 0.0f);
+    Eyes e = {hips * w.bones.head, transformPoint(hips, vec3(0.0f, 0.42f, 0.0f)), w.yaw, false, w.snack.fill > 0.0f ? (w.snack.arms.drink ? "with a soda" : "with popcorn") : ""};
+    return e;
+}
+
+Crowd::Eyes Crowd::riderEyes(int i) const {
+    const Rider& p = m_riders[i];
+    const mat4 hips = p.ride->seatMatrix(p.seat) * p.local;
+    const PosedBones& bones = p.raiseArms && p.ride->state() == RideState::Running ? m_riderPoses[p.pose].cheering : m_riderPoses[p.pose].bones;
+    Eyes e = {hips * bones.head, transformPoint(hips, vec3(0.0f, 0.42f, 0.0f)), yawOf(transformVector(hips, vec3(0.0f, 0.0f, -1.0f))), true, p.ride->name()};
+    return e;
+}
+
+void Crowd::drawFigure(Renderer& r, int model, const mat4& hips, const PosedBones& bones) const {
+    figure(model).draw(r, hips * translate(0.0f, -bones.hipHeight, 0.0f), bones, detailFor(r, distance(hips.translation(), r.cameraPosition())));
+}
+
 vec3 Crowd::resolvePlayer(const vec3& p, float radius) const {
     vec3 out = p;
     for (size_t i = 0; i < m_walkers.size(); ++i) {
@@ -641,7 +719,7 @@ void Crowd::draw(Renderer& r) const {
         const Walker& w = m_walkers[i];
         float dist = distance(w.pos, m_viewer);
         if (dist > range || !r.isVisible(w.pos - extent, w.pos + top)) continue;
-        m_models[w.model]->draw(r, walkerMatrix(w), w.bones, detailFor(r, dist));
+        figure(w.model).draw(r, walkerMatrix(w), w.bones, detailFor(r, dist));
         drawSnack(r, walkerMatrix(w) * translate(0.0f, w.bones.hipHeight, 0.0f), w.bones, w.snack, dist);
     }
     for (size_t i = 0; i < m_flights.size(); ++i) {
@@ -656,8 +734,8 @@ void Crowd::draw(Renderer& r) const {
         const Fixed& f = m_fixed[i];
         float dist = distance(f.pos, m_viewer);
         if (dist > range || !r.isVisible(f.pos - all, f.pos + top)) continue;
-        if (f.sitting) m_models[f.model]->drawSitting(r, f.root, f.bones, true, detailFor(r, dist));
-        else           m_models[f.model]->draw(r, f.root, f.bones, detailFor(r, dist));
+        if (f.sitting) figure(f.model).drawSitting(r, f.root, f.bones, true, detailFor(r, dist));
+        else           figure(f.model).draw(r, f.root, f.bones, detailFor(r, dist));
         drawSnack(r, f.sitting ? f.root : f.root * translate(0.0f, f.bones.hipHeight, 0.0f), f.bones, f.snack, dist);
     }
     for (size_t i = 0; i < m_riders.size(); ++i) {
@@ -668,6 +746,6 @@ void Crowd::draw(Renderer& r) const {
         float dist = distance(c, m_viewer);
         if (dist > DRAW_DISTANCE || !r.isVisible(c - all, c + all)) continue;
         bool cheering = p.raiseArms && p.ride->state() == RideState::Running;
-        m_models[p.model]->drawSitting(r, M, cheering ? m_riderPoses[p.pose].cheering : m_riderPoses[p.pose].bones, p.shins, detailFor(r, dist));
+        figure(p.model).drawSitting(r, M, cheering ? m_riderPoses[p.pose].cheering : m_riderPoses[p.pose].bones, p.shins, detailFor(r, dist));
     }
 }

@@ -5,6 +5,7 @@
 
 namespace {
 const int NEAR_SHADOW_UNIT = 4; // texture unit of the small shadow map around the viewer
+const int SKY_UNIT = 6;        // texture unit of the park seen from above
 const int LAMP_UNIT = 5;       // texture unit of the light map of the street lamps
 const int GROUND_UNIT = 3;      // texture unit of the ground map
 // Uniform names of the light arrays, generated once: "uPointLights[3].position" ...
@@ -76,8 +77,18 @@ void Renderer::beginShadowPass(const mat4& lightSpace, bool nearViewer) {
     m_shadow.use();
     m_shadow.setMat4("uLightSpace", lightSpace);
     m_shadow.setFloat("uTime", time);
+    m_shadow.setVec4("uSeason", season);
     m_shadow.setFloat("uWind", cfg.wind);
     m_inShadowPass = true;
+}
+
+void Renderer::beginSkyMap() {
+    const float AREA = 90.0f, TOP = 110.0f;
+    if (m_skyMap.size() == 0) m_skyMap.create(2048);
+    m_skyMatrix = ortho(-AREA, AREA, -AREA, AREA, 1.0f, TOP + 3.0f) * lookAt(vec3(2.0f, TOP, 12.0f), vec3(2.0f, 0.0f, 12.0f), vec3(0, 0, -1));
+    beginShadowPass(m_skyMatrix);
+    m_skyMap.bindForWriting();
+    glClear(GL_DEPTH_BUFFER_BIT);
 }
 
 void Renderer::endShadowPass(int w, int h) {
@@ -115,6 +126,7 @@ void Renderer::beginScenePass(const mat4& view, const mat4& proj, const vec3& ca
 
     m_shadowMap.bindTexture(0);
     m_nearShadowMap.bindTexture(NEAR_SHADOW_UNIT);
+    if (m_skyMap.size() > 0) m_skyMap.bindTexture(SKY_UNIT);
     if (m_lampMap) { glActiveTexture(GL_TEXTURE0 + LAMP_UNIT); glBindTexture(GL_TEXTURE_2D, m_lampMap); }
     glActiveTexture(GL_TEXTURE0);
     const bool phong = shadingMode == ShadingMode::Phong;
@@ -134,6 +146,10 @@ void Renderer::startSceneShader(Shader& s, const mat4& view, const mat4& proj, c
     s.setInt("uNearShadowMap", NEAR_SHADOW_UNIT);
     s.setInt("uGround", GROUND_UNIT);
     s.setInt("uLampMap", LAMP_UNIT);
+    s.setInt("uSkyMap", SKY_UNIT);
+    s.setMat4("uSkyMatrix", m_skyMatrix);
+    s.setVec4("uSeason", season);
+    s.setFloat("uSnow", 0.0f);
     s.setVec4("uLampRect", m_lampRect);
     s.setVec4("uLampFade", vec4(L.lampCutoff, LIGHT_FADE_BAND, m_lampMap ? L.night : 0.0f, 0.0f));
     s.setVec3("uTint", vec3(1.0f));
@@ -141,6 +157,10 @@ void Renderer::startSceneShader(Shader& s, const mat4& view, const mat4& proj, c
 
 void Renderer::setTint(const vec3& tint) {
     if (!m_inShadowPass) m_active->setVec3("uTint", tint);
+}
+
+void Renderer::setSnow(bool on) {
+    if (!m_inShadowPass) m_active->setFloat("uSnow", on ? 1.0f : 0.0f);
 }
 
 void Renderer::beginCutout() {
@@ -167,6 +187,7 @@ void Renderer::uploadSky(Shader& s, const FrameLighting& L) {
     s.setVec3("uDuskDirection", L.duskDirection);
     s.setFloat("uDusk", L.dusk);
     s.setFloat("uNight", L.night);
+    s.setFloat("uClouds", L.clouds);
     s.setFloat("uTime", time);
 }
 
@@ -206,7 +227,7 @@ void Renderer::uploadLighting(Shader& s, const FrameLighting& L, const vec3& cam
     s.setFloat("uWind", cfg.wind);
     uploadSky(s, L);                           // reflections in water and glass
     s.setVec3("uFogColor", L.fogColor);
-    s.setFloat("uFogDensity", L.fogDensity);
+    s.setFloat("uFogDensity", L.fogDensity * (1.0f - 0.45f * smoothstep(8.0f, 70.0f, m_cameraPos.y)));      // haze lies near the ground
     s.setFloat("uEmissiveScale", L.emissiveScale);
     s.setFloat("uExposure", cfg.exposure);
     s.setMat4("uLightSpace", L.lightSpace);

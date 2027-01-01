@@ -22,6 +22,7 @@ bool Application::init() {
     // config.ini is searched again now that the executable directory is known
     loadConfig(resolveAssetPath("config.ini"));
     m_ctx.player.balance = (int)cfg.startBalance;
+    m_seasons.set((Season)(((int)cfg.season % 4 + 4) % 4));
 
     glEnable(GL_MULTISAMPLE);
     if (!m_renderer.init()) {
@@ -60,6 +61,7 @@ void Application::createPark() {
     m_park.reset();                       // free the old GPU meshes first
     m_hands.forgetRide();
     m_park.reset(new Park(m_ctx));
+    m_park->crowd().dressFor(m_seasons.weights().w + 0.7f * m_seasons.weights().z, true);
     m_feet = m_park->playerStart();
     m_yaw = m_park->playerStartYaw();
     m_pitch = 4.0f;
@@ -71,6 +73,9 @@ void Application::createPark() {
     m_ctx.playerIsRiding = false;
     m_ctx.playerRide = nullptr;
     m_renderer.createLampMap(m_park->streetLights());
+    m_renderer.beginSkyMap();
+    m_park->drawRoofs(m_renderer);
+    m_renderer.endShadowPass(m_platform.width(), m_platform.height());
 }
 
 void Application::reloadAll() {
@@ -130,13 +135,17 @@ int Application::run() {
                 m_rayTracer.update(m_platform, dt);
             } else {
                 m_dayNight.update(dt);
-                vec3 playerPos = (m_mode == CameraMode::Ride) ? m_camera.position : m_feet;
+                m_seasons.update(dt);
+                m_park->crowd().dressFor(m_seasons.weights().w + 0.7f * m_seasons.weights().z);
+                vec3 playerPos = (m_mode == CameraMode::Ride || outOfBody()) ? m_camera.position : m_feet;
                 m_ctx.playerEye = m_camera.position;
                 updateConversation(dt);
                 m_park->update(dt, playerPos);           // rides animate first ...
                 if (m_mode == CameraMode::Ride) updateRideCamera();   // ... then the camera follows
                 else if (m_mode == CameraMode::Sit) updateSitting(dt);
                 else if (m_mode == CameraMode::Play) updateCanToss(dt);
+                else if (m_mode == CameraMode::Follow) updateFollow(dt);
+                else if (m_mode == CameraMode::Chute) updateChute(dt);
                 else updateWalkOrFly(dt);
                 handleInteractionKeys();
                 updateFireworks(dt);
@@ -227,6 +236,11 @@ void Application::handleGlobalKeys() {
     if (in.keyPressed('N')) {
         m_dayNight.toggle();
         m_ctx.player.notify(m_dayNight.isNight() ? "Night: street lights and ride lights on" : "Day", 2.5f);
+    }
+    if (in.keyPressed('K')) {
+        m_seasons.next();
+        static const char* const text[4] = {"Spring: the trees are in blossom", "Summer", "Autumn: the leaves turn red and gold", "Winter: snow is falling"};
+        m_ctx.player.notify(text[(int)m_seasons.current()], 3.0f);
     }
     // ---- alternate camera (free fly) ----
     if (in.keyPressed('C') && !m_talk.active() && (m_mode == CameraMode::Walk || m_mode == CameraMode::Fly)) {
@@ -521,8 +535,8 @@ void Application::stampRidePass(const Ride& ride) {
 // The hand that holds the string: in front of the player on the left
 void Application::updateBalloon() {
     Balloons& b = m_park->balloons();
-    b.visible = m_mode != CameraMode::Ride;                 // it waits at the entrance of the ride
-    if (m_mode == CameraMode::Fly || m_mode == CameraMode::Ride) return;
+    b.visible = m_mode != CameraMode::Ride && !outOfBody();                 // it waits at the entrance of the ride
+    if (m_mode == CameraMode::Fly || m_mode == CameraMode::Ride || outOfBody()) return;
     const vec3 flat = normalize(vec3(m_camera.forward.x, 0.0f, m_camera.forward.z) + vec3(1e-4f, 0.0f, 0.0f)), right(-flat.z, 0.0f, flat.x);
     b.setHand(m_camera.position + flat * 1.05f - right * 0.80f - vec3(0.0f, 0.82f, 0.0f));
     if (b.held() && !m_talk.active() && m_platform.keyPressed('B')) {
@@ -566,6 +580,9 @@ void Application::travelTo(int place) {
     const ParkMap::Place& p = m_map.places[place];
     if (m_mode == CameraMode::Ride) leaveRide();
     if (m_mode == CameraMode::Play) leaveCanToss();
+    m_park->parachutes().end();
+    m_ctx.playerIsRiding = false;
+    m_camera.up = vec3(0.0f, 1.0f, 0.0f);
     m_mode = CameraMode::Walk;
     m_feet = m_park->collision().resolve(p.arrival, cfg.playerRadius, p.arrival.y);
     m_yaw = p.yaw;
@@ -590,6 +607,148 @@ void Application::takePhoto() {
     m_ctx.player.notify("Photo saved: photos/" + path.substr(path.find_last_of('/') + 1), 3.0f);
 }
 
+// ============================================== other people, parachute ===
+
+int Application::groupSize(int group) const {
+    const Crowd& c = m_park->crowd();
+    return group == 0 ? c.walkerCount() : (group == 1 ? c.riderCount() : (int)Parachutes::GUESTS);
+}
+
+void Application::follow(int group, int who) {
+    if (groupSize(group) == 0) return;
+    if (m_mode != CameraMode::Follow) m_fromBehind = false;
+    m_mode = CameraMode::Follow;
+    m_group = group;
+    m_who[group] = (who % groupSize(group) + groupSize(group)) % groupSize(group);
+    m_rideYaw = m_ridePitch = 0.0f;
+    m_followStarts = true;
+    m_ctx.playerIsRiding = true;                                      // nobody looks at the camera or steps aside
+    m_showMap = false;
+    updateFollow(0.0f);
+}
+
+void Application::leaveFollow() {
+    if (m_park->parachutes().playerFlies()) { m_mode = CameraMode::Chute; m_rideYaw = 0.0f; m_ridePitch = -12.0f; m_followStarts = true; return; }
+    m_mode = CameraMode::Walk;
+    m_ctx.playerIsRiding = false;
+    m_camera.up = vec3(0.0f, 1.0f, 0.0f);
+    m_walkAmount = 0.0f;
+}
+
+// Eyes: the camera moves with the head bone of the person. Behind: it circles around the person.
+void Application::updateFollow(float dt) {
+    Platform& in = m_platform;
+    Parachutes& chutes = m_park->parachutes();
+    if (chutes.playerLanded()) {                                      // the own parachute came down in the meantime
+        m_feet = m_park->collision().resolve(chutes.position(Parachutes::PLAYER) - vec3(0.0f, 0.8f, 0.0f), cfg.playerRadius, 0.0f);
+        m_feet.y = m_park->collision().groundHeight(m_feet.x, m_feet.z);
+        chutes.end();
+        m_ctx.player.notify("Your parachute has landed.  Q: go on from there", 3.5f);
+    } else if (chutes.playerFlies()) chutes.steer(0.0f, 0.0f);
+
+    const Crowd& crowd = m_park->crowd();
+    const int who = m_who[m_group];
+    Crowd::Eyes e;
+    float reach = 2.7f;
+    if (m_group == 2) {
+        const mat4 hips = chutes.hips(who);
+        e.head = chutes.head(who);
+        e.chest = transformPoint(hips, vec3(0.0f, 1.6f, 0.0f));
+        e.yaw = chutes.yaw(who);
+        e.rides = true;
+        reach = 11.0f;
+        m_followName = "PARACHUTIST " + std::to_string(who + 1);
+    } else if (m_group == 1) {
+        e = crowd.riderEyes(who);
+        reach = 4.0f;
+        m_followName = "SOMEBODY ON THE " + e.where;
+    } else {
+        e = crowd.walkerEyes(who);
+        m_followName = Conversation::nameOf(crowd.visitor(who)) + (e.where.empty() ? "" : " " + e.where);
+    }
+    const float side = m_fromBehind ? 180.0f : 75.0f;
+    m_rideYaw += in.mouseDeltaX() * cfg.mouseSensitivity;
+    m_rideYaw = m_fromBehind ? wrapf(m_rideYaw + 180.0f, 360.0f) - 180.0f : clampf(m_rideYaw, -side, side);
+    m_ridePitch = clampf(m_ridePitch - in.mouseDeltaY() * cfg.mouseSensitivity, m_fromBehind ? -75.0f : -58.0f, m_fromBehind ? 40.0f : 70.0f);
+    const float y = radians(m_rideYaw), p = radians(m_ridePitch);
+    const vec3 local(std::sin(y) * std::cos(p), std::sin(p), -std::cos(y) * std::cos(p));
+
+    const mat4 frame = m_fromBehind ? rotateY(e.yaw) : e.head;
+    vec3 view = normalize(transformVector(frame, local)), up = !m_fromBehind && e.rides ? normalize(transformVector(e.head, vec3(0.0f, 1.0f, 0.0f))) : vec3(0.0f, 1.0f, 0.0f);
+    // the glances of a person are quick: the view follows them more calmly
+    const float calm = m_followStarts ? 1.0f : 1.0f - std::exp(-(e.rides ? 25.0f : 5.0f) * dt);
+    m_followView = normalize(m_followView + (view - m_followView) * calm + vec3(1e-5f, 0.0f, 0.0f));
+    m_followUp = normalize(m_followUp + (up - m_followUp) * calm);
+    m_camera.forward = m_followView;
+    m_camera.up = m_followUp;
+    if (!m_fromBehind) {
+        m_camera.position = transformPoint(e.head, vec3(0.0f, 0.0f, -0.105f));        // just in front of the face
+    } else {
+        // from the shoulders back until something is in the way
+        const vec3 from = e.chest + vec3(0.0f, 0.45f, 0.0f);
+        vec3 at = from;
+        for (float d = 0.0f; d <= reach; d += 0.1f) {
+            const vec3 next = from - m_followView * d;
+            if (next.y < 0.25f || (m_group == 0 && d > 0.4f && horizontalDistance(m_park->collision().resolve(next, 0.18f, next.y, 1), next) > 0.01f)) break;
+            at = next;
+        }
+        m_camera.position = m_followStarts || m_group != 0 ? at : m_camera.position + (at - m_camera.position) * (1.0f - std::exp(-14.0f * dt));
+    }
+    m_followStarts = false;
+}
+
+// Out of a balloon high above the park; two seconds later the canopy opens.
+void Application::jumpWithParachute() {
+    const vec3 from(clampf(0.4f * m_feet.x, -25.0f, 20.0f), 112.0f, clampf(0.4f * m_feet.z + 42.0f, 20.0f, 70.0f));
+    m_park->parachutes().jump(from, 0.0f);
+    m_mode = CameraMode::Chute;
+    m_ctx.playerIsRiding = true;
+    m_fromBehind = false;
+    m_rideYaw = 0.0f;
+    m_ridePitch = -28.0f;
+    m_followStarts = true;
+    m_showMap = false;
+    m_ctx.player.notify("You jump out of the balloon ... the parachute opens by itself!", 3.5f);
+}
+
+void Application::updateChute(float dt) {
+    Platform& in = m_platform;
+    Parachutes& chutes = m_park->parachutes();
+    if (chutes.playerLanded() || !chutes.playerFlies()) {
+        const vec3 p = chutes.position(Parachutes::PLAYER);
+        m_feet = m_park->collision().resolve(vec3(p.x, 0.0f, p.z), cfg.playerRadius, 0.0f);
+        m_feet.y = m_park->collision().groundHeight(m_feet.x, m_feet.z);
+        const float speed = chutes.speed(Parachutes::PLAYER);
+        chutes.end();
+        m_yaw = degrees(std::atan2(m_camera.forward.z, m_camera.forward.x));
+        m_pitch = 0.0f;
+        m_mode = CameraMode::Walk;
+        m_ctx.playerIsRiding = false;
+        m_camera.up = vec3(0.0f, 1.0f, 0.0f);
+        ++m_sound.steps;
+        m_ctx.player.notify(speed < 4.6f ? "A perfect, soft landing!" : "Landed!  Tip: S just above the ground slows you down.", 4.0f);
+        return;
+    }
+    chutes.steer((in.keyDown('W') ? 1.0f : 0.0f) - (in.keyDown('S') ? 1.0f : 0.0f), (in.keyDown('D') ? 1.0f : 0.0f) - (in.keyDown('A') ? 1.0f : 0.0f));
+    const mat4 hips = chutes.hips(Parachutes::PLAYER);
+    m_rideYaw += in.mouseDeltaX() * cfg.mouseSensitivity;
+    m_rideYaw = m_fromBehind ? wrapf(m_rideYaw + 180.0f, 360.0f) - 180.0f : clampf(m_rideYaw, -150.0f, 150.0f);
+    const float lowest = m_fromBehind ? -80.0f : lerpf(-52.0f, -20.0f, smoothstep(50.0f, 120.0f, std::fabs(m_rideYaw)));
+    m_ridePitch = clampf(m_ridePitch - in.mouseDeltaY() * cfg.mouseSensitivity, lowest, m_fromBehind ? 40.0f : 85.0f);
+    const float y = radians(m_rideYaw), p = radians(m_ridePitch);
+    const vec3 local(std::sin(y) * std::cos(p), std::sin(p), -std::cos(y) * std::cos(p));
+    if (m_fromBehind) {
+        m_camera.forward = normalize(transformVector(rotateY(chutes.yaw(Parachutes::PLAYER)), local));
+        m_camera.up = vec3(0.0f, 1.0f, 0.0f);
+        m_camera.position = hips.translation() + vec3(0.0f, 2.6f, 0.0f) - m_camera.forward * 11.0f;
+        m_camera.position.y = maxf(m_camera.position.y, 0.4f);
+    } else {
+        m_camera.forward = normalize(transformVector(hips, local));
+        m_camera.up = normalize(transformVector(hips, vec3(0.0f, 1.0f, 0.0f)));
+        m_camera.position = transformPoint(hips, vec3(0.0f, PersonModel::HIP_TO_EYE, -0.05f));
+    }
+}
+
 // ========================================================= conversations ===
 
 ParkKnowledge Application::parkKnowledge() const {
@@ -609,6 +768,7 @@ ParkKnowledge Application::parkKnowledge() const {
     k.credits = m_ctx.player.balance;
     k.ticketsOwned = m_ctx.player.totalTickets();
     k.night = m_dayNight.isNight();
+    k.season = m_seasons.current();
     k.playerPos = m_feet;
     k.playerView = m_camera.forward;
     return k;
@@ -675,6 +835,36 @@ void Application::handleInteractionKeys() {
         return;
     }
 
+    if (outOfBody()) {
+        if (m_showMap) return;                                        // the arrows belong to the map
+        if (in.keyPressed('L') || in.keyPressed('C')) { m_fromBehind = !m_fromBehind; m_rideYaw = 0.0f; m_ridePitch = m_fromBehind ? -12.0f : 0.0f; m_followStarts = true; }
+        const int sideways = in.keyPressed(Key::Right) ? 1 : (in.keyPressed(Key::Left) ? -1 : 0);
+        const int group = in.keyPressed(Key::Down) ? 1 : (in.keyPressed(Key::Up) ? GROUPS - 1 : 0);
+        if (m_mode == CameraMode::Chute) {
+            if (sideways != 0) follow(2, sideways > 0 ? 0 : Parachutes::GUESTS - 1);
+            else if (in.keyPressed('Q')) {                            // no patience: at once to the ground below
+                m_feet = m_park->parachutes().position(Parachutes::PLAYER);
+                m_feet = m_park->collision().resolve(vec3(m_feet.x, 0.0f, m_feet.z), cfg.playerRadius, 0.0f);
+                m_feet.y = m_park->collision().groundHeight(m_feet.x, m_feet.z);
+                m_yaw = degrees(std::atan2(m_camera.forward.z, m_camera.forward.x));
+                m_pitch = 0.0f;
+                m_park->parachutes().end();
+                leaveFollow();
+            }
+            return;
+        }
+        if (in.keyPressed('Q')) leaveFollow();
+        else if (sideways != 0) { const bool behind = m_fromBehind; follow(m_group, m_who[m_group] + sideways); m_fromBehind = behind; }
+        else if (group != 0) {
+            int g = (m_group + group) % GROUPS;
+            if (groupSize(g) == 0) g = (g + group) % GROUPS;
+            const bool behind = m_fromBehind;
+            follow(g, m_who[g]);
+            m_fromBehind = behind;
+        } else if (in.keyPressed('J') && !m_park->parachutes().playerFlies()) jumpWithParachute();
+        return;
+    }
+
     if (m_mode == CameraMode::Play) {
         if (in.keyPressed('Q')) leaveCanToss();
         else if (in.keyPressed('E') && m_park->canToss().phase() == CanToss::Phase::Finished) playCanToss();
@@ -692,6 +882,18 @@ void Application::handleInteractionKeys() {
     vec3 probe = (m_mode == CameraMode::Fly) ? vec3(m_camera.position.x, 0.0f, m_camera.position.z) : m_feet;
     interactions.update(probe, m_camera.forward);
     if (m_mode == CameraMode::Walk) m_personInView = m_park->crowd().personInView(m_camera.position, m_camera.forward, 2.6f);
+    if (in.keyPressed('L')) {                                         // the person in front of the player, or whoever is closest
+        const Crowd& crowd = m_park->crowd();
+        int who = m_park->crowd().personInView(m_camera.position, m_camera.forward, 30.0f);
+        if (who < 0 || who >= crowd.walkerCount()) {
+            who = 0;
+            for (int i = 1; i < crowd.walkerCount(); ++i)
+                if (distance(crowd.walkerPosition(i), m_camera.position) < distance(crowd.walkerPosition(who), m_camera.position)) who = i;
+        }
+        if (crowd.walkerCount() > 0) follow(0, who); else follow(1, 0);
+        return;
+    }
+    if (in.keyPressed('J')) { jumpWithParachute(); return; }
     if (in.keyPressed('E')) {
         if (m_personInView >= 0) { talkTo(m_personInView); return; }
         interactions.primary();
@@ -727,8 +929,9 @@ void Application::updateSound(float dt) {
     };
 
     float night = m_dayNight.nightFactor();
-    s.birds = 1.0f - night;
-    s.crickets = night;
+    const vec4 season = m_seasons.weights();
+    s.birds = (1.0f - night) * (1.0f + 0.3f * season.x - 0.35f * season.z - 0.85f * season.w);
+    s.crickets = night * (1.0f - 0.5f * season.x - 0.4f * season.z - season.w);
     s.wind = minf(cfg.wind, 2.0f) * clampf(0.55f + 0.04f * ear.y, 0.0f, 1.6f);
     s.fountain = hear(m_park->fountainPosition() + vec3(0.0f, 1.0f, 0.0f), 4.0f, 35.0f, 1.0f);
 
@@ -752,7 +955,8 @@ void Application::updateSound(float dt) {
     // air rushing past the ears on a ride
     float speed = dt > 0.0f ? length(ear - m_lastEar) / dt : 0.0f;
     m_lastEar = ear;
-    float rush = m_mode == CameraMode::Ride ? clampf(speed / 20.0f, 0.0f, 1.3f) : 0.0f;
+    float rush = m_mode == CameraMode::Ride || (outOfBody() && speed < 60.0f) ? clampf(speed / 20.0f, 0.0f, 1.3f) : 0.0f;
+    if (m_mode == CameraMode::Chute || (m_mode == CameraMode::Follow && m_group == 2)) rush = maxf(rush, 0.45f);
     s.rush = rush * rush;
 
     s.stepOnStone = m_park->isPaved(m_feet.x, m_feet.z);
@@ -786,7 +990,10 @@ void Application::render() {
         m_camera.farPlane = cfg.farPlane;
 
         // ---- lights for this frame ----
-        m_dayNight.apply(m_lighting);
+        const vec4 season = m_seasons.weights();
+        m_dayNight.apply(m_lighting, 1.0f - 0.06f * season.x - 0.28f * season.z - 0.42f * season.w);
+        m_seasons.apply(m_lighting);
+        m_renderer.season = season;
         m_lighting.ambient += m_park->fireworks().flash() * m_dayNight.nightFactor();     // bursts light up the park
         float night = m_dayNight.nightFactor();
         m_park->collectLights(m_allPointLights, m_allSpotLights, night);
@@ -800,12 +1007,15 @@ void Application::render() {
 
         // ---- pass 1: shadow maps (depth from the sun): whole park, then the surroundings of the viewer ----
         const bool rides = m_mode == CameraMode::Ride && m_ride;
+        m_park->parachutes().headless = m_mode == CameraMode::Chute && !m_fromBehind;
         m_renderer.beginShadowPass(m_lighting.lightSpace);
         m_park->draw(m_renderer);
         if (rides) m_hands.drawRiding(m_renderer, *m_ride, m_seat);
+        m_park->drawParachutes(m_renderer, m_hands);
         m_renderer.beginShadowPass(m_lighting.nearLightSpace, true);
         m_park->draw(m_renderer);
         if (rides) m_hands.drawRiding(m_renderer, *m_ride, m_seat);
+        m_park->drawParachutes(m_renderer, m_hands);
         m_renderer.endShadowPass(w, h);
 
         // ---- pass 2: lit scene + sky from the camera ----
@@ -818,6 +1028,7 @@ void Application::render() {
         m_renderer.beginScenePass(view, projection, m_camera.position, m_lighting);
         m_park->draw(m_renderer);
         if (rides) m_hands.drawRiding(m_renderer, *m_ride, m_seat);
+        m_park->drawParachutes(m_renderer, m_hands);
         m_hands.draw(m_renderer, m_camera, m_park->crowd().popcorn(), m_stride, m_walkAmount);
         m_renderer.drawSky(view, projection, m_camera.position, m_lighting);   // after the objects, most of it is hidden
         m_park->drawTransparent(m_renderer);
@@ -848,8 +1059,9 @@ void Application::fillHud(HudInfo& in) const {
     in.paused = m_paused;
     in.rayTracing = m_rayTracing;
     in.shadingMode = m_renderer.shadingModeName();
+    in.season = m_seasons.name();
     in.lightingMode = m_dayNight.isNight() ? "NIGHT" : "DAY";
-    in.cameraMode = m_mode == CameraMode::Walk ? "WALK" : (m_mode == CameraMode::Fly ? "FREE FLY" : (m_mode == CameraMode::Sit ? "SITTING" : (m_mode == CameraMode::Play ? "CAN TOSS" : "RIDE")));
+    in.cameraMode = m_mode == CameraMode::Walk ? "WALK" : (m_mode == CameraMode::Fly ? "FREE FLY" : (m_mode == CameraMode::Sit ? "SITTING" : (m_mode == CameraMode::Play ? "CAN TOSS" : (m_mode == CameraMode::Follow ? "FOLLOW" : (m_mode == CameraMode::Chute ? "PARACHUTE" : "RIDE")))));
     in.balance = m_ctx.player.balance;
     in.tickets = m_ctx.player.totalTickets();
     in.teddies = m_ctx.player.teddies;
@@ -879,6 +1091,14 @@ void Application::fillHud(HudInfo& in) const {
             std::snprintf(buf, sizeof(buf), "\nCabin #%d   LEFT / RIGHT: switch to another cabin", m_seat + 1);
             in.prompt += buf;
         }
+    } else if (m_mode == CameraMode::Follow) {
+        in.prompt = std::string(m_fromBehind ? "Following " : "Through the eyes of ") + m_followName + "\nLEFT / RIGHT: next person   UP / DOWN: walkers, riders, parachutists\n"
+                  + (m_fromBehind ? "L: look through the eyes" : "L: look from behind") + "   Mouse: look around   Q: back to yourself";
+    } else if (m_mode == CameraMode::Chute) {
+        const Parachutes& chutes = m_park->parachutes();
+        const vec3 at = chutes.position(Parachutes::PLAYER);
+        std::snprintf(buf, sizeof(buf), "PARACHUTE    Height: %.0f m    Speed: %.0f km/h\n", maxf(0.0f, at.y - 0.8f), 3.6f * chutes.speed(Parachutes::PLAYER));
+        in.prompt = std::string(buf) + "A / D: turn   W: faster   S: brake (for a soft landing)   L: view\nLEFT / RIGHT: with the eyes of the other parachutists   Q: land now";
     } else if (m_mode == CameraMode::Play) {
         const CanToss& game = m_park->canToss();
         std::snprintf(buf, sizeof(buf), "CAN TOSS    Cans off: %d / %d    Balls left: %d    Best: %d\n", game.cansDown(), (int)CanToss::CANS,
@@ -909,6 +1129,7 @@ void Application::fillHud(HudInfo& in) const {
         const Visitor who = m_park->crowd().visitor(m_personInView);
         std::string name = m_talk.hasMet(who.id) ? Conversation::nameOf(who) : (who.child ? "CHILD" : "VISITOR");
         in.prompt = name + "\nPress E to talk";
+        if (m_mode == CameraMode::Walk && m_personInView < m_park->crowd().walkerCount()) in.prompt += "   L: see with their eyes";
         if (m_mode == CameraMode::Sit) in.prompt += "   Q: stand up";
     } else if (m_mode == CameraMode::Sit) {
         if (m_seated >= 1.0f) in.prompt = "Sitting on the bench\nMouse: look around   E: stand up";
@@ -917,8 +1138,8 @@ void Application::fillHud(HudInfo& in) const {
     }
 
     // ---- ride info: the ride being ridden, else the closest ride ----
-    Ride* ride = m_ride ? m_ride : m_park->nearestRide(m_mode == CameraMode::Fly ? m_camera.position : m_feet, 32.0f);
-    if (focus && focus->ride && !m_ride) ride = focus->ride;
+    Ride* ride = m_ride ? m_ride : outOfBody() ? nullptr : m_park->nearestRide(m_mode == CameraMode::Fly ? m_camera.position : m_feet, 32.0f);
+    if (focus && focus->ride && !m_ride && !outOfBody()) ride = focus->ride;
     if (ride) {
         in.hasRide = true;
         in.rideName = ride->name();
@@ -951,8 +1172,8 @@ void Application::fillHud(HudInfo& in) const {
     in.fps = m_fps;
     in.frameMs = m_frameMs;
     in.cameraPos = m_camera.position;
-    in.yaw = m_mode == CameraMode::Ride ? m_rideYaw : m_yaw;
-    in.pitch = m_mode == CameraMode::Ride ? m_ridePitch : m_pitch;
+    in.yaw = m_mode == CameraMode::Ride || outOfBody() ? m_rideYaw : m_yaw;
+    in.pitch = m_mode == CameraMode::Ride || outOfBody() ? m_ridePitch : m_pitch;
     in.fov = m_camera.fovDegrees;
     in.nearPlane = m_camera.nearPlane;
     in.farPlane = m_camera.farPlane;

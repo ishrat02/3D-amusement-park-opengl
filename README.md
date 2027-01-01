@@ -49,6 +49,9 @@ and Phong shading, day and night, and a separate ray-tracing demo.
 * **Conversations**: walk up to any visitor and press `E`. They stop, turn to you, move their lips while they speak, use their hands and point to the rides. The answers depend on the person and on what happens in the park (prices, running rides, day or night). Interrupt them whenever you like, or press `T` and type your own question
 * **Popcorn**: buy a box and it is in your hand; every click takes a handful until it is empty. Visitors fetch boxes from the counter too, eat while they walk or sit, then go to the next litter bin and drop the empty box in. You can do the same: click next to a bin. **Soda** (`X` at the counter): a cup with a straw, every click is a sip; about a third of the visitors choose it too
 * **Your own body on the rides**: look down and you see your arms, hands and legs; the hands hold the bar, the harness, the pole of the horse or the steering wheel, and turn with it
+* **Four seasons** (`K`): blossoms and drifting petals in spring, green summer, red and golden leaves that fall in autumn, bare trees and snow in winter. Snow settles only where the sky is open, not below roofs. The visitors dress for it, and talk about it
+* **See the park with other people's eyes** (`L`): visitors, passengers of the rides or parachutists, through their eyes or from behind
+* **Parachute jump** (`J`): two seconds of free fall high above the park, then the canopy opens and you steer it down yourself. Other parachutists circle above the park and land on the meadow in the west
 * **Can toss**: aim with the mouse, hold the button to set the power, let go to throw. Every can and ball collides, tumbles and rolls by itself; throw all cans off the table to win a teddy bear, which you then carry with you, and credits
 * **Fireworks**: start by themselves after sunset, or with `G` at night; thousands of glowing sparks moved in the vertex shader, and the bang arrives later than the light
 * **Rides you control**: drive a bumper car with `W A S D`, spin your tea cup with `A` / `D`
@@ -93,6 +96,9 @@ and Phong shading, day and night, and a separate ray-tracing demo.
 | `G` | Fireworks (at night) |
 | `LEFT` / `RIGHT` | Select a Ferris-wheel cabin (at the platform), or switch cabin while riding |
 | `1` / `2` | **Gouraud** / **Phong** shading |
+| `K` | Next season: spring, summer, autumn, winter |
+| `L` | See with the eyes of the visitor in front of you (or the nearest one). Then: `LEFT` / `RIGHT` = next person, `UP` / `DOWN` = visitors, riders, parachutists, `L` = from behind, `Q` = back to yourself |
+| `J` | Parachute jump. `A` / `D` = turn, `W` = faster, `S` = brake, `L` = view from outside, `Q` = land at once |
 | `N` | Sunset / sunrise: switch between day and night (`D` is already used to move right) |
 | `M` | Sound on / off |
 | `C` | Toggle walking ↔ free-fly camera (`SPACE` up, `CTRL` down) |
@@ -187,6 +193,7 @@ src/
   park/Fireworks.*            show in the night sky
   park/Popcorn.*              popped kernels, boxes, corn jumping in the machine
   park/Soda.*                 paper cup with lid and straw
+  park/Parachutes.*           flying, landing and canopies of the parachutists and of the player
   park/Balloons.*             balloon stand, the player's balloon, hot-air balloons
   people/Person.*             figure: skeleton, walk cycle, standing and sitting poses
   people/PersonShape.cpp      body, clothes, face and hair as smooth solids
@@ -197,6 +204,7 @@ src/
   ui/TextRenderer.*  HUD.*    2D overlay
   raytracing/RayTracer.*      ray-tracing demo (camera + shader driver)
 shaders/
+  season.glsl                 colours of the leaves, snow, open sky above a point
   lighting.glsl               THE Phong illumination model (shared by both shading modes)
   gouraud.vert / gouraud.frag Gouraud shading
   phong.vert / phong.frag     Phong shading

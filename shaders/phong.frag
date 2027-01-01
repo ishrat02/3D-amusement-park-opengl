@@ -8,6 +8,7 @@
 
 #include "lighting.glsl"
 #include "common_frag.glsl"
+#include "season.glsl"
 #include "surface.glsl"
 #include "sky_common.glsl"
 
@@ -59,10 +60,11 @@ void main() {
     // procedural surface detail: colour pattern, bumps and varying shine
     vec3 tint; float height, gloss;
     surfaceDetail(vSurfaceType, vSurfaceCoords, pixelFootprint(vSurfaceCoords), tint, height, gloss);
+    vec4 onTop = emission > 0.05 ? vec4(0.0) : seasonLayer(vSurfaceType, vWorldPos, N, uViewPos, pixelFootprint(vWorldPos), height, gloss);
     N = bumpNormal(N, vWorldPos, height);
     if (vSurfaceType == SURF_WATER && N.y > 0.7)
         N = waterNormal(N, vWorldPos.xz, uTime, pixelFootprint(vWorldPos));
-    albedo *= tint;
+    albedo = mix(albedo * tint, onTop.rgb, onTop.a);
     material.z *= gloss;
 
     LightingResult light = computeLighting(vWorldPos, N, albedo, material);
@@ -108,6 +110,6 @@ void main() {
     float fog = fogAmount(vWorldPos, uViewPos);
     color = mix(color, uFogColor, fog);
     float alpha = glowMask(emission * uEmissiveScale, fog);
-    if (vSurfaceType >= SURF_DROPLET && vSurfaceType <= SURF_STREAM) alpha = waterOpacity(vSurfaceType, vSurfaceCoords, uTime);
+    if (vSurfaceType == SURF_FLAKE || (vSurfaceType >= SURF_DROPLET && vSurfaceType <= SURF_STREAM)) alpha = waterOpacity(vSurfaceType, vSurfaceCoords, uTime);
     FragColor = vec4(toneMap(color), alpha);
 }

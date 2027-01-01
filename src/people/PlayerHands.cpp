@@ -103,6 +103,11 @@ void PlayerHands::drawRiding(Renderer& r, const Ride& ride, int seat) const {
     if (r.isShadowPass()) r.drawSkinned(m_head, M, bones.bone, skeleton::BONE_COUNT);
 }
 
+void PlayerHands::drawFlying(Renderer& r, const mat4& M, const PosedBones& bones, bool withHead) const {
+    r.drawSkinned(m_body, M, bones.bone, skeleton::BONE_COUNT);
+    if (withHead || r.isShadowPass()) r.drawSkinned(m_head, M, bones.bone, skeleton::BONE_COUNT);
+}
+
 bool PlayerHands::update(float dt, float& fill, bool soda, bool visible, int teddy, bool showTeddy) {
     bool finished = false;
     if (fill >= 0.0f && m_snack.drink != soda) { m_snack.drink = soda; m_snack.bite = -1.0f; m_shown = 0.0f; m_wanted = false; }      // the other thing comes up

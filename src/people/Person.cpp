@@ -163,6 +163,40 @@ Pose harnessPose() {
     return p;
 }
 
+Pose chutePose(float pullLeft, float pullRight, float legs) {
+    const int STEPS = 5;
+    static Pose arms[STEPS];                                  // the hands move along the lines
+    static bool ready = false;
+    if (!ready) {
+        for (int i = 0; i < STEPS; ++i) {
+            const float pull = (float)i / (STEPS - 1);
+            Pose& a = arms[i];
+            if (i > 0) a = arms[i - 1];
+            for (int side = 0; side < 2; ++side) {
+                const float s = side ? 1.0f : -1.0f;
+                if (i == 0) { a.shoulder[side] = 0.0f; a.elbow[side] = 0.9f; a.armSpread[side] = 1.6f; a.armTurn[side] = -0.8f; }
+                a.fingers[side] = 1.15f;
+                a.thumb[side] = 0.55f;
+                reachFor(a, side, gripPoint(side, 0.014f), vec3(s * (0.30f + 0.08f * pull), 0.90f - 0.42f * pull, -0.10f - 0.05f * pull), normalize(vec3(-0.5f * s, 0.0f, -1.0f)), 0.01f);
+            }
+        }
+        ready = true;
+    }
+    Pose p;
+    for (int side = 0; side < 2; ++side) {
+        const float at = clampf(side ? pullRight : pullLeft, 0.0f, 1.0f) * (STEPS - 1);
+        const int i = mini((int)at, STEPS - 2);
+        const Pose a = mix(arms[i], arms[i + 1], at - i);
+        p.shoulder[side] = a.shoulder[side]; p.elbow[side] = a.elbow[side]; p.armSpread[side] = a.armSpread[side];
+        p.armTurn[side] = a.armTurn[side]; p.palm[side] = a.palm[side]; p.fingers[side] = a.fingers[side]; p.thumb[side] = a.thumb[side];
+        p.hip[side] = legs + (side ? 0.06f : 0.0f);
+        p.knee[side] = 0.35f + 0.55f * legs;
+        p.ankle[side] = -0.15f;
+    }
+    p.legSpread = 0.09f;
+    return p;
+}
+
 Pose holdBar(Pose p, float radius, const vec3& right, const vec3& palmTo) {
     for (int side = 0; side < 2; ++side) {
         const vec3 mirror(side ? 1.0f : -1.0f, 1.0f, 1.0f);
@@ -238,7 +272,8 @@ void pointTo(Pose& p, float bearing, float amount, bool rightHand) {
 void reachFor(Pose& p, int side, const vec3& handPoint, const vec3& target, const vec3& palmTo, float palmWeight) {
     const mat4 chest = chestMatrix(p, pelvisMatrix(p));
     float* const angle[5] = {&p.shoulder[side], &p.armSpread[side], &p.elbow[side], &p.armTurn[side], &p.palm[side]};
-    const float lowest[5] = {-0.6f, -0.25f, 0.05f, -0.6f, -1.0f}, highest[5] = {2.8f, 1.2f, 2.45f, 1.5f, 1.7f};
+    // an arm that starts high at the side may keep its elbow outside, the forearm points up then
+    const float lowest[5] = {-0.6f, -0.25f, 0.05f, p.armSpread[side] > 1.2f ? -1.8f : -0.6f, -1.0f}, highest[5] = {2.8f, p.armSpread[side] > 1.2f ? 2.3f : 1.2f, 2.45f, 1.5f, 1.7f};
     float start[5];
     for (int i = 0; i < 5; ++i) start[i] = *angle[i];
     auto cost = [&]() {
@@ -443,6 +478,8 @@ void PosedBones::set(const Pose& pose, bool child) {
     const vec3 right = normalize(cross(up, vec3(0.0f, 0.0f, 1.0f)));
     cup = frameMatrix(box.translation(), right, up, cross(up, right));
     tips = transformPoint(now[FINGERS_R], fingerTips(1) + vec3(0.0f, FOREARM + KNUCKLES, 0.0f));
+    const float size = child ? CHILD_HEAD_SIZE : HEAD_SIZE;
+    head = now[HEAD] * translate(0.0f, EYE_Y * size, EYE_Z * size);
     // the lowest point of both shoes touches the ground
     float lowest = 0.0f;
     for (int side = 0; side < 2; ++side) {

@@ -233,6 +233,10 @@ forward(yaw, pitch) = (cos yaw cos pitch, sin pitch, sin yaw cos pitch)
 * Walking: `Application::updateWalkOrFly()`; the mouse changes yaw/pitch (pitch clamped to ±89°), WASD moves on the ground plane, `CollisionWorld::resolve()` pushes the player out of obstacles, and `groundHeight()` lifts the eye onto platforms smoothly.
 * Free fly (`C`): the same, but moving along the full 3D view direction without collision.
 * Ride camera: `Application::updateRideCamera()` (section 8).
+* Eyes of other people (`L`): `Application::updateFollow()`. The camera is a child of the head bone:
+  `M_eye = M_seat_or_walker · M_hips · M_chest · M_neck · T(eye)` (`PosedBones::head`, `Crowd::walkerEyes`, `Crowd::riderEyes`).
+  A person glances around quickly, so the view direction follows with an exponential filter, `v += (v_head − v)(1 − e^(−5·dt))`.
+  From behind, the camera goes back along the view ray until a collider is in the way.
 
 **Source files.** `src/scene/Camera.h`, `src/app/Application.cpp`, `src/math/MathLib.h::lookAt`,
 `src/scene/Collision.*`.
@@ -509,6 +513,22 @@ hand and the straw always points to the person (`PosedBones::cup`).
 
 ---
 
+### 9.10 Parachutes
+**Theory.** A canopy is a wing. It glides forward while it sinks, about 2.7 m for every metre of height. Pulling one steering
+line brakes that side and turns the wing; pulling both slows it down. In a turn the person swings outwards.
+```
+free fall:  dv/dt = g − k·v²                    (until the canopy opens after two seconds)
+canopy:     v → 6.5 m/s forward, 2.4 m/s down   (exponential approach; brakes: 3.3 and 1.6)
+            dψ/dt = −0.62·turn                  M = T(hips) · R_y(ψ) · R_z(bank) · R_x(pitch)
+```
+**Implementation.** `src/park/Parachutes.*`. The hands reach for the steering lines with inverse kinematics (`chutePose`), and the
+lines are drawn from the hands to the rear edge of the wing. Guests circle until their height is just enough for the glide to the
+meadow. `Park::keepClear` leads everybody around the tall rides.
+
+**Demo:** `J`, look down, steer with `A` / `D`, brake with `S` just above the ground.
+
+---
+
 ## 10. Interaction system
 
 **Theory.** Proximity detection: an object is interactable when the horizontal distance between
@@ -551,7 +571,7 @@ into the light's view and compares its depth with the stored one.
 p_light = P_light · V_light · p_world            (orthographic sun camera)
 uv, z   = p_light.xyz / w · 0.5 + 0.5
 lit     = (z − bias ≤ shadowMap(uv)) ? 1 : 0
-PCF     = average of lit over a 3×3 texel neighbourhood (hardware-filtered, sampler2DShadow)
+PCF     = weighted average of lit over 5×5 texels (tent filter in 9 hardware-filtered reads, sampler2DShadow)
 I       = I_ambient + shadow · I_sun + I_local
 ```
 
@@ -569,7 +589,8 @@ texels. This cut the time of the shadow pass by more than half.
 `GL_COMPARE_REF_TO_TEXTURE`), `ShadowMap::computeLightSpace()` (orthographic box covering the
 park), `Renderer::beginShadowPass()` (`glPolygonOffset`), `shaders/shadow.*`,
 `shaders/common_frag.glsl::shadowFactor()`. Acne is avoided by offsetting along the normal
-(`SHADOW_NORMAL_OFFSET`) plus a bias.
+(`SHADOW_NORMAL_OFFSET`) plus a bias that follows the slope of the surface: `depthSlope()` finds the depth change per
+texel from the screen derivatives, so walls in grazing sunlight show no stripes.
 
 **How to demonstrate.** Look at the shadows of the Ferris wheel, the coaster supports and the
 trees. Start the pirate ship: its shadow swings on the ground (the shadow map is re-rendered every
@@ -585,6 +606,20 @@ frame). Change `SUN_AZIMUTH`/`SUN_ELEVATION` and press F5 to move the shadows.
 
 **Demo:** `N`. The street lights, ride bulbs, entrance spotlights, fountain light and popcorn shop
 light switch on, and the stars appear.
+
+### 12.0 Seasons
+**Theory.** The geometry stays the same; the season is a vector of four weights (spring, summer, autumn, winter) that
+fades from one to the next (`SeasonCycle`, `Lighting.cpp`), and the shaders mix their colours with it.
+* **Leaves** (`season.glsl`): every leaf has a random number. It decides the autumn colour and when the leaf disappears: a leaf is
+  drawn while its number is larger than the part that has fallen already. Evergreens keep their needles.
+* **Snow** (`surface.glsl::seasonLayer`): lies where the normal points up and where the sky is open. A depth map drawn once
+  from above (`Renderer::beginSkyMap`) answers the second question like a shadow map. Noise makes the edges irregular.
+* **Snowflakes, leaves and petals** (`motion.glsl::driftFlake`): 6500 small quads in a box that travels with the camera; the
+  vertex shader calculates every place from the time (`mod` brings a flake back to the top), nothing is sent to the GPU.
+* The sun is lower in autumn and winter, the light and the haze change, birds and crickets fall silent, and visitors put on
+  woollen hats and scarves (`Crowd::dressFor`, the figures are made on background threads).
+
+**Demo:** press `K` several times, best next to the fountain, and stand below a roof in winter.
 
 ### 12.1 Glow around lights (bloom)
 **Theory.** Very bright light scatters in the eye and in a lens, so a lamp is seen with a halo. A monitor

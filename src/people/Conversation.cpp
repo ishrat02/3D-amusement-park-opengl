@@ -191,7 +191,7 @@ std::string Conversation::question(Topic topic) const {
         case SCARY:     return m_ride == 0 || m_ride == 2 || m_ride == 6 ? "Isn't that scary?" : "Is it exciting?";
         case COST:      return "How much is a ticket?";
         case COMPANY:   return "Who are you here with?";
-        case WEATHER:   return m_park.night ? "Beautiful night, isn't it?" : "Lovely weather today!";
+        case WEATHER:   return m_park.night ? "Beautiful night, isn't it?" : (m_park.season == Season::Winter ? "What a lot of snow!" : (m_park.season == Season::Autumn ? "Look at all the colours!" : "Lovely weather today!"));
         case FOOD:      return m_who.seller ? "What do you sell here?" : "Can I buy something to eat?";
         case JOKE:      return "Do you know a joke?";
         case TIP:       return "Do you have a tip for me?";
@@ -282,11 +282,23 @@ std::string Conversation::answer(Topic topic) {
             if (m_who.sitting) return elder ? "My grandchildren are on the rides somewhere. I'm guarding this bench." : "With friends. They wanted to go on one more ride, so I'm waiting for them here.";
             if (child) return "With my family! They walk sooo slowly.";
             if (m_who.childrenAlong > 0) return "With my little one here. So much energy! I can hardly keep up.";
-            if (m_who.company > 1) return "With my friends here. We try to come every summer.";
+            if (m_who.company > 1) return "With my friends here. We try to come every year.";
             if (m_who.company == 1) return variant == 0 ? "With my best friend here. We've known each other since school." : "We're here together. It was my idea, and I'm very proud of it!";
             return "I came on my own today. That way I never have to wait for anybody!";
 
         case WEATHER:
+            switch (m_park.season) {
+                case Season::Winter:
+                    if (night) return child ? "The snow glitters! And my hat keeps my ears warm." : "Yes! Coloured lights on the snow, there is nothing prettier.";
+                    return child ? "Snow! Snow everywhere! I want to build a snowman next to the fountain!" : (elder ? "It's cold, but I have my scarf. And the park is so quiet and white." : "I love it! You only have to dress warmly, then the rides are twice as much fun.");
+                case Season::Autumn:
+                    if (night) return child ? "It gets dark so early now! That means more lights!" : "Yes, a bit chilly already. But the lights look warm.";
+                    return child ? "I found a red leaf, a yellow one and a brown one!" : (elder ? "Autumn is my favourite time. All that gold on the trees!" : "The trees are beautiful right now. Look at the leaves dancing in the wind!");
+                case Season::Spring:
+                    if (night) return child ? "Even the flowers are asleep. But not me!" : "Yes, and the air smells of blossoms.";
+                    return child ? "The trees are pink! Like candy floss!" : (elder ? "Everything is in bloom. It makes me feel young again." : "It is! The first warm days, and the trees are full of blossoms.");
+                default: break;
+            }
             if (night) return child ? "I'm allowed to stay up late today! Look at all the lights!" : "Yes! I like the park best at night, when all the lights are on.";
             return child ? "Yes! And I didn't even need my jacket!" : (elder ? "It is. Just right for my old bones." : "Perfect, isn't it? Not too hot, just a few white clouds.");
 
@@ -518,7 +530,15 @@ void Conversation::ask(const std::string& typed) {
     if (q.has("running open closed moving working")) return say(BUSY);
     if (q.has("why")) return say(child ? "I don't know! Grown-ups always say: because it is like that!" : "Why? That's a question for a clever book, I'm afraid. I'm better with rides and popcorn.", 0.5f, HELLO);
     if (q.has("sit bench* seat*")) return say("There are benches all along the paths. Walk up to one and press E, there is always a free place.", 0.5f, TIP);
-    if (q.has("rain* storm* snow* umbrella*")) return say("Rain? I don't think so. I've only ever seen friendly clouds here.", 0.5f, WEATHER);
+    if (q.has("snow* snowman winter cold") && m_park.season == Season::Winter) return say(WEATHER);
+    if (q.has("leaf leaves autumn fall") && m_park.season == Season::Autumn) return say(WEATHER);
+    if (q.has("blossom* spring flower*") && m_park.season == Season::Spring) return say(WEATHER);
+    if (q.has("season* spring summer autumn winter snow* snowman")) {
+        static const char* const now[4] = {"It's spring, the trees are in bloom!", "It's summer! The best time for a park, if you ask me.", "It's autumn, the leaves are turning red and gold.", "It's winter! Can't you feel it in your fingers?"};
+        return say(now[(int)m_park.season], 0.5f, WEATHER);
+    }
+    if (q.has("parachut* skydiv* jump*")) return say(child ? "Did you see the people under the parachutes? I want to do that when I'm big!" : "The parachutes? They jump out of a balloon and land on the meadow over there. If you dare, press J!", 0.6f, TIP);
+    if (q.has("rain* storm* umbrella*")) return say("Rain? I don't think so. I've only ever seen friendly clouds here.", 0.5f, WEATHER);
     if (q.has("weather rain* sun* hot cold wind* cloud* sky moon star stars")) return say(WEATHER);
     if (q.has("time clock late night evening today day")) return say(night ? "It's dark already, so it must be late. But the lights make it the best time of the day!" : "I don't wear a watch in the park. The sun is still up, so there's plenty of time!", 0.5f, WEATHER);
     if (q.has("alone friend* family husband wife kids children parents mum mom dad brother sister") || q.says("who are you here") || q.says("with whom")) return say(COMPANY);

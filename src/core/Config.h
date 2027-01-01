@@ -48,6 +48,7 @@ struct Config {
     float ambientOcclusion   = 1.0f;   // darkening of corners and contact areas (0 = off)
     float grassBlades        = 1.0f;   // density of the lawn around the camera (0 = flat ground)
     float wind               = 1.0f;   // movement of trees and flags (0 = calm)
+    float season             = 1;      // at the start: 0 = spring, 1 = summer, 2 = autumn, 3 = winter
     float dayNightTransition = 14.0f;  // seconds from day to night (sunset, moonrise)
 
     // --------------------------------------------------------- shadows -------

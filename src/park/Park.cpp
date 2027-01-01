@@ -65,6 +65,8 @@ Park::Park(GameContext& context) : m_ctx(context), m_crowd(context) {
     reserve(32.0f, 26.0f, 54.0f, 43.4f);      // bumper cars
     reserve(15.8f, 32.0f, 29.0f, 45.6f);      // tea cups
 
+    reserve(-122.0f, -42.0f, -74.0f, 42.0f);  // landing place of the parachutes
+
     buildGround();
     buildPaths();
     buildFence();
@@ -82,6 +84,28 @@ Park::Park(GameContext& context) : m_ctx(context), m_crowd(context) {
     buildPeople();
     addBenchSeats();
 
+    m_parachutes.build();
+    m_trackPoints = m_coaster->trackPoints(3.0f);
+    m_parachutes.setPark([this](float x, float z) { return maxf(pathHeight(x, z), m_collision.groundHeight(x, z)); }, [this](const vec3& p, float dt) { return keepClear(p, dt); });
+
+    {   // snowflakes, leaves and petals, see driftFlake() in motion.glsl
+        MeshBuilder b;
+        Random rng(77);
+        const int FLAKES = 6500;
+        const Material air(vec3(1.0f), 0.9f, 0.55f, 0.0f, 4.0f, 0.0f, SurfaceType::Flake);
+        for (int i = 0; i < FLAKES; ++i) {
+            const vec3 seed(rng.next01(), rng.next01(), rng.next01()), up(0, 1, 0);
+            const float order = (i + 0.5f) / FLAKES;
+            const unsigned int v = b.addVertex(vec3(-1, -1, order), up, air, seed);
+            b.addVertex(vec3(1, -1, order), up, air, seed);
+            b.addVertex(vec3(1, 1, order), up, air, seed);
+            b.addVertex(vec3(-1, 1, order), up, air, seed);
+            b.addTriangle(v, v + 1, v + 2);
+            b.addTriangle(v, v + 2, v + 3);
+        }
+        m_flakes.upload(b);
+    }
+
     const StaticBatch* onGround[2] = {&m_static, &m_flat};
     m_grass.build(onGround, 2, grassVariation);
     m_static.upload();
@@ -98,6 +122,7 @@ void Park::update(float dt, const vec3& playerPos) {
     m_time += dt;
     for (size_t i = 0; i < m_rides.size(); ++i) m_rides[i]->update(dt);
     m_crowd.update(dt, playerPos);
+    m_parachutes.update(dt);
     m_canToss.update(dt);
     m_balloons.update(dt, vec3(0.9f, 0.0f, 0.35f) * cfg.wind);
     m_fireworks.update(dt, m_ctx.playerEye);
@@ -110,19 +135,54 @@ void Park::update(float dt, const vec3& playerPos) {
                               horizontalDistance(playerPos, m_ferris->boardingPoint) < 14.0f;
 }
 
+vec3 Park::keepClear(const vec3& position, float dt) const {
+    vec3 p = position;
+    const float away = std::sqrt(p.x * p.x + p.z * p.z), limit = 185.0f;          // nobody is blown out of sight
+    if (away > limit) { p.x *= limit / away; p.z *= limit / away; }
+    struct Tall { const Ride* ride; float radius, height; };
+    const Tall tall[] = {{m_tower.get(), 5.5f, 44.0f}, {m_ferris.get(), 19.0f, 38.0f}, {m_swing.get(), 11.0f, 14.0f}, {m_pirate.get(), 11.0f, 15.0f}, {m_carousel.get(), 7.0f, 8.0f}};
+    for (size_t i = 0; i < sizeof(tall) / sizeof(tall[0]); ++i) {
+        vec3 d = p - tall[i].ride->center; d.y = 0.0f;
+        const float dist = length(d);
+        if (p.y < tall[i].height && dist < tall[i].radius && dist > 0.01f) p += d * ((tall[i].radius - dist) / dist);
+    }
+    for (size_t i = 0; i < m_trackPoints.size(); ++i) {
+        const vec3 d = p + vec3(0.0f, 2.0f, 0.0f) - m_trackPoints[i];
+        const float dist = length(d), room = 4.5f;
+        if (dist < room && dist > 0.01f) p += d * ((room - dist) / dist);
+    }
+    // roofs, stalls and trees: the wind carries the person over the edge
+    const vec3 beside = m_collision.resolve(p, 0.5f, p.y - 0.9f, 1);
+    if (horizontalDistance(beside, p) > 0.25f) p.y += 3.6f * dt;
+    p = beside + vec3(0.0f, p.y - beside.y, 0.0f);
+    const vec3 push(p.x - position.x, 0.0f, p.z - position.z);
+    const float shove = length(push), most = 12.0f * dt;               // no sudden jumps
+    return shove > most ? vec3(position.x, p.y, position.z) + push * (most / shove) : p;
+}
+
 static vec3 demoLightPosition(float angle) {
     return DEMO_CENTER + vec3(std::cos(angle) * 4.2f, 2.7f, std::sin(angle) * 2.4f);
 }
 
 // -------------------------------------------------------------------- draw --
-void Park::draw(Renderer& r) const {
+void Park::drawRoofs(Renderer& r) const {
     m_static.draw(r);
+    m_carousel->draw(r);
+    m_swing->draw(r);
+}
+
+void Park::draw(Renderer& r) const {
+    r.setSnow(true);
+    m_static.draw(r);
+    r.setSnow(false);
     for (size_t i = 0; i < m_rides.size(); ++i) m_rides[i]->draw(r);
     m_crowd.draw(r);
     const vec3 kettle = m_popcornKettle.translation();
     if (!r.isShadowPass() && distance(kettle, r.cameraPosition()) < 22.0f && r.isVisible(kettle - vec3(0.5f), kettle + vec3(0.5f)))
         m_crowd.popcorn().drawPopping(r, m_popcornKettle, m_time);
+    r.setSnow(true);
     m_plants.draw(r);
+    r.setSnow(false);
     m_canToss.draw(r);
     m_balloons.draw(r);
     m_gateLeft.draw(r);
@@ -131,8 +191,10 @@ void Park::draw(Renderer& r) const {
     // Ground last: pixels already covered by objects are skipped by the depth test.
     // Leaving it out of the shadow map saves filling the whole map every frame.
     if (!r.isShadowPass()) {
+        r.setSnow(true);
         m_grass.draw(r);
         m_flat.draw(r);
+        r.setSnow(false);
     }
 }
 
@@ -140,6 +202,11 @@ void Park::drawTransparent(Renderer& r) const {
     if (r.isVisible(m_fountainPos + vec3(-5, 0, -5), m_fountainPos + vec3(5, 6, 5))) {
         r.beginTransparent();
         r.draw(m_waterfallMesh, mat4());
+        r.endTransparent();
+    }
+    if (r.season.y < 0.999f && r.cameraPosition().y < 70.0f) {
+        r.beginTransparent();
+        r.draw(m_flakes, mat4());
         r.endTransparent();
     }
     m_fireworks.draw(r);

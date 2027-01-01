@@ -8,6 +8,7 @@ uniform vec3  uSkyHorizon;
 uniform vec3  uHaloColor;        // bright sky around the sun or moon
 uniform vec3  uDuskDirection;    // where the sun sets
 uniform float uDusk;             // 0..1 strength of the evening colours
+uniform float uClouds;           // 0 = a few clouds .. 0.4 = grey sky
 uniform float uNight;
 uniform float uTime;
 
@@ -48,8 +49,8 @@ vec3 skyGradient(vec3 dir, vec3 sunDir) {
 vec4 skyClouds(vec3 dir, int octaves) {
     if (dir.y <= 0.01) return vec4(0.0);
     vec2 uv = dir.xz / (dir.y + 0.08) * 1.4 + vec2(uTime * 0.008, uTime * 0.003);
-    float coverage = smoothstep(0.50, 0.80, skyFbm(uv, octaves)) * smoothstep(0.01, 0.25, dir.y);
-    vec3 color = mix(vec3(1.0, 0.98, 0.95) * 1.1, vec3(0.05, 0.06, 0.09), uNight);
+    float coverage = smoothstep(0.50 - uClouds, 0.80 - 0.6 * uClouds, skyFbm(uv, octaves)) * smoothstep(0.01, 0.25, dir.y);
+    vec3 color = mix(mix(vec3(1.0, 0.98, 0.95) * 1.1, uSkyHorizon * 1.15, min(2.2 * uClouds, 0.85)), vec3(0.05, 0.06, 0.09), uNight);
     if (uDusk > 0.0) {      // lit from below by the setting sun
         float toward = 0.5 + 0.5 * dot(normalize(dir.xz + vec2(1e-5)), uDuskDirection.xz);
         color = mix(color, mix(vec3(0.34, 0.22, 0.30), vec3(1.0, 0.42, 0.22), toward * toward), 0.8 * uDusk);

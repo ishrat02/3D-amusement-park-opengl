@@ -18,24 +18,42 @@ uniform vec3  uHighlight;
 // lightSpacePos = LightProjection * LightView * worldPos  (computed per vertex)
 // 1. perspective divide + map from [-1,1] to [0,1] -> shadow-map UV and depth
 // 2. compare depth with the depth stored in the shadow map
-// 3. PCF: average 3x3 neighbouring comparisons for soft edges
+// 3. PCF: average of neighbouring comparisons for soft edges. The nine places and weights make up
+//    a 5x5 tent filter: every read already blends four texels, so no steps are left at the edge.
+// A surface that the sun only grazes falls quickly from texel to texel. slope = depth change
+// of the surface per unit of the map; it keeps a surface from shading itself in stripes.
 // Two maps: a small one with fine texels around the viewer and a large one for the whole park.
-float shadowLookup(sampler2DShadow map, vec3 p, float bias, float spacing) {
-    float lit = 0.0;
-    for (int x = -1; x <= 1; ++x)
-        for (int y = -1; y <= 1; ++y)
-            lit += texture(map, vec3(p.xy + vec2(x, y) * spacing, p.z - bias));
-    return lit / 9.0;
+vec2 depthSlope(vec3 dx, vec3 dy) {
+    float det = dx.x * dy.y - dx.y * dy.x;
+    if (abs(det) < 1e-14) return vec2(0.0);
+    return vec2(dy.y * dx.z - dx.y * dy.z, dx.x * dy.z - dy.x * dx.z) / det;
+}
+
+float shadowLookup(sampler2DShadow map, vec3 p, float bias, float texel, vec2 slope, float most) {
+    slope = clamp(slope * texel, -most, most);                       // per texel
+    vec2 at = p.xy / texel, base = floor(at + 0.5), f = at + 0.5 - base;
+    base = (base - 0.5) * texel;
+    vec3 wx = vec3(4.0 - 3.0 * f.x, 7.0, 1.0 + 3.0 * f.x), wy = vec3(4.0 - 3.0 * f.y, 7.0, 1.0 + 3.0 * f.y);
+    vec3 ox = vec3((3.0 - 2.0 * f.x) / wx.x - 2.0, (3.0 + f.x) / 7.0, f.x / wx.z + 2.0);
+    vec3 oy = vec3((3.0 - 2.0 * f.y) / wy.x - 2.0, (3.0 + f.y) / 7.0, f.y / wy.z + 2.0);
+    float z = p.z - bias - 0.5 * (abs(slope.x) + abs(slope.y)), lit = 0.0;
+    for (int x = 0; x < 3; ++x)
+        for (int y = 0; y < 3; ++y) {
+            vec2 uv = base + vec2(ox[x], oy[y]) * texel;
+            lit += wx[x] * wy[y] * texture(map, vec3(uv, z + dot((uv - p.xy) / texel, slope)));
+        }
+    return lit / 144.0;
 }
 
 float shadowFactor(vec4 lightSpacePos, vec4 nearLightSpacePos) {
-    vec3 n = nearLightSpacePos.xyz / nearLightSpacePos.w;
-    float edge = smoothstep(0.80, 0.97, max(max(abs(n.x), abs(n.y)), abs(n.z)));      // 0 = inside the small map, 1 = outside
-    float sharp = edge < 1.0 ? shadowLookup(uNearShadowMap, n * 0.5 + 0.5, 0.4 * uShadowBias, 1.5 * uNearShadowTexel) : 1.0;
-    if (edge <= 0.0) return sharp;
+    vec3 n = nearLightSpacePos.xyz / nearLightSpacePos.w, q = n * 0.5 + 0.5;
     vec3 p = lightSpacePos.xyz / lightSpacePos.w * 0.5 + 0.5;
+    vec2 nearSlope = depthSlope(dFdx(q), dFdy(q)), farSlope = depthSlope(dFdx(p), dFdy(p));
+    float edge = smoothstep(0.80, 0.97, max(max(abs(n.x), abs(n.y)), abs(n.z)));      // 0 = inside the small map, 1 = outside
+    float sharp = edge < 1.0 ? shadowLookup(uNearShadowMap, q, 0.4 * uShadowBias, uNearShadowTexel, nearSlope, 0.0010) : 1.0;
+    if (edge <= 0.0) return sharp;
     if (p.z > 1.0 || p.x < 0.0 || p.x > 1.0 || p.y < 0.0 || p.y > 1.0) return mix(sharp, 1.0, edge);
-    return mix(sharp, shadowLookup(uShadowMap, p, uShadowBias, uShadowTexel), edge);
+    return mix(sharp, shadowLookup(uShadowMap, p, uShadowBias, uShadowTexel, farSlope, 0.0010), edge);
 }
 
 // Exponential-squared distance fog:  f = 1 - exp(-(d * density)^2)

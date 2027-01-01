@@ -28,6 +28,7 @@
 #include "park/CanToss.h"
 #include "park/Door.h"
 #include "park/Fireworks.h"
+#include "park/Parachutes.h"
 #include "people/Crowd.h"
 #include "scene/Collision.h"
 #include "scene/Interaction.h"
@@ -64,7 +65,9 @@ public:
 
     void update(float dt, const vec3& playerPos);
     void draw(Renderer& r) const;
+    void drawParachutes(Renderer& r, const PlayerHands& hands) const { m_parachutes.draw(r, m_crowd, hands); }
     const std::vector<PointLight>& streetLights() const { return m_nightLights; }
+    void drawRoofs(Renderer& r) const;                // everything that keeps the snow off
     void drawTransparent(Renderer& r) const;          // water in the air, fireworks: after the sky
     void collectLights(std::vector<PointLight>& points, std::vector<SpotLight>& spots, float night) const;
 
@@ -82,6 +85,9 @@ public:
     Balloons& balloons() { return m_balloons; }
     const Balloons& balloons() const { return m_balloons; }
     CanToss& canToss() { return m_canToss; }
+    Parachutes& parachutes() { return m_parachutes; }
+    const Parachutes& parachutes() const { return m_parachutes; }
+    const Crowd& crowd() const { return m_crowd; }
     const CanToss& canToss() const { return m_canToss; }
     Fireworks& fireworks() { return m_fireworks; }
     const Fireworks& fireworks() const { return m_fireworks; }
@@ -122,6 +128,8 @@ private:
     bool isFree(float x, float z, float margin) const;
     void reserve(float minX, float minZ, float maxX, float maxZ);
 
+    vec3 keepClear(const vec3& p, float dt) const;        // pushes a parachute away from the tall rides
+
     // ---- interactions (Park.cpp) ----
     void registerInteractions();
     void addTicketBooth(Ride* ride, const vec3& pos, float yaw, const vec3& roofColor);
@@ -154,11 +162,14 @@ private:
     Balloons  m_balloons;
     CanToss   m_canToss;
     Fireworks m_fireworks;
+    Parachutes m_parachutes;
+    std::vector<vec3> m_trackPoints;                     // of the roller coaster, parachutes keep away from them
     Mesh  m_waterfallMesh;    // transparent: sheets of water, jets, drops, foam
     vec3  m_fountainPos;
 
     // shading demo (low-poly spheres lit by an orbiting light)
     Mesh  m_demoLightMesh;
+    Mesh  m_flakes;           // snow, falling leaves, petals
     float m_demoAngle = 0.0f;
     bool  m_demoOrbit = true;
 

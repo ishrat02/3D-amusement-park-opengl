@@ -26,12 +26,15 @@ public:
 
     ShadingMode shadingMode = ShadingMode::Phong;
     float time = 0.0f;          // seconds; drives clouds, wind and water
+    vec4  season = vec4(0.0f, 1.0f, 0.0f, 0.0f);     // share of spring, summer, autumn, winter
     const char* shadingModeName() const { return shadingMode == ShadingMode::Phong ? "PHONG" : "GOURAUD"; }
 
     // ---- pass control ----
     void beginShadowPass(const mat4& lightSpace, bool nearViewer = false);   // nearViewer: the small, sharp map
     int nearShadowSize() const { return m_nearShadowMap.size(); }
     void endShadowPass(int screenWidth, int screenHeight);
+    // Depth map of the park seen from above: where snow can fall. Drawn once like a shadow map, finish with endShadowPass().
+    void beginSkyMap();
     void drawSky(const mat4& view, const mat4& projection, const vec3& cameraPos,
                  const FrameLighting& lighting);
     void beginScenePass(const mat4& view, const mat4& projection, const vec3& cameraPos,
@@ -47,6 +50,8 @@ public:
     // away for the list of point lights.
     void createLampMap(const std::vector<PointLight>& lamps);
     void setGroundMap(GLuint texture, const vec4& rect);
+    // The following objects collect snow and leaves (only things that do not move)
+    void setSnow(bool on);
     // Colour factor of the following objects (plants of the same model differ a little)
     void setTint(const vec3& tint);
     // Mesh bent by a skeleton: bones = pairs of quaternions (rotation, dual part)
@@ -85,7 +90,8 @@ private:
 
     Shader m_phong, m_gouraud, m_phongCutout, m_gouraudCutout, m_shadow, m_sky, m_rayTrace;
     Shader* m_active = nullptr;
-    ShadowMap m_shadowMap, m_nearShadowMap;
+    ShadowMap m_shadowMap, m_nearShadowMap, m_skyMap;
+    mat4 m_skyMatrix;
     GLuint m_emptyVAO = 0, m_lampMap = 0;
     vec4 m_lampRect;
     bool m_inShadowPass = false;

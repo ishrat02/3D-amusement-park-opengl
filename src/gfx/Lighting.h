@@ -55,10 +55,31 @@ struct FrameLighting {
     float fogDensity;
     float emissiveScale;        // bulbs/neon glow stronger at night
     float night;                // 0 = full day, 1 = full night
+    float clouds = 0.0f;        // 0 = a few clouds .. 0.4 = grey sky
     mat4 lightSpace;            // sun projection * view (for shadow mapping)
     mat4 nearLightSpace;        // the same for the small, sharp map around the viewer
     float lampCutoff = 1e30f;   // distance of the first light that did not fit into pointLights
     int  totalPointLights;      // before selection (for the debug panel)
+};
+
+enum class Season { Spring, Summer, Autumn, Winter };
+
+// The season changes within a few seconds; weights() = share of each season, the sum is always 1.
+class SeasonCycle {
+public:
+    Season current() const { return m_target; }
+    const char* name() const;
+    void set(Season s) { m_target = s; m_weights = goal(); }          // at once
+    void next() { m_target = (Season)(((int)m_target + 1) % 4); }
+    void update(float dt);
+    const vec4& weights() const { return m_weights; }
+    // Adapts sun, sky, clouds and fog, call it after DayNightCycle::apply()
+    void apply(FrameLighting& out) const;
+
+private:
+    vec4 goal() const { return vec4(m_target == Season::Spring, m_target == Season::Summer, m_target == Season::Autumn, m_target == Season::Winter); }
+    Season m_target = Season::Summer;
+    vec4 m_weights = vec4(0.0f, 1.0f, 0.0f, 0.0f);
 };
 
 // Moves from day to night (sunset, dusk, moonrise) and back. The progress t runs from
@@ -71,8 +92,8 @@ public:
     void toggle() { m_targetNight = !m_targetNight; }
     void setNight(bool night) { m_targetNight = night; }
     void update(float dt);
-    // Fills the environment part of FrameLighting (sun, ambient, sky, fog)
-    void apply(FrameLighting& out) const;
+    // Fills the environment part of FrameLighting (sun, ambient, sky, fog). sunHeight = 1 in summer, the sun stays lower in winter
+    void apply(FrameLighting& out, float sunHeight = 1.0f) const;
 
 private:
     bool  m_targetNight = false;

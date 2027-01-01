@@ -313,7 +313,9 @@ std::vector<mat4> Carousel::companionSeats(int seat) const {
 
 void Carousel::draw(Renderer& r) const {
     if (!r.isVisible(m_base - vec3(6.0f, 0.0f, 6.0f), m_base + vec3(6.0f, 9.0f, 6.0f))) return;
+    r.setSnow(true);                                           // on the roof
     r.draw(m_platform, translate(m_base) * rotateY(m_phi));
+    r.setSnow(false);
     const bool close = !r.isShadowPass() && distance(r.cameraPosition(), m_base) < 24.0f;
     for (int i = 0; i < HORSES; ++i) r.draw(m_horses[(i < OUTER ? i : i + 1) % COATS][close ? 0 : 1], horseMatrix(i));
 }

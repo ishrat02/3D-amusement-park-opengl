@@ -81,8 +81,9 @@ void HUD::draw(TextRenderer& t, const HudInfo& in) const {
               "TAB    map of park   P      take a photo\n"
               "G      fireworks     B      let balloon fly\n"
               "CLICK  eat / drink   V      teddy in hand / bag\n"
+              "L      other people's eyes   J  parachute jump\n"
               "M      sound on/off  H      hide help\n"
-              "ESC    pause / menu",
+              "K      next season   ESC    pause / menu",
               small, GOLD);
     } else {
         t.textShadowed(margin, margin, "H - show controls", DIM, small);
@@ -91,8 +92,8 @@ void HUD::draw(TextRenderer& t, const HudInfo& in) const {
     // ---------------- status (top-right) ----------------
     char status[256];
     std::snprintf(status, sizeof(status),
-                  "Shading : %s\nLighting: %s\nCamera  : %s\nCredits : %d\nTickets : %d",
-                  in.shadingMode, in.lightingMode, in.cameraMode, in.balance, in.tickets);
+                  "Shading : %s\nLighting: %s\nSeason  : %s\nCamera  : %s\nCredits : %d\nTickets : %d",
+                  in.shadingMode, in.lightingMode, in.season, in.cameraMode, in.balance, in.tickets);
     if (in.ridesTaken > 0) {
         size_t used = std::strlen(status);
         std::snprintf(status + used, sizeof(status) - used, "\nRide pass: %d of %d", in.ridesTaken, in.ridesTotal);

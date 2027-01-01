@@ -74,6 +74,7 @@ public:
         if (lod < 3) neckPart();
         armSkinPart();
         headPart();
+        if (st.warm) scarfPart();
         if (st.backpack && !seated) backpackPart();          // it would stick in the backrest
         if (st.bottom != PersonStyle::Trousers) legSkinPart();
         shoePart();
@@ -706,11 +707,40 @@ private:
         auto d = [&](const vec3& l) { return maxf(legBody(l), maxf(l.y + top, -THIGH - SHIN - 0.05f - l.y)); };
         float s = pick(0.013f, 0.024f, 0.036f);
         pairOfParts(Axis(-0.10f).to(0.10f, s), Axis(-0.88f).to(-top + 0.03f, pick(0.024f, 0.045f, 0.08f)), Axis(-0.09f).to(0.10f, s), d,
-                    [&](const vec3&) { return skin; },
+                    [&](const vec3&) { return st.warm ? cloth(mix(st.bottomColor * 0.45f, rgb(44, 42, 48), 0.6f)) : skin; },
                     [&](const vec3& l) {
                         float shin = smoothstep(-0.045f, 0.045f, -l.y - THIGH), foot = smoothstep(-0.03f, 0.02f, -l.y - THIGH - SHIN);
                         return weights(THIGH_L, 1.0f - shin, SHIN_L, shin - foot, FOOT_L, foot);
                     }, THIGH_L, vec3(0.0f));
+    }
+
+    vec3 woolColor() const {
+        static const vec3 WOOL[7] = {rgb(176, 44, 48), rgb(38, 62, 104), rgb(222, 206, 176), rgb(60, 104, 82), rgb(206, 142, 56), rgb(112, 60, 98), rgb(96, 104, 112)};
+        return WOOL[(int)(3.4999f * (st.feature(21) + 1.0f))];
+    }
+
+    // Scarf: a thick ring around the neck; one end hangs down in front, on the shirt
+    void scarfPart() {
+        const float y0 = 0.545f;
+        auto d = [&](const vec3& p) {
+            const float a = std::atan2(p.x, -(p.z - 0.004f)), r = std::sqrt(p.x * p.x + sqr(p.z - 0.004f));
+            const float level = y0 - 0.022f * std::cos(a) + 0.004f * std::sin(3.0f * a + 1.0f);              // lower in front
+            const float fold = 0.0022f * std::sin(5.0f * a + 90.0f * (p.y - level));
+            const float ring = std::sqrt(sqr(r - 0.072f - 0.006f * fat) * 1.25f + sqr(p.y - level) * 0.62f) - 0.0235f + fold;
+            const float x = p.x - 0.040f - 0.010f * std::sin(9.0f * p.y);
+            float end = maxf(std::fabs(shirtTrunk(p) - 0.011f) - 0.0085f, std::fabs(x) - 0.034f);
+            end = maxf(end, maxf(p.y - y0 + 0.02f, 0.270f + 0.03f * kid - p.y));
+            if (p.z > 0.0f) end = 1.0f;
+            return smoothUnion(ring, end, 0.014f);
+        };
+        const float s = pick(0.0105f, 0.020f, 0.034f);
+        Material wool = cloth(woolColor(), (float)PersonStyle::Knit);
+        const vec3 other = mix(woolColor(), rgb(240, 234, 222), 0.75f);
+        part(Axis(-0.125f).to(0.125f, s), Axis(0.24f).to(y0 + 0.06f, s), Axis(-0.23f).to(0.125f, s), d, [&](const vec3& p) {
+            Material m = wool;
+            if (p.y < y0 - 0.05f && p.z < -0.05f && (p.y < 0.300f + 0.03f * kid ? false : (int)std::floor(p.y / 0.030f) % 4 == 0)) m.color = other;
+            return m;
+        }, [&](const vec3& p) { const float up = 0.30f * smoothstep(y0 - 0.02f, y0 + 0.03f, p.y); return weights(CHEST, 1.0f - up, HEAD, up); });
     }
 
     void shoePart() {
@@ -1094,17 +1124,22 @@ private:
 
     template <class Weigh>
     void capPart(const Weigh& weigh, float s) {
-        Material fabric = cloth(mix(st.shirt, st.bottomColor, 0.65f));
+        const bool wool = st.warm;
+        Material fabric = wool ? cloth(woolColor(), (float)PersonStyle::Knit) : cloth(mix(st.shirt, st.bottomColor, 0.65f));
         auto hem = [](float z) { return 0.158f - 0.10f * z; };         // height of the rim
         auto d = [&](const vec3& p) {
             float dome = ellipsoid(p, vec3(0, 0.158f, 0.010f), vec3(0.0880f, 0.089f, 0.1060f));
             dome = maxf(dome, 0.158f - 0.10f * p.z - p.y);
             float seam = 0.0010f * std::sin(6.0f * std::atan2(p.z - 0.01f, p.x));
+            if (wool) {                                                 // knitted ribs and a bobble
+                const float a = std::atan2(p.z - 0.01f, p.x);
+                return smoothUnion(dome + 0.0012f * std::sin(26.0f * a) - 0.003f, sphere(p, vec3(0, 0.2620f, 0.014f), 0.0230f) + 0.0022f * noise3(p * 240.0f), 0.004f);
+            }
             return smoothUnion(dome + seam, sphere(p, vec3(0, 0.2465f, 0.010f), 0.0055f), 0.003f);     // button on top
         };
         const size_t first = o.mesh.vertices.size();
-        part(Axis(-0.10f).to(0.10f, s), Axis(0.11f).to(0.265f, s * 0.8f), Axis(-0.18f).to(0.13f, s), d,
-             [&](const vec3&) { return fabric; }, weigh);
+        part(Axis(-0.10f).to(0.10f, s), Axis(0.11f).to(wool ? 0.295f : 0.265f, s * 0.8f), Axis(-0.18f).to(0.13f, s), d,
+             [&](const vec3& p) { Material m = fabric; if (wool && p.y > 0.2475f) m.color = mix(woolColor(), rgb(244, 240, 232), 0.85f); return m; }, weigh);
         straightenHem(first, 0.75f * s, [&](const vec3& p) { return vec3(0.0f, 0.158f - 0.10f * p.z - p.y, 0.0f); }, [](const vec3&) { return 9.0f; });
         for (size_t i = first; i < o.mesh.vertices.size(); ++i) {      // rounded at the rim as well
             Vertex& v = o.mesh.vertices[i];
@@ -1113,13 +1148,15 @@ private:
         }
         // band along the rim: one smooth strip that covers the hair and the end of the grid
         Material band = fabric;
-        band.color = fabric.color * 0.90f;
+        band.color = wool ? mix(woolColor(), rgb(244, 240, 232), 0.55f) : fabric.color * 0.90f;
+        const float broad = wool ? 0.036f : 0.0165f, out = wool ? 0.075f : 0.040f;
         for (int k = 0; k < 2; ++k)                                    // outside, inside
             sheet((int)pick(56, 28, 14), 4, [&](float u, float v) {
-                const float a = TWO_PI * (k ? u : 1.0f - u), z = 0.010f - 0.1060f * std::cos(a), y = hem(z) - 0.0045f + 0.0165f * v;
-                const float high = clampf((y - 0.158f) / 0.089f, -0.5f, 0.9f), r = std::sqrt(1.0f - high * high) + (k ? -0.010f : (v > 0.9f ? -0.010f : 0.040f));
+                const float a = TWO_PI * (k ? u : 1.0f - u), z = 0.010f - 0.1060f * std::cos(a), y = hem(z) - (wool ? 0.012f : 0.0045f) + broad * v;
+                const float high = clampf((y - 0.158f) / 0.089f, -0.5f, 0.9f), r = std::sqrt(1.0f - high * high) + (k ? -0.010f : (v > 0.9f ? -0.010f : out));
                 return vec3(0.0880f * r * std::sin(a), y, 0.010f - 0.1060f * r * std::cos(a));
             }, band, weigh);
+        if (wool) return;
         // peak: a curved plate in front of the forehead, upper and lower side
         Material below = fabric;
         below.color = fabric.color * 0.75f;

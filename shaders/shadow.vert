@@ -17,5 +17,6 @@ void main() {
     animateObject(position, normal, surface, 1.0, vec3(0.0));
     vec4 worldPos = uModel * vec4(position, 1.0);
     worldPos.xyz += windOffset(worldPos.xyz, int(aSurface.w + 0.5));
+    if (int(aSurface.w + 0.5) == MOVE_LEAF && leafGone(aSurface.z)) worldPos.xyz = vec3(0.0, -900.0, 0.0);
     gl_Position = uLightSpace * worldPos;
 }
